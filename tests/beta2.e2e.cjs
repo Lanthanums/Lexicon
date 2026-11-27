@@ -1,11 +1,12 @@
 const {_electron:electron}=require('playwright'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
+const { importBrowserFixture } = require('./desktopFixture.cjs')
 const root=path.resolve(__dirname,'..'),out=process.env.LEXICON_ARTIFACT_DIR||path.join(root,'verification')
 const report={checks:[],screenshots:[],errors:[]};let app,page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(280)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const entryFocused=()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='录入英文单词')
 async function shot(name,fullPage=false){await page.waitForTimeout(250);await page.screenshot({path:path.join(out,name+'.png'),fullPage,animations:'disabled'});report.screenshots.push(name+'.png')}
-async function importFixture(fixture){await nav('设置与备份');await page.locator('input[type=file]').setInputFiles({name:'synthetic-beta2.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});await page.getByRole('alertdialog').getByRole('button',{name:'确认导入',exact:true}).click();await state()}
+async function importFixture(fixture){await nav('设置与备份');await importBrowserFixture(page,'synthetic-beta2.json',fixture)}
 function fixture(count=65){const f={words:{},groups:{},synonymSets:{},stats:{},settings:{threshold:.7,dictProviders:[{id:'youdao-web',label:'网易有道',enabled:true}]},activity:{},learning:{enabled:false,addCount:0,traces:[]}}
  for(let i=0;i<count;i++){const text='fixture'+String.fromCharCode(97+Math.floor(i/26))+String.fromCharCode(97+i%26);f.words[text]={id:text,text,gloss:'练习词义 '+i,meanings:[],source:'manual',groupId:text,addedAt:i};f.groups[text]={id:text,wordIds:[text],manual:false,createdAt:i}}
  const today=new Date(),key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()-i);f.activity[key(d)]={added:i%4+1,reviewed:14-i}}

@@ -1,4 +1,5 @@
 const {_electron:electron}=require('playwright'),path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
+const { importBrowserFixture } = require('./desktopFixture.cjs')
 const root=path.resolve(__dirname,'..'),out=process.env.LEXICON_ARTIFACT_DIR||path.join(root,'verification')
 const report={checks:[],screenshots:[],errors:[]};let app,page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(120)}
@@ -12,7 +13,7 @@ async function undo(text){const front=page.locator('[data-sonner-toast][data-fro
 const fixture={words:{},groups:{},synonymSets:{stories:{id:'stories',name:'（尤指《圣经》中耶稣所讲的）（道德或宗教）寓言 · 近义词',notes:'来源：Open English WordNet 2025 · sample\n义项：a short moral story\nDatamuse 词形关系支持。',wordIds:['fable','parable','apologue'],createdAt:20},peace:{id:'peace',name:'平静与安宁',notes:'比较使用场景',wordIds:['calm','serene','tranquil'],createdAt:19}},stats:{}}
 const defs={adapt:'适应；调整以适合新的环境',adopt:'采用；收养',adept:'熟练的；内行',lark:'云雀；嬉闹',lurk:'潜伏；埋伏',lard:'猪油',fable:'寓言；传说；虚构的故事；用小故事表达生活经验和教训。'.repeat(6),parable:'（尤指《圣经》中耶稣所讲的）（道德或宗教）寓言',apologue:'寓言；讽喻故事',calm:'平静的；使镇静',serene:'安宁的；平和的',tranquil:'宁静的；安定的',apple:'苹果',orange:'柑橘',pupil:'学生；瞳孔'}
 for(const [i,text] of Object.keys(defs).entries()){const groupId=['adapt','adopt','adept'].includes(text)?'shape-a':['lark','lurk','lard'].includes(text)?'shape-b':text;fixture.words[text]={id:text,text,gloss:defs[text],phonetic:text==='parable'?'/ˈpærəbəl/':undefined,meanings:[{pos:text==='parable'?'n.':'',en:'meaning of '+text,zh:defs[text]}],source:'manual',groupId,addedAt:i+1};fixture.groups[groupId]??={id:groupId,wordIds:[],manual:false,createdAt:i+1};fixture.groups[groupId].wordIds.push(text);fixture.stats[text]={level:i%6,correct:3,wrong:0,lastSeen:Date.now()-86400000,dueAt:Date.now()+86400000}}
-async function reset(data=fixture){await nav('设置与备份');await page.locator('input[type=file]').setInputFiles({name:'synthetic-v2.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await page.getByRole('alertdialog').getByRole('button',{name:'确认导入',exact:true}).click();await state();await nav('录入与管理词汇');await page.getByRole('button',{name:'瀑布流视图',exact:true}).click()}
+async function reset(data=fixture){await nav('设置与备份');await importBrowserFixture(page,'synthetic-v2.json',data);await nav('录入与管理词汇');await page.getByRole('button',{name:'瀑布流视图',exact:true}).click()}
 async function safeDrag(source,target,sp,kind,inspect){
  // Pin the controls first, then keep both grab points below them. Native
  // auto-scroll otherwise scrolls a whole card behind the sticky controls.

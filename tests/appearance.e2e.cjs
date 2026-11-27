@@ -1,4 +1,5 @@
 const { _electron: electron } = require('playwright')
+const { importBrowserFixture } = require('./desktopFixture.cjs')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const assert = require('node:assert/strict')
@@ -154,9 +155,7 @@ async function launch() {
     return JSON.stringify(s)
   })
   await nav('设置与备份')
-  await page.locator('input[type=file]').setInputFiles({ name: 'layout-fixture.json', mimeType: 'application/json', buffer: Buffer.from(fixture) })
-  await page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true }).click()
-  await page.getByText('备份已导入', { exact: true }).waitFor()
+  await importBrowserFixture(page, 'layout-fixture.json', fixture)
   await nav('综合抽查')
   await checkQuizSetup('dark')
   await page.getByRole('button', { name: '看中文 · 选英文 再认练习', exact: true }).click()
@@ -189,9 +188,7 @@ async function launch() {
   await page.getByRole('button', { name: '结束本轮', exact: true }).click()
   await page.locator('.quiz-setup').waitFor()
   await nav('设置与备份')
-  await page.locator('input[type=file]').setInputFiles({ name: 'layout-fixture.json', mimeType: 'application/json', buffer: Buffer.from(fixture) })
-  await page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true }).click()
-  await page.getByText('备份已导入', { exact: true }).last().waitFor()
+  await importBrowserFixture(page, 'layout-fixture.json', fixture)
   await nav('综合抽查')
   await checkQuizSetup('light')
   check('Six modes form a 2×3 grid, the start panel aligns on desktop, and forecast empty states have breathing room in both themes')
@@ -207,9 +204,7 @@ async function launch() {
     management.words[id] = { id, text: 'example ' + i, gloss: '词库示例', meanings: [], source: 'manual', groupId: id, addedAt: i + 10 }
     management.groups[id] = { id, wordIds: [id], manual: false, createdAt: i + 10 }
   }
-  await page.locator('input[type=file]').setInputFiles({ name: 'scroll-fixture.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(management)) })
-  await page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true }).click()
-  await page.getByText('备份已导入', { exact: true }).last().waitFor()
+  await importBrowserFixture(page, 'scroll-fixture.json', management)
   await nav('录入与管理词汇')
   await checkSticky('dark')
   await nav('设置与备份')

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { FolderOpen, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import { librarySnapshots } from '@/platform/librarySnapshots'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 

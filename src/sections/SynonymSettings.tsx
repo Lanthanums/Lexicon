@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Layers3 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'

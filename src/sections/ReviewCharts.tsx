@@ -13,7 +13,7 @@ import {
   YAxis,
 } from 'recharts'
 import { CalendarClock, ChartPie as PieChartIcon, Info, TrendingUp } from 'lucide-react'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import { Badge } from '@/components/ui/badge'
 import {
   buildReviewForecast,

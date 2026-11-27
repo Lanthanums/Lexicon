@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLibrary } from '@/store/library'
+import { useEffect, useState } from 'react'
+import { useLibrary } from '@/store/libraryContext'
 
 const AUTO_DISMISS_MS = 15_000
 
@@ -17,24 +17,21 @@ export default function LearningNotice({
 }) {
   const { state, applyTrace, ackTrace } = useLibrary()
   const trace = state.learning.traces.find((t) => !t.applied && !t.ack)
-  const [leaving, setLeaving] = useState(false)
+  const [leavingTrace, setLeavingTrace] = useState<string | null>(null)
   const id = trace?.id
-  const ackRef = useRef(ackTrace)
-  ackRef.current = ackTrace
 
-  const dismiss = useCallback(() => {
+  useEffect(() => {
     if (!id) return
-    setLeaving(true)
-    // let the exit transition play before acknowledging (which unmounts)
-    setTimeout(() => ackRef.current(id), 240)
+    const timer = setTimeout(() => setLeavingTrace(id), AUTO_DISMISS_MS)
+    return () => clearTimeout(timer)
   }, [id])
 
   useEffect(() => {
-    setLeaving(false)
-    if (!id) return
-    const t = setTimeout(dismiss, AUTO_DISMISS_MS)
-    return () => clearTimeout(t)
-  }, [id, dismiss])
+    if (!leavingTrace) return
+    // Keep the notice mounted during the exit transition.
+    const timer = setTimeout(() => ackTrace(leavingTrace), 240)
+    return () => clearTimeout(timer)
+  }, [ackTrace, leavingTrace])
 
   if (!trace) return null
 
@@ -43,7 +40,7 @@ export default function LearningNotice({
       <div
         role="status"
         className={`notice-in pointer-events-auto flex max-w-[92vw] items-center gap-3 rounded-full border bg-card/95 py-2 pl-4 pr-2 shadow-lg backdrop-blur ${
-          leaving ? '-translate-y-3 opacity-0' : ''
+          leavingTrace === trace.id ? '-translate-y-3 opacity-0' : ''
         }`}
       >
         <svg
@@ -79,7 +76,7 @@ export default function LearningNotice({
           <button
             aria-label="关闭通知"
             className="pressable rounded-full p-1 text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
-            onClick={dismiss}
+            onClick={() => setLeavingTrace(trace.id)}
           >
             <svg
               width="10"

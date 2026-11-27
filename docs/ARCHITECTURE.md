@@ -42,7 +42,7 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Configuration | `package.json` owns the version and build entry points. `libraryDefaults.ts` owns library defaults. Appearance and guide completion have their own local preferences. `LEXICON_TEST_DATA`, `LEXICON_EXE` and `LEXICON_ARTIFACT_DIR` support isolated desktop tests. |
 | UI and accessibility | `index.css`, Tailwind and the shared components hold design tokens and reusable controls. Each screen owns its temporary input, dialogs and focus. Home owns navigation and the guide lifecycle. |
 | Privilege, errors and diagnostics | No application accounts or server-side authorization. Electron owns caller validation, OS access and desktop dictionary transport. The renderer displays actionable storage and input errors. Tests collect page errors and failure artifacts. |
-| Development and release | Vite and TypeScript build the web bundle. Electron Builder packages Windows binaries. Tests use synthetic libraries and disposable profiles. The three older E2E entry points remain aliases as documented in the READMEs. |
+| Development and release | Vite and TypeScript build the web bundle. Electron Builder packages Windows binaries. The Windows verification workflow runs dependency, lint, unit, build and isolated Electron checks. Tests use synthetic libraries and disposable profiles. The three older E2E entry points remain aliases as documented in the READMEs. |
 
 ## Decisions
 
@@ -61,7 +61,7 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Verified | Give library loading, decoding and mirror/disk choice a common owner | 89 unit tests, build, old JSON import, recovery and guide isolation passed. Covers corrupt and missing inputs, timestamp ties, mirror fallback, and edits in flight during import. |
 | Verified | Unify review plan resolution, mastery limits and local-calendar keys | 91 unit tests, build and beta2 desktop regression passed. Plans without practice history remain forecastable and keep the new-word quiz priority. |
 | Ready | Extract management operations from React where a bounded transaction API can replace direct draft manipulation | Trace entry, drag merge, save/dissolve, delete and undo, including concurrent updates and all relation kinds. |
-| Ready | Consolidate established checks in CI and resolve active lint violations | Keep strict type checking. Run desktop tests with isolated profiles on Windows. |
+| Verified locally | Make full lint and branch verification executable | A fresh locked install, architecture guard, zero-error lint, 91 unit tests and build passed. GitHub Actions execution is pending a push. |
 | Evaluate | Normalize transport and provider configuration | Keep distinct public services and authentication rules. Look for repeated provider IDs and fallback metadata before touching adapters or timeouts. |
 | Evaluate | Inspect live CSS and presentational boundaries | Remove only selectors with no renderer callers. Keep responsive, dark mode, reduced-motion and focus behavior. |
 | Product decision if proposed | Replace the profile schema, merge grouping semantics or change dictionary provider policy | Requires confirmed product behavior and backward-compatible migration. Continue independent batches first. |

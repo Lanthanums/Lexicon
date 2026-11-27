@@ -1,10 +1,9 @@
 import { scheduleAnswer } from '@/lib/memorySchedule'
 import { dayKey } from '@/lib/localCalendar'
+import { LibraryContext, type LibraryApi } from './libraryContext'
 import { archiveDissolvedRelations, reconcileRelations, undoPatch, restoreDeletedWord } from '@/lib/relations'
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -28,33 +27,6 @@ import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
 const LEARN_NOTIFY_DELTA = 0.02
 /** learner runs after every N successful word adds */
 const LEARN_EVERY = 50
-
-interface LibraryApi {
-  state: LibraryState
-  getCurrentState: () => LibraryState
-  applyManagement: (update: (draft: LibraryState) => void) => void
-  managementTransaction: (update: (draft: LibraryState) => void) => () => void
-  deleteManaged: (kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => () => void
-  setThreshold: (t: number) => void
-  updateSynonymSettings: (patch: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) => void
-  updateDictProvider: (id: string, patch: Partial<DictProviderConfig>) => void
-  addDictProvider: (cfg: DictProviderConfig) => void
-  removeDictProvider: (id: string) => void
-  /** move a provider to the front of the chain, making it the primary */
-  setPrimaryProvider: (id: string) => void
-  /** Returns an undo callback; throws when the library changed during the preview. */
-  recluster: (baseline: LibraryState, clusters: string[][]) => () => void
-  setLearningEnabled: (on: boolean) => void
-  applyTrace: (id: string) => void
-  ackTrace: (id: string) => void
-  removeTrace: (id: string) => void
-  clearTraces: () => void
-  recordAnswer: (id: string, correct: boolean) => void
-  importState: (json: string) => Promise<boolean>
-  clearAll: () => void
-}
-
-const LibraryContext = createContext<LibraryApi | null>(null)
 
 function uid(): string {
   return (
@@ -403,10 +375,4 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   return (
     <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
   )
-}
-
-export function useLibrary(): LibraryApi {
-  const ctx = useContext(LibraryContext)
-  if (!ctx) throw new Error('useLibrary must be used inside LibraryProvider')
-  return ctx
 }

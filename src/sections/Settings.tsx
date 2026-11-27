@@ -5,7 +5,7 @@ import { Database, LibraryBig, SlidersHorizontal, BookOpen, CircleHelp, Download
 import DataTransfer, {OpenDataFolder} from '@/sections/DataTransfer'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import type { DictProviderConfig } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

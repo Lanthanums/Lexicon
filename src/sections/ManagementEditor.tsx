@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {GuidedTourContext} from '@/lib/tutorial'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember, saveGroup, setGroupKind } from '@/lib/grouping'
 import { wordSimilarity } from '@/lib/similarity'
 import { groupTitle, userNotes } from '@/lib/groupNames'

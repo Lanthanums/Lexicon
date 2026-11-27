@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {toast,type ExternalToast} from 'sonner'
-import {useLibrary} from '@/store/library'
+import {useLibrary} from '@/store/libraryContext'
 import {dayKey} from '@/lib/localCalendar'
 import {lookupWord} from '@/lib/dictionary'
 import {planEntry,prefetchEntry,isTie,type EntryPlan} from '@/lib/entryPlan'

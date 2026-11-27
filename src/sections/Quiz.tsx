@@ -1,7 +1,7 @@
 import {pickScheduled} from '@/lib/memorySchedule'
 import {groupTitle} from '@/lib/groupNames'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import { wordSimilarity } from '@/lib/similarity'
 import type { QuizMode, SynonymSet, Word } from '@/types'
 import {

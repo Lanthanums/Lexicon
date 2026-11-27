@@ -1,7 +1,7 @@
 import ActivityChart from '@/sections/ActivityChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import UnifiedEntry from '@/sections/UnifiedEntry'
-import { useLibrary } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import { dayKey } from '@/lib/localCalendar'
 import { lookupWord, type LookupResult } from '@/lib/dictionary'
 import type { DictProviderConfig, Word } from '@/types'
@@ -235,8 +235,9 @@ export default function Welcome({
   }, [])
   const dailyCap = calH > 0 ? Math.round(calH * 0.8) : 0
 
-  const [dailyExpanded, setDailyExpanded] = useState(false)
-  useEffect(() => setDailyExpanded(false), [daily.word])
+  const [dailyExpansion, setDailyExpansion] = useState({ word: daily.word, open: false })
+  if (dailyExpansion.word !== daily.word) setDailyExpansion({ word: daily.word, open: false })
+  const dailyExpanded = dailyExpansion.word === daily.word && dailyExpansion.open
   const dailyBodyRef = useRef<HTMLDivElement>(null)
   const [dailyOverflows, setDailyOverflows] = useState(false)
   useEffect(() => {
@@ -445,7 +446,7 @@ export default function Welcome({
           {dailyOverflows && (
             <button
               className="pressable mx-auto mt-1 shrink-0 rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
-              onClick={() => setDailyExpanded((e) => !e)}
+              onClick={() => setDailyExpansion({ word: daily.word, open: !dailyExpanded })}
             >
               {dailyExpanded ? '收起 ↑' : '展开全部 ↓'}
             </button>

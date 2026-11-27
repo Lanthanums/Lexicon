@@ -72,7 +72,7 @@ export function normalizePhonetic(p?: string): string {
   return p
     .normalize('NFD')
     .replace(/\p{M}/gu, '') // combining diacritics (e.g. ̯ under aʊ̯)
-    .replace(/[ˈˌː.\s\-/[\]()‿͜͡]/g, '')
+    .replace(/[ˈˌː.\s\-/[\]()‿]/g, '')
     .replace(/r$/g, '') // rhotic vs non-rhotic tail tolerance
     .toLowerCase()
 }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from 'lucide-react'
-import { LibraryProvider, useLibrary } from '@/store/library'
+import { LibraryProvider } from '@/store/library'
+import { useLibrary } from '@/store/libraryContext'
 import LearningNotice from '@/sections/LearningNotice'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import GuidedTour from '@/sections/GuidedTour'

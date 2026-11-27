@@ -1,9 +1,5 @@
 import type { DictProviderConfig, LibraryState, Settings } from '../types'
 
-export const STORAGE_KEY = 'lexicon-state-v1'
-export const MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
-export const BEFORE_IMPORT_KEY = 'lexicon-before-import'
-
 const DEFAULT_PROVIDERS: DictProviderConfig[] = [
   { id: 'youdao-web', label: '网易有道（免费 · 快速）', enabled: true },
   {

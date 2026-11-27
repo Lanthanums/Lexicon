@@ -9,12 +9,14 @@ flowchart TD
   main["Electron app and lexicon://app protocol"] --> preload["Sandboxed preload / window.lexicon"]
   main --> fs["Profile files and serialized snapshot writer"]
   shell["Renderer bootstrap / App / Home"] --> features["Today, Management, Quiz, Settings and guide"]
+  shell --> snapshots["Renderer librarySnapshots"]
   shell --> state["LibraryProvider"]
   features --> ui["Shared controls and design tokens"]
   features --> state
   features --> rules["Entry, grouping, scheduling and quiz rules"]
   state --> rules
-  state --> preload
+  state --> snapshots
+  snapshots --> preload
   rules --> types["Library and relation types"]
   features --> dict["Dictionary and WordNet services"]
   dict --> preload
@@ -34,7 +36,7 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Word records and relation representations | `src/types/index.ts` defines the persisted shape. Shape membership is represented by both `Word.groupId` and the shape group's ordered member list. A standalone word retains a one-member backing group. Synonym and custom memberships may overlap and live in their own tables. |
 | Live library and commits | `src/store/library.tsx` coordinates current state and React rendering. Entry and management commit requested edits through its transaction boundary. The guide mounts a separate provider with persistence disabled. |
 | Relations, entry and undo | `batchEntry.ts` and `entryPlan.ts` parse, stage and plan entry. `grouping.ts` handles group operations and drag planning. `relations.ts` reconciles a committed graph, archives dissolved groups and restores undo patches against current state. |
-| Import and persistence | `state.ts` validates historical data and applies migrations. The browser mirror uses `lexicon-state-v1`. Desktop compares the mirror with the profile snapshot using `snapshotAt`. `electron/snapshot.cjs` coordinates file replacement and serializes writes. Import first saves a recovery copy. Keep legacy IDs and timestamps and preserve unreadable originals. |
+| Import and persistence | `state.ts` validates historical data and applies migrations. The browser mirror uses `lexicon-state-v1`. `platform/librarySnapshots.ts` owns renderer reads, writes, decoding and recovery selection. It compares valid copies using `snapshotAt` and prefers the browser on ties. `electron/snapshot.cjs` coordinates file replacement and serializes writes. Import first saves a recovery copy. Keep legacy IDs and timestamps and preserve unreadable originals. |
 | Learning | `memorySchedule.ts` owns recall weighting and intervals. `quizRules.ts` owns grading and retry selection rules. `reviewForecast.ts` simulates future sessions. `learn.ts` produces threshold suggestions without requiring the UI. |
 | Dictionary and synonyms | `dictionary.ts` owns provider order, parsing and definition fallback. `synonyms.ts` owns the WordNet shard cache and batch-scoped Datamuse verification. Offline lookup requires no provider key. Vite's development proxy and Electron's transport serve different runtimes. |
 | Configuration | `package.json` owns the version and build entry points. `libraryDefaults.ts` owns library defaults. Appearance and guide completion have their own local preferences. `LEXICON_TEST_DATA`, `LEXICON_EXE` and `LEXICON_ARTIFACT_DIR` support isolated desktop tests. |
@@ -55,8 +57,8 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Status | Batch or decision | Evidence and next verification |
 | --- | --- | --- |
 | Baseline | v3.0.6 source at `dded4d7` | 83 unit tests and Vite build passed. Renderer graph found 40 unreachable modules and no dependency cycles. Full lint had 14 errors and one warning. |
-| Implemented | Remove replaced UI, store operations, component scaffolding and unused direct dependencies | Reachability guard includes both workers. Keep the shipped routes and E2E aliases. Verify build, units and isolated desktop tests. |
-| Ready | Give library loading, decoding and mirror/disk choice a common owner | Bootstrap and provider both decode or fall back today. Test timestamps, ties, malformed inputs and guide isolation. |
+| Verified | Remove replaced UI, store operations, component scaffolding and unused direct dependencies | Reachability guard includes both workers. Keep the shipped routes and E2E aliases. 83 unit tests, build and all seven isolated desktop suites passed. |
+| Verified | Give library loading, decoding and mirror/disk choice a common owner | 89 unit tests, build, old JSON import, recovery and guide isolation passed. Covers corrupt and missing inputs, timestamp ties, mirror fallback, and edits in flight during import. |
 | Ready | Unify equivalent review rules and local-calendar keys | Compare the forecast and scheduler due calculation and the chart and store date keys. Preserve legacy due dates, local days and spelling-distance semantics. |
 | Ready | Extract management operations from React where a bounded transaction API can replace direct draft manipulation | Trace entry, drag merge, save/dissolve, delete and undo, including concurrent updates and all relation kinds. |
 | Ready | Consolidate established checks in CI and resolve active lint violations | Keep strict type checking. Run desktop tests with isolated profiles on Windows. |

@@ -19,8 +19,9 @@ import type {
   WordGroup,
 } from '@/types'
 import type { ThresholdSuggestion } from '@/lib/learn'
-import { migrateLibrary, normalizeState } from '@/lib/state'
-import { BEFORE_IMPORT_KEY, EMPTY, MAX_SNAPSHOT_BYTES, STORAGE_KEY } from '@/lib/libraryDefaults'
+import { normalizeState } from '@/lib/state'
+import { EMPTY } from '@/lib/libraryDefaults'
+import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
 
 /** local-date key YYYY-MM-DD (not UTC — the user's day rolls at midnight) */
 export function dayKey(d = new Date()): string {
@@ -66,28 +67,12 @@ function uid(): string {
   ).toLowerCase()
 }
 
-function load(): LibraryState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return EMPTY
-    return migrateLibrary(normalizeState(JSON.parse(raw), EMPTY))
-
-  } catch {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) localStorage.setItem('lexicon-unreadable-original', raw)
-    } catch { /* original remains in browser storage or disk backups */ }
-    queueMicrotask(() => toast.error('原词库未能读取，已保留恢复副本。请在设置中检查备份。', { id: 'load-error', duration: 15000 }))
-    return EMPTY
-  }
-}
-
 /* ---------- provider ---------- */
 
-export function LibraryProvider({ children, initialState, snapshotAt = 0, preserveUnreadable = false, persist = true }: {
-  children: ReactNode; initialState?: LibraryState; snapshotAt?: number; preserveUnreadable?: boolean; persist?: boolean
+export function LibraryProvider({ children, initialState, snapshotAt = 0, preserveUnreadable = false, warnUnreadable = false, persist = true }: {
+  children: ReactNode; initialState: LibraryState; snapshotAt?: number; preserveUnreadable?: boolean; warnUnreadable?: boolean; persist?: boolean
 }) {
-  const [state, setReactState] = useState<LibraryState>(() => initialState ? structuredClone(initialState) : load())
+  const [state, setReactState] = useState<LibraryState>(() => structuredClone(initialState))
   const stateRef = useRef(state)
   const getCurrentState = useCallback(() => stateRef.current, [])
   const importing = useRef(false)
@@ -101,8 +86,8 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   }, [])
 
   useEffect(() => {
-    if (preserveUnreadable) toast.error('未能读取词库，请在设置中检查备份。', { id: 'load-error', duration: 15000 })
-  }, [preserveUnreadable])
+    if (warnUnreadable) toast.error('未能读取词库，请在设置中检查备份。', { id: 'load-error', duration: 15000 })
+  }, [warnUnreadable])
 
   useEffect(() => {
     if (!persist) return
@@ -111,21 +96,11 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       if (lastFlush.current === snapshot) return
       lastFlush.current = snapshot
       latestSnapshotAt.current = Math.max(Date.now(), latestSnapshotAt.current + 1)
-      const raw = JSON.stringify({ ...snapshot, snapshotAt: latestSnapshotAt.current })
-      let mirrored = false
-      try {
-        localStorage.setItem(STORAGE_KEY, raw)
-        mirrored = true
-      } catch { /* the desktop snapshot can hold larger libraries */ }
-      const warn = () => toast.error('词库未能保存，请立即导出备份', { id: 'storage-error' })
-      if (!window.lexicon) {
-        if (!mirrored) warn()
-        return
-      }
-      void window.lexicon.saveSnapshot(raw).catch(() => {
-        if (lastFlush.current === snapshot) lastFlush.current = null
-        if (mirrored) toast.error('自动备份失败，请手动导出词库', { id: 'backup-error' })
-        else warn()
+      void librarySnapshots.save(snapshot, latestSnapshotAt.current).then(result => {
+        if (result === 'saved') return
+        if (result !== 'browser-failed' && lastFlush.current === snapshot) lastFlush.current = null
+        if (result === 'backup-failed') toast.error('自动备份失败，请手动导出词库', { id: 'backup-error' })
+        else toast.error('词库未能保存，请立即导出备份', { id: 'storage-error' })
       })
     }
     const timer = window.setTimeout(flush, 180)
@@ -369,28 +344,19 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     if (importing.current) return false
     importing.current = true
     try {
-      const parsed = migrateLibrary(normalizeState(JSON.parse(json), EMPTY))
-      if (window.lexicon && new Blob([JSON.stringify(parsed)]).size > MAX_SNAPSHOT_BYTES - 64) {
+      const { state: parsed } = decodeLibrary(json)
+      if (!librarySnapshots.importFits(parsed)) {
         toast.error('词库超过桌面快照的 32 MiB 容量')
         return false
       }
       const before = stateRef.current
       if (persist) {
-        const previous = JSON.stringify(before)
-        let savedToDisk = false
-        if (window.lexicon) {
-          try { await window.lexicon.saveBeforeImport(previous); savedToDisk = true }
-          catch { /* the browser mirror is a fallback for smaller libraries */ }
-        }
-        if (stateRef.current !== before) {
+        const result = await librarySnapshots.saveBeforeImport(before, () => stateRef.current === before)
+        if (result === 'stale' || stateRef.current !== before) {
           toast.error('备份期间词库发生变化，请重新导入')
           return false
         }
-        try { localStorage.setItem(BEFORE_IMPORT_KEY, previous) }
-        catch {
-          if (!savedToDisk) return false
-          localStorage.removeItem(BEFORE_IMPORT_KEY)
-        }
+        if (result !== 'saved') return false
       }
       setState(parsed)
       return true

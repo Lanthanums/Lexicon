@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createLibrarySnapshots, decodeLibrary } from '../src/platform/librarySnapshots'
+import { EMPTY } from '../src/lib/libraryDefaults'
+
+const key = 'lexicon-state-v1'
+const recoveryKey = 'lexicon-before-import'
+const unreadableKey = 'lexicon-unreadable-original'
+const rawAt = (snapshotAt: unknown, threshold = .7) => JSON.stringify({
+  ...EMPTY, settings: { ...EMPTY.settings, threshold }, snapshotAt,
+})
+
+function fixture(mirror: string | null, disk: string | null = null) {
+  const data = new Map(mirror === null ? [] : [[key, mirror]])
+  const storage = {
+    getItem: (name: string) => data.get(name) ?? null,
+    setItem: (name: string, value: string) => { data.set(name, value) },
+    removeItem: (name: string) => { data.delete(name) },
+  }
+  const files = {
+    loadSnapshot: async () => disk,
+    saveSnapshot: async (value: string) => { disk = value },
+    saveBeforeImport: async (value: string) => { data.set('disk-before-import', value) },
+    hasBeforeImport: async () => data.has('disk-before-import'),
+    loadBeforeImport: async () => data.get('disk-before-import') ?? null,
+  }
+  return { data, storage, files, snapshots: createLibrarySnapshots(() => storage, () => files) }
+}
+
+test('snapshot selection prefers the newest valid copy and the browser on ties', async () => {
+  const mirror = rawAt(10, .6)
+  assert.equal((await fixture(mirror, rawAt(11, .8)).snapshots.load()).state.settings.threshold, .8)
+  assert.equal((await fixture(mirror, rawAt(10, .8)).snapshots.load()).state.settings.threshold, .6)
+  assert.equal((await fixture(mirror, '{bad json').snapshots.load()).state.settings.threshold, .6)
+  assert.equal((await fixture('{bad json', rawAt(5, .8)).snapshots.load()).snapshotAt, 5)
+  for (const at of [undefined, 0, -1, 1.1, '10', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(decodeLibrary(rawAt(at)).snapshotAt, 0)
+  }
+  assert.throws(() => decodeLibrary('null'), /词库格式/)
+})
+
+test('failed recovery retains the unreadable mirror and distinguishes an empty profile', async () => {
+  const corrupt = fixture('bad mirror', 'bad disk')
+  const recovery = await corrupt.snapshots.load()
+  assert.equal(recovery.preserveUnreadable, true)
+  assert.equal(recovery.warnUnreadable, true)
+  assert.equal(corrupt.data.get(key), 'bad mirror')
+  assert.equal(corrupt.data.get(unreadableKey), 'bad mirror')
+
+  assert.equal((await fixture(null).snapshots.load()).preserveUnreadable, false)
+  assert.equal((await fixture('', null).snapshots.load()).preserveUnreadable, true)
+  assert.equal((await fixture(null, 'bad disk').snapshots.load()).preserveUnreadable, true)
+})
+
+test('a failed browser storage read can recover from disk', async () => {
+  const { files } = fixture(null, rawAt(20, .8))
+  const snapshots = createLibrarySnapshots(() => { throw Error('storage blocked') }, () => files)
+  const loaded = await snapshots.load()
+  assert.equal(loaded.snapshotAt, 20)
+  assert.equal(loaded.warnUnreadable, false)
+  assert.equal(await snapshots.save(EMPTY, 21), 'saved')
+  assert.equal((await snapshots.load()).snapshotAt, 21)
+})
+
+test('a failed desktop snapshot write leaves a valid browser mirror for restart', async () => {
+  const { storage, files, snapshots } = fixture(null)
+  files.saveSnapshot = async () => { throw Error('disk unavailable') }
+  assert.equal(await snapshots.save(EMPTY, 30), 'backup-failed')
+  assert.equal(decodeLibrary(storage.getItem(key)!).snapshotAt, 30)
+  assert.equal((await snapshots.load()).snapshotAt, 30)
+})
+
+test('backup interruption during import does not replace the browser recovery key', async () => {
+  const { data, storage, files, snapshots } = fixture(null)
+  let releaseDisk!: () => void
+  files.saveBeforeImport = () => new Promise(resolve => { releaseDisk = resolve })
+  storage.setItem(recoveryKey, 'older recovery')
+  let current = true
+  const operation = snapshots.saveBeforeImport(EMPTY, () => current)
+  current = false
+  releaseDisk()
+  assert.equal(await operation, 'stale')
+  assert.equal(data.get(recoveryKey), 'older recovery')
+})
+
+test('import recovery falls back to a disk backup when browser storage is full', async () => {
+  const { storage, snapshots } = fixture(null)
+  storage.setItem(recoveryKey, 'stale recovery')
+  storage.setItem = () => { throw Error('storage full') }
+  assert.equal(await snapshots.saveBeforeImport(EMPTY, () => true), 'saved')
+  assert.equal(storage.getItem(recoveryKey), null)
+  assert.equal(await snapshots.hasBeforeImport(), true)
+  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), EMPTY)
+})

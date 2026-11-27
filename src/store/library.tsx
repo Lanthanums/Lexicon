@@ -80,16 +80,16 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }
   }, [state, persist])
 
-  const managementTransaction = useCallback((update: (draft: LibraryState) => void, recoverWordId?: string): (() => void) => {
+  const managementTransaction = useCallback(<T,>(update: (draft: LibraryState) => T, recoverWordId?: string) => {
     const before = stateRef.current
     const draft = structuredClone(before)
-    update(draft)
+    const value = update(draft)
     repairRelations(draft)
     archiveDissolvedRelations(before, draft)
     const after = normalizeState(draft, EMPTY, false)
     setState(after)
     let used = false
-    return () => {
+    const undo = () => {
       if (used) return
       try { setState(normalizeState(undoPatch(before, after, stateRef.current), EMPTY, false)); used = true; toast.success('已撤销') }
       catch (error) {
@@ -104,13 +104,13 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
         toast.error(error instanceof Error ? error.message : '无法撤销，当前数据已保留')
       }
     }
+    return { value, undo }
   }, [setState])
-  const applyManagement = useCallback((update: (draft: LibraryState) => void) => { managementTransaction(update) }, [managementTransaction])
   const deleteManaged = useCallback((kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => managementTransaction(draft => {
     if (kind === 'word') {
       delete draft.words[id]; delete draft.stats[id]
     } else delete relationTable(draft, kind)[id]
-  }, kind === 'word' ? id : undefined), [managementTransaction])
+  }, kind === 'word' ? id : undefined).undo, [managementTransaction])
   const lastLearned = useRef(state.learning.addCount)
   useEffect(() => {
     const count = state.learning.addCount
@@ -277,7 +277,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
         for (const id of cluster) draft.words[id].groupId = group.id
       }
       draft.groups = groups
-    })
+    }).undo
   }, [managementTransaction])
 
   const recordAnswer = useCallback((id: string, correct: boolean) => {
@@ -329,7 +329,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   const api = useMemo<LibraryApi>(
     () => ({
       state,
-      getCurrentState, applyManagement, managementTransaction, deleteManaged,
+      getCurrentState, managementTransaction, deleteManaged,
       setThreshold,
       updateSynonymSettings,
       updateDictProvider,
@@ -348,7 +348,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }),
     [
       state,
-      getCurrentState, applyManagement, managementTransaction, deleteManaged,
+      getCurrentState, managementTransaction, deleteManaged,
       setThreshold,
       updateSynonymSettings,
       updateDictProvider,

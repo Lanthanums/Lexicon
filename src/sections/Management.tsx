@@ -308,7 +308,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
    endDrag()
    try{
     const word=getCurrentState().words[wordId]
-    const undo=managementTransaction(draft=>removeGroupMember(draft,ref,wordId))
+    const {undo}=managementTransaction(draft=>removeGroupMember(draft,ref,wordId))
     setFilters(current=>({...current,isolated:true}))
     notifyUndo(`已将「${word.text}」移出本组`,undo)
    }catch(error){toast.error(error instanceof Error?error.message:'未能移出本组')}
@@ -336,7 +336,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   try{
    const result=await retryDefinition(word.text,state.settings.dictProviders,controller.signal)
    if(controller.signal.aborted)return
-   const undo=managementTransaction(draft=>{
+   const {undo}=managementTransaction(draft=>{
     const current=draft.words[word.id]
     if(!current || current.text!==word.text || current.addedAt!==word.addedAt ||
       current.source!==word.source || current.gloss!==word.gloss || current.phonetic!==word.phonetic ||
@@ -406,9 +406,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   try{
    if(getCurrentState()!==current.snapshot)throw new Error('词库已变化，请重新拖放')
    const kind=current.kind
-   let result:GroupRef|undefined
-   const undo=managementTransaction(draft=>{result=mergeGroups(draft,source,target,kind)})
-   if(!result)return
+   const {value:result,undo}=managementTransaction(draft=>mergeGroups(draft,source,target,kind))
    const resultKey=key(result)
    const nextFilters=filters[kind]?filters:{...filters,[kind]:true}
    if(nextFilters!==filters)setFilters(nextFilters)

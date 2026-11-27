@@ -1,4 +1,4 @@
-import { clampMasteryLevel, rateMastery } from '@/lib/memorySchedule'
+import { clampMasteryLevel } from '@/lib/memorySchedule'
 import { useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   ChevronDown,
@@ -12,7 +12,8 @@ import {
 import { toast } from 'sonner'
 import {GuidedTourContext} from '@/lib/tutorial'
 import { useLibrary } from '@/store/libraryContext'
-import { removeGroupMember, saveGroup, setGroupKind } from '@/lib/grouping'
+import { removeGroupMember } from '@/lib/grouping'
+import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
 import { wordSimilarity } from '@/lib/similarity'
 import { groupTitle, userNotes } from '@/lib/groupNames'
 import { readRelation, type RelationTarget } from '@/lib/relations'
@@ -54,8 +55,7 @@ export interface ManagementEditorProps {
   focusWordId?: string
 }
 
-type WordField = 'gloss' | 'phonetic' | 'meanings' | 'usageNote' | 'example'
-type WordEdit = Record<WordField, string>
+type WordField = keyof WordEdit
 type GroupRecord = { id: string; name?: string; notes?: string; wordIds: string[]; nameSource?: 'auto' | 'manual' }
 
 const KIND_PREFIX = /^(?:形近组|近义组|近义词群|自定义组)\s*[·•:：-]?\s*/
@@ -118,11 +118,6 @@ function membershipsOf(state: LibraryState, wordId: string): GroupKind[] {
   if (Object.values(state.synonymSets).some(group => group.wordIds.includes(wordId))) found.push('synonym')
   if (Object.values(state.customSets ?? {}).some(group => group.wordIds.includes(wordId))) found.push('custom')
   return found
-}
-
-function meaningsText(word: Word): string { return JSON.stringify(word.meanings) }
-function parseMeanings(text:string):WordMeaning[] {
-  try { const value=JSON.parse(text) as WordMeaning[];return Array.isArray(value)?value:[] } catch {return []}
 }
 
 function WordRowMenu({
@@ -371,25 +366,20 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
     setAnnounce(`已添加「${word.text}」，当前第 ${draft.ids.length + 1} 个`)
   }
 
-  function updateWordEdit(word: Word, field: WordField, value: string) {
+  function updateWordEdit<K extends WordField>(word: Word, field: K, value: WordEdit[K]) {
     setDraft(current => {
-      const existing = current.edits[word.id] ?? {
-        gloss: word.gloss,
-        phonetic: word.phonetic ?? '',
-        meanings: meaningsText(word),
-        usageNote: word.usageNote ?? '',
-        example: word.example ?? '',
-      }
+      const existing = current.edits[word.id] ?? editableWord(word)
       return { ...current, edits: { ...current.edits, [word.id]: { ...existing, [field]: value } } }
     })
   }
 
-  function editValue(word: Word, field: WordField): string {
-    const edit = draft.edits[word.id]
-    if (edit) return edit[field]
-    if (field === 'gloss') return word.gloss
-    if (field === 'meanings') return meaningsText(word)
-    return word[field] ?? ''
+  function editValue<K extends WordField>(word: Word, field: K): WordEdit[K] {
+    return (draft.edits[word.id] ?? editableWord(word))[field]
+  }
+
+  function updateMeaning(word: Word, index: number, patch: Partial<WordMeaning>) {
+    const meanings = editValue(word, 'meanings').map((meaning, i) => i === index ? { ...meaning, ...patch } : meaning)
+    updateWordEdit(word, 'meanings', meanings)
   }
 
   function announceOrder(ids: string[]) {
@@ -542,64 +532,21 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
       return
     }
 
-    let savedRef: GroupRef | undefined
+    const relation = single ? undefined : {
+      kind: draft.kind,
+      name: draft.name,
+      notes: draft.notes,
+      wordIds: draft.ids,
+      keepAutomaticName: !!initialGroup && draft.name.trim() === baseline.name.trim(),
+      allowMissingSource: ownMembershipChange,
+    }
     try {
-      const undo = managementTransaction(transactionDraft => {
-        let ref: RelationTarget
-        if (target.kind === 'isolated') {
-          if (!target.id) throw new Error('这个单词已不存在')
-          ref = { kind: 'isolated', id: target.id }
-        } else if (target.id && !(ownMembershipChange && !readRelation(transactionDraft,target))) {
-          ref = { kind: target.kind, id: target.id }
-          if (draft.kind !== target.kind) {
-            ref = setGroupKind(transactionDraft, ref, draft.kind)
-          }
-        } else {
-          ref = { kind: draft.kind }
-        }
-
-        // An untouched name keeps its origin, so automatic titles keep following the members.
-        const keepName = !!initialGroup && draft.name.trim() === baseline.name.trim()
-        const current = readRelation(transactionDraft, ref)
-        const result: GroupRef = single ? {kind:'isolated',id:draft.ids[0]} : saveGroup(transactionDraft, ref, {
-          name: keepName && !draft.name.trim() ? current?.name ?? '' : draft.name.trim(),
-          notes: draft.notes.trim(),
-          wordIds: [...draft.ids],
-          nameSource: keepName && !draft.name.trim() ? current && 'nameSource' in current ? current.nameSource ?? 'auto' : 'auto' : undefined,
-        })
-        savedRef = result
-
-        if (target.kind === 'isolated' && !single) {
-          if (result.kind !== draft.kind) {
-            savedRef = setGroupKind(transactionDraft, result, draft.kind)
-          }
-        }
-
-        for (const [wordId, edit] of Object.entries(draft.edits)) {
-          const word = transactionDraft.words[wordId]
-          if (!word) continue
-          word.gloss = edit.gloss.trim()
-          word.phonetic = edit.phonetic.trim()
-          word.meanings = parseMeanings(edit.meanings)
-          word.usageNote = edit.usageNote.trim()
-          word.example = edit.example.trim()
-        }
-
-        const now = Date.now()
-        for (const [wordId, level] of Object.entries(draft.mastery)) {
-          if (!transactionDraft.words[wordId]) continue
-          const previous = transactionDraft.stats[wordId] ?? { correct: 0, wrong: 0, level: 0 }
-          transactionDraft.stats[wordId] = rateMastery(previous, level, now)
-        }
-      })
+      const { undo } = managementTransaction(transactionDraft => saveManagementEdits(transactionDraft, {
+        target, relation, words: draft.edits, mastery: draft.mastery,
+      }))
       toast.success(single ? '词条已保存' : '更改已保存', {duration:10000,action:{label:'撤销',onClick:undo}})
     } catch (error) {
       toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
-      return
-    }
-
-    if (!savedRef) {
-      toast.error('更改未保存')
       return
     }
     onClose()
@@ -630,7 +577,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
       return restore
     }
     const source: GroupRef = {kind: target.kind, id: target.id}
-    const undo = managementTransaction(transactionDraft => removeGroupMember(transactionDraft, source, word.id))
+    const { undo } = managementTransaction(transactionDraft => removeGroupMember(transactionDraft, source, word.id))
     setOwnMembershipChange(true)
     setBaseline(current=>({...current,ids:current.ids.filter(id=>id!==word.id)}))
     setDraft(current => ({ ...current, ids: current.ids.filter(id => id !== word.id) }))
@@ -929,13 +876,13 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                             <Textarea aria-label={`编辑 ${word.text} 的用法笔记`} value={editValue(word, 'usageNote')} onChange={event => updateWordEdit(word, 'usageNote', event.target.value)} rows={2} />
                           </label>
                           <div className="min-w-0 space-y-2 sm:col-span-2"><p className="text-xs font-medium">词典释义</p>
-                            {parseMeanings(editValue(word,'meanings')).map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
-                              <Input aria-label={`${word.text} 第 ${meaningIndex+1} 条词性`} placeholder="词性" value={meaning.pos} onChange={event=>{const values=parseMeanings(editValue(word,'meanings'));values[meaningIndex]={...meaning,pos:event.target.value};updateWordEdit(word,'meanings',JSON.stringify(values))}}/>
-                              <Textarea aria-label={`${word.text} 第 ${meaningIndex+1} 条英文释义`} placeholder="英文释义" rows={2} value={meaning.en} onChange={event=>{const values=parseMeanings(editValue(word,'meanings'));values[meaningIndex]={...meaning,en:event.target.value};updateWordEdit(word,'meanings',JSON.stringify(values))}}/>
-                              <Textarea className="sm:col-span-2" aria-label={`${word.text} 第 ${meaningIndex+1} 条中文释义`} placeholder="中文释义" rows={2} value={meaning.zh??''} onChange={event=>{const values=parseMeanings(editValue(word,'meanings'));values[meaningIndex]={...meaning,zh:event.target.value};updateWordEdit(word,'meanings',JSON.stringify(values))}}/>
-                              <div className="sm:col-span-2"><ConfirmManagement title="移除这条词典释义？" description="保存词条后生效，可在提示中撤销。" onConfirm={()=>{const before=editValue(word,'meanings');const values=parseMeanings(before);values.splice(meaningIndex,1);updateWordEdit(word,'meanings',JSON.stringify(values));return ()=>updateWordEdit(word,'meanings',before)}}><Button size="sm" variant="ghost">移除此条释义</Button></ConfirmManagement></div>
+                            {editValue(word,'meanings').map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
+                              <Input aria-label={`${word.text} 第 ${meaningIndex+1} 条词性`} placeholder="词性" value={meaning.pos} onChange={event=>updateMeaning(word,meaningIndex,{pos:event.target.value})}/>
+                              <Textarea aria-label={`${word.text} 第 ${meaningIndex+1} 条英文释义`} placeholder="英文释义" rows={2} value={meaning.en} onChange={event=>updateMeaning(word,meaningIndex,{en:event.target.value})}/>
+                              <Textarea className="sm:col-span-2" aria-label={`${word.text} 第 ${meaningIndex+1} 条中文释义`} placeholder="中文释义" rows={2} value={meaning.zh??''} onChange={event=>updateMeaning(word,meaningIndex,{zh:event.target.value})}/>
+                              <div className="sm:col-span-2"><ConfirmManagement title="移除这条词典释义？" description="保存词条后生效，可在提示中撤销。" onConfirm={()=>{const before=editValue(word,'meanings');updateWordEdit(word,'meanings',before.filter((_,index)=>index!==meaningIndex));return ()=>updateWordEdit(word,'meanings',before)}}><Button size="sm" variant="ghost">移除此条释义</Button></ConfirmManagement></div>
                             </div>)}
-                            <Button size="sm" variant="outline" onClick={()=>updateWordEdit(word,'meanings',JSON.stringify([...parseMeanings(editValue(word,'meanings')),{pos:'',en:'',zh:''}]))}><Plus/>添加词典释义</Button>
+                            <Button size="sm" variant="outline" onClick={()=>updateWordEdit(word,'meanings',[...editValue(word,'meanings'),{pos:'',en:'',zh:''}])}><Plus/>添加词典释义</Button>
                           </div>
                           <label className="grid min-w-0 gap-1.5 text-xs font-medium sm:col-span-2">
                             英文例句

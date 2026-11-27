@@ -174,25 +174,32 @@ export function recommendDropKinds(state: LibraryState, source: DragItem, target
   return recommended
 }
 
-export function setGroupKind(state:LibraryState,ref:GroupRef,kind:GroupKind):GroupRef {
-  const group=structuredClone(requireGroup(state,ref)),ids=[...group.wordIds]
-  if(ref.kind===kind) return ref
-  const id = Object.hasOwn(relationTable(state,kind), ref.id) ? uid() : ref.id
-  consume(state,ref);detach(state,kind,ids)
-  write(state,kind,id,ids,group)
-  repairRelations(state, draftRepair)
-  return {kind,id}
+interface GroupInput {
+  kind?: GroupKind
+  name: string
+  notes: string
+  wordIds: string[]
+  nameSource?: 'auto' | 'manual'
 }
 
-export function saveGroup(state:LibraryState,ref:RelationTarget,input:{name:string;notes:string;wordIds:string[];nameSource?:'auto'|'manual'}):GroupRef {
-  const ids=[...new Set(input.wordIds)]
-  if(ids.some(id=>!state.words[id]))throw new Error('有单词已被删除，请重新选择')
-  if(ids.length<2)throw new Error('关系组至少需要两个单词')
-  const kind:GroupKind=ref.kind==='isolated'?'custom':ref.kind
-  const old=ref.id && ref.kind!=='isolated'?structuredClone(requireGroup(state,ref as GroupRef)):undefined
-  const id=ref.id && ref.kind!=='isolated'?ref.id:uid()
-  detach(state,kind,ids,id)
-  write(state,kind,id,ids,{...old,name:input.name,notes:input.notes,nameSource:input.nameSource??(input.name.trim()?'manual':'auto')})
+export function saveGroup(state: LibraryState, ref: RelationTarget, input: GroupInput): GroupRef {
+  const ids = [...new Set(input.wordIds)]
+  if (ids.some(id => !state.words[id])) throw new Error('有单词已被删除，请重新选择')
+  if (ids.length < 2) throw new Error('关系组至少需要两个单词')
+
+  const kind = input.kind ?? (ref.kind === 'isolated' ? 'custom' : ref.kind)
+  const source = ref.id && ref.kind !== 'isolated' ? { kind: ref.kind, id: ref.id } : undefined
+  const old = source ? requireGroup(state, source) : undefined
+  const keepsId = source && (source.kind === kind || !Object.hasOwn(relationTable(state, kind), source.id))
+  const id = keepsId ? source.id : uid()
+  if (source && source.kind !== kind) consume(state, source)
+  detach(state, kind, ids, id)
+  write(state, kind, id, ids, {
+    ...old,
+    name: input.name,
+    notes: input.notes,
+    nameSource: input.nameSource ?? (input.name.trim() ? 'manual' : 'auto'),
+  })
   repairRelations(state, draftRepair)
-  return {kind,id}
+  return { kind, id }
 }

@@ -1,10 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import type {DragItem,GroupRef,LibraryState} from '../src/types/index'
-import {DROP_KINDS,dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,saveGroup,setGroupKind} from '../src/lib/grouping'
+import {DROP_KINDS,dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,saveGroup} from '../src/lib/grouping'
 import {reconcileRelations,undoPatch} from '../src/lib/relations'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
+import {editableWord,saveManagementEdits} from '../src/lib/managementEdits'
 import {hasCachedSynonymEvidence,lookupSynonyms} from '../src/lib/synonyms'
 
 function fixture():LibraryState {
@@ -38,7 +39,7 @@ test('two isolated words create the selected group, can be edited, and can be un
  assert.equal(after.customSets![result.id].pendingTypeChoice,undefined)
  assert.deepEqual(after.customSets![result.id].wordIds,['y','x'])
  const edited=structuredClone(after)
- assert.deepEqual(setGroupKind(edited,result,'synonym'),{kind:'synonym',id:result.id})
+ assert.deepEqual(saveGroup(edited,result,{kind:'synonym',name:'',notes:'',wordIds:['y','x']}),{kind:'synonym',id:result.id})
  assert.deepEqual(edited.synonymSets[result.id].wordIds,['y','x'])
  assert.deepEqual(after.stats,before.stats)
  const restored=undoPatch(before,after,after)
@@ -227,4 +228,33 @@ test('recommendations use spelling and cached direct senses independently withou
  state.words.b.text='dissident'
  assert.deepEqual(recommendDropKinds(state,source,target,plans(),hasCachedSynonymEvidence),[])
  assert.equal(query.mock.callCount(),1)
+})
+
+test('a shape edit from an isolated word preserves the selected member’s custom group', () => {
+  const state = fixture()
+  const custom = saveGroup(state, { kind: 'custom' }, { name: '主题', notes: '保留', wordIds: ['b', 'c'] })
+  const edit = { ...editableWord(state.words.b), gloss: ' 新释义 ', meanings: [{ pos: 'n.', en: 'example' }] }
+  saveManagementEdits(state, {
+    target: { kind: 'isolated', id: 'a' },
+    relation: { kind: 'shape', name: '', notes: '', wordIds: ['a', 'b'], keepAutomaticName: false, allowMissingSource: false },
+    words: { b: edit }, mastery: { b: 4 },
+  }, 1000)
+  assert.deepEqual(state.groups[state.words.a.groupId].wordIds, ['a', 'b'])
+  assert.deepEqual(state.customSets?.[custom.id].wordIds, ['b', 'c'])
+  assert.equal(state.customSets?.[custom.id].notes, '保留')
+  assert.equal(state.words.b.gloss, '新释义')
+  assert.deepEqual(state.words.b.meanings, edit.meanings)
+  assert.notStrictEqual(state.words.b.meanings, edit.meanings)
+  assert.equal(state.stats.b.level, 4)
+  assert.equal(state.stats.b.correct, 0)
+})
+
+test('a type conversion only moves final selected members to the new relation', () => {
+  const state = fixture()
+  const custom = saveGroup(state, { kind: 'custom' }, { name: '主题', notes: '保留', wordIds: ['b', 'd'] })
+  const shape = saveGroup(state, { kind: 'shape' }, { name: '形近', notes: '', wordIds: ['a', 'b'] })
+  const converted = saveGroup(state, shape, { kind: 'custom', name: '新组', notes: '', wordIds: ['a', 'c'] })
+  assert.equal(converted.id, shape.id)
+  assert.deepEqual(state.customSets?.[converted.id].wordIds, ['a', 'c'])
+  assert.deepEqual(state.customSets?.[custom.id].wordIds, ['b', 'd'])
 })

@@ -4,8 +4,8 @@ import type { DictProviderConfig, LibraryState, Settings } from '@/types'
 export interface LibraryApi {
   state: LibraryState
   getCurrentState: () => LibraryState
-  applyManagement: (update: (draft: LibraryState) => void) => void
-  managementTransaction: (update: (draft: LibraryState) => void) => () => void
+  /** Commit synchronous work on a private draft and provide conflict-aware undo. */
+  managementTransaction: <T>(update: (draft: LibraryState) => T & (T extends PromiseLike<unknown> ? never : unknown)) => { value: T; undo: () => void }
   deleteManaged: (kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => () => void
   setThreshold: (t: number) => void
   updateSynonymSettings: (patch: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) => void

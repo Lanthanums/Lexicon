@@ -54,7 +54,7 @@ interface UnifiedEntryProps {
 }
 
 export default function UnifiedEntry({onLocateWord,compact=false,knownInput,renderTrigger,inputRef,onResumeInput,visible=true}:UnifiedEntryProps){
-  const {getCurrentState,applyManagement}=useLibrary()
+  const {getCurrentState,managementTransaction}=useLibrary()
   const [owner]=useState(()=>Symbol('entry'))
   const active=useRef<{controller: AbortController; batch: Batch} | null>(null)
   const [value,setValue]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState('')
@@ -157,7 +157,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       if (live.words !== baseline.words || live.groups !== baseline.groups ||
           live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) continue
 
-      if (prepared.length) applyManagement(next => {
+      if (prepared.length) managementTransaction(next => {
         const liveWords = indexEntryWords(next)
         for (const {id, input, plan, shape, index} of prepared) {
           insertPlanned(next, input, plan, shape, id, startedAt + index, date, liveWords)

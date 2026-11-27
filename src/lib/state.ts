@@ -1,4 +1,5 @@
 import { reconcileRelations } from './relations'
+import { SHAPE_THRESHOLD } from './libraryDefaults'
 import type { ArchivedRelation, LibraryState, Word, WordGroup, WordStats, SynonymSet } from '../types/index'
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -69,7 +70,7 @@ export function normalizeState(value: unknown, defaults: LibraryState, reconcile
   const settings = record(value.settings) ? value.settings : {}
   if (settings.synonymMode !== undefined && settings.synonymMode !== 'offline' && settings.synonymMode !== 'verified') throw new Error('近义词模式错误')
   if (settings.synonymApiKey !== undefined && (typeof settings.synonymApiKey !== 'string' || settings.synonymApiKey.length > 256)) throw new Error('近义词 API 配置错误')
-  if (settings.threshold !== undefined && (!finite(settings.threshold) || settings.threshold < 0.5 || settings.threshold > 0.95)) throw new Error('阈值格式错误')
+  if (settings.threshold !== undefined && (!finite(settings.threshold) || settings.threshold < SHAPE_THRESHOLD.min || settings.threshold > SHAPE_THRESHOLD.max)) throw new Error('阈值格式错误')
   if (settings.dictProviders !== undefined && (!Array.isArray(settings.dictProviders) || !settings.dictProviders.every(p => record(p) && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.enabled === 'boolean' && ['appId', 'apiKey', 'endpoint', 'glossPath'].every(k => p[k] === undefined || typeof p[k] === 'string')))) throw new Error('词典配置错误')
   const learning = record(value.learning) ? value.learning : defaults.learning
   if (typeof learning.enabled !== 'boolean' || !finite(learning.addCount) || !Array.isArray(learning.traces) || !learning.traces.every(t => record(t) && typeof t.id === 'string' && finite(t.at) && finite(t.suggested) && finite(t.previous) && finite(t.f1) && finite(t.wordCount) && finite(t.groupCount) && typeof t.applied === 'boolean')) throw new Error('阈值学习记录错误')

@@ -7,6 +7,8 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
 import type { DictProviderConfig } from '@/types'
+import { builtInDictionary } from '@/lib/dictionaryProviders'
+import { SHAPE_THRESHOLD } from '@/lib/libraryDefaults'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -158,19 +160,12 @@ const OPTIONAL_PRESETS: Array<{
   },
 ]
 
-function providerHint(p: DictProviderConfig): string {
-  switch (p.id) {
-    case 'youdao-web':
-      return '有道网页词典 · 无需配置密钥'
-    case 'wiktionary':
-      return '英文释义与翻译 · 无需配置密钥'
-    case 'baidu':
-      return p.appId ? '已配置密钥' : OPTIONAL_PRESETS[0].hint
-    case 'youdao-cloud':
-      return p.appId ? '已配置密钥' : OPTIONAL_PRESETS[1].hint
-    default:
-      return p.endpoint ?? '自定义接口'
-  }
+function providerHint(provider: DictProviderConfig): string {
+  const builtIn = builtInDictionary(provider.id)
+  if (builtIn) return builtIn.hint
+  const credentialPreset = OPTIONAL_PRESETS.find(preset => preset.id === provider.id)
+  if (credentialPreset) return provider.appId ? '已配置密钥' : credentialPreset.hint
+  return provider.endpoint ?? '自定义接口'
 }
 
 const DictProviderCard = memo(function DictProviderCard() {
@@ -228,7 +223,7 @@ const DictProviderCard = memo(function DictProviderCard() {
     } else {
       addDictProvider({
         id: keyTarget.id,
-        label: keyTargetLabel(keyTarget.id),
+        label: keyTarget.label,
         enabled: true,
         appId: appId.trim(),
         apiKey: apiKey.trim(),
@@ -236,10 +231,6 @@ const DictProviderCard = memo(function DictProviderCard() {
     }
     toast.success(`「${keyTarget.label}」已启用`)
     setKeyTarget(null)
-  }
-
-  function keyTargetLabel(id: string): string {
-    return OPTIONAL_PRESETS.find((x) => x.id === id)?.label ?? id
   }
 
   function toggleProvider(p: DictProviderConfig, on: boolean) {
@@ -287,6 +278,7 @@ const DictProviderCard = memo(function DictProviderCard() {
 
       <ul className="mt-4 space-y-2">
         {providers.map((p, i) => {
+          const name = builtInDictionary(p.id)?.name ?? p.label
           const keyBased = OPTIONAL_PRESETS.some((x) => x.id === p.id)
           const isCustom = p.id.startsWith('custom-')
           const isPrimary = p.enabled && providers.find(item => item.enabled)?.id === p.id
@@ -306,11 +298,11 @@ const DictProviderCard = memo(function DictProviderCard() {
                       ? '设为首选'
                       : '启用后才能设为首选'
                 }
-                aria-label={`将 ${p.id === 'youdao-web' ? '网易有道' : p.id === 'wiktionary' ? '维基词典 + MyMemory' : p.label} 设为首选`}
+                aria-label={`将 ${name} 设为首选`}
                 disabled={isPrimary || !p.enabled}
                 onClick={() => {
                   setPrimaryProvider(p.id)
-                  toast.success(`「${p.id === 'youdao-web' ? '网易有道' : p.id === 'wiktionary' ? '维基词典 + MyMemory' : p.label}」已设为首选`, {
+                  toast.success(`「${name}」已设为首选`, {
                     description: '其余已启用的通道按顺序作为备选',
                   })
                 }}
@@ -331,7 +323,7 @@ const DictProviderCard = memo(function DictProviderCard() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-sm font-medium">
-                  {p.id === 'youdao-web' ? '网易有道' : p.id === 'wiktionary' ? '维基词典 + MyMemory' : p.label}
+                  {name}
                   {isPrimary && (
                     <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-normal text-primary">
                       首选
@@ -360,7 +352,7 @@ const DictProviderCard = memo(function DictProviderCard() {
                   className="shrink-0 text-xs text-destructive underline-offset-2 hover:underline"
                   onClick={() => {
                     removeDictProvider(p.id)
-                    toast.info(`已移除「${p.id === 'youdao-web' ? '网易有道' : p.id === 'wiktionary' ? '维基词典 + MyMemory' : p.label}」`)
+                    toast.info(`已移除「${name}」`)
                   }}
                 >
                   移除
@@ -369,7 +361,7 @@ const DictProviderCard = memo(function DictProviderCard() {
               <Switch
                 checked={p.enabled}
                 onCheckedChange={(on) => toggleProvider(p, on)}
-                aria-label={`启用 ${p.id === 'youdao-web' ? '网易有道' : p.id === 'wiktionary' ? '维基词典 + MyMemory' : p.label}`}
+                aria-label={`启用 ${name}`}
               />
             </li>
           )
@@ -593,7 +585,7 @@ export default function Settings({
           </div>
           <div className="settings-control space-y-3">
             <div className="flex items-baseline justify-between"><Label id="threshold-label">匹配阈值</Label><span className="font-word text-2xl tabular-nums">{shown.toFixed(2)}</span></div>
-            <Slider aria-labelledby="threshold-label" value={[shown]} min={0.5} max={0.95} step={0.01}
+            <Slider aria-labelledby="threshold-label" value={[shown]} min={SHAPE_THRESHOLD.min} max={SHAPE_THRESHOLD.max} step={SHAPE_THRESHOLD.step}
               onValueChange={([v]) => setDraft(v)} onValueCommit={([v]) => { setThreshold(v); setDraft(null); toast.info(`阈值已调整为 ${v.toFixed(2)}`, { description: '新录入的词将按新阈值归组' }) }} />
             <p className="text-xs text-muted-foreground">{fuzzyLabel(shown)}</p>
           </div>

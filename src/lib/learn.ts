@@ -1,4 +1,5 @@
 import { wordSimilarity } from './similarity'
+import { SHAPE_THRESHOLD } from './libraryDefaults'
 import type { Word, WordGroup } from '@/types'
 
 export interface ThresholdSuggestion {
@@ -64,7 +65,8 @@ export function suggestThreshold(
 
   let bestT = current
   let bestF1 = -1
-  for (let t = 0.5; t <= 0.9501; t += 0.01) {
+  const { min, max, step } = SHAPE_THRESHOLD
+  for (let t = min; t <= max + step / 100; t += step) {
     for (let i = 0; i < n; i++) parent[i] = i
     const union = (a: number, b: number) => {
       parent[find(a)] = find(b)

@@ -1,18 +1,12 @@
-import type { DictProviderConfig, LibraryState, Settings } from '../types'
+import type { LibraryState, Settings } from '../types'
+import { defaultDictionaryProviders } from './dictionaryProviders'
 
-const DEFAULT_PROVIDERS: DictProviderConfig[] = [
-  { id: 'youdao-web', label: '网易有道（免费 · 快速）', enabled: true },
-  {
-    id: 'wiktionary',
-    label: '维基词典 + MyMemory（免费 · 较慢 · 默认关闭）',
-    enabled: false,
-  },
-]
+export const SHAPE_THRESHOLD = { min: .5, max: .95, step: .01, initial: .7 } as const
 
 const DEFAULT_SETTINGS: Settings = {
   synonymMode: 'offline',
-  threshold: 0.7,
-  dictProviders: DEFAULT_PROVIDERS,
+  threshold: SHAPE_THRESHOLD.initial,
+  dictProviders: defaultDictionaryProviders(),
 }
 
 export const EMPTY: LibraryState = {

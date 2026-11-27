@@ -1,5 +1,6 @@
 import type { DictProviderConfig, Word, WordMeaning } from '@/types'
 import { md5 } from 'js-md5'
+import { WIKTIONARY, YOUDAO_WEB } from './dictionaryProviders'
 
 /**
  * Layered word lookup over configurable providers, tried in order:
@@ -507,16 +508,6 @@ async function translateZh(text: string, signal?: AbortSignal): Promise<string> 
 
 /* ---------- public API ---------- */
 
-/** Re-fetch just the Chinese gloss for a word already in the library. */
-export async function fetchGloss(
-  word: string,
-  signal?: AbortSignal,
-  providers?: DictProviderConfig[],
-): Promise<string> {
-  const r = await lookupWithProviders(word, signal, providers).catch(() => null)
-  return r?.gloss ?? ''
-}
-
 export class WordNotFoundError extends Error {
   constructor(word: string) {
     super(`No dictionary entry for "${word}"`)
@@ -532,10 +523,10 @@ export class WordLookupNetworkError extends Error {
   }
 }
 
-const DEFAULT_CHAIN: DictProviderConfig[] = [
-  { id: 'youdao-web', label: '', enabled: true },
-  { id: 'wiktionary', label: '', enabled: true },
-]
+// Configured libraries start with the fallback disabled. An implicit lookup
+// (such as word-of-the-day) has no settings and starts with the full chain.
+const WIKTIONARY_FALLBACK = { ...WIKTIONARY.configured, enabled: true }
+const DEFAULT_CHAIN = [YOUDAO_WEB.configured, WIKTIONARY_FALLBACK]
 
 async function runProvider(
   p: DictProviderConfig,
@@ -543,14 +534,14 @@ async function runProvider(
   signal?: AbortSignal,
 ): Promise<LookupResult | null> {
   switch (p.id) {
-    case 'youdao-web': {
+    case YOUDAO_WEB.configured.id: {
       return youdaoLookup(word, signal)
     }
     case 'baidu':
       return baiduLookup(word, p, signal)
     case 'youdao-cloud':
       return youdaoCloudLookup(word, p, signal)
-    case 'wiktionary':
+    case WIKTIONARY.configured.id:
       return wiktionaryChain(word, signal)
     default:
       // custom providers get their own id
@@ -576,12 +567,12 @@ async function lookupWithProviders(
   let notifiedFallback = false
   for (const p of chain) {
     if (signal?.aborted) break
-    if (needsVerifiedBackup && !notifiedFallback && p.id !== 'youdao-web') {
+    if (needsVerifiedBackup && !notifiedFallback && p.id !== YOUDAO_WEB.configured.id) {
       notifiedFallback = true
       onYoudaoFallback?.()
     }
     // one retry for the fast primary provider — transient hiccups are common
-    const attempts = p.id === 'youdao-web' ? 2 : 1
+    const attempts = p.id === YOUDAO_WEB.configured.id ? 2 : 1
     for (let i = 0; i < attempts; i++) {
       if (signal?.aborted) break
       try {
@@ -619,8 +610,8 @@ function isUsableBackup(result: LookupResult): boolean {
 }
 
 function addBuiltInBackup(providers: DictProviderConfig[]) {
-  if (!providers.some(provider => provider.id === 'wiktionary')) {
-    providers.push({ id: 'wiktionary', label: '', enabled: true })
+  if (!providers.some(provider => provider.id === WIKTIONARY.configured.id)) {
+    providers.push(WIKTIONARY_FALLBACK)
   }
 }
 
@@ -630,7 +621,7 @@ export function needsDefinitionRetry(word: Word): boolean {
 
 export function retryDefinition(word: string, providers: DictProviderConfig[], signal?: AbortSignal) {
   const backups = providers.filter(provider =>
-    provider.enabled && provider.id !== 'youdao-web' && provider.id !== 'youdao-cloud')
+    provider.enabled && provider.id !== YOUDAO_WEB.configured.id && provider.id !== 'youdao-cloud')
   addBuiltInBackup(backups)
   return lookupWithProviders(word, signal, backups, isUsableBackup)
 }

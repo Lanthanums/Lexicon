@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseEntries,insertPlanned} from '../src/lib/batchEntry'
+import {insertPlanned} from '../src/lib/batchEntry'
+import {parseEntries} from '../src/lib/entryText'
 import type {LibraryState} from '../src/types/index'
 import {normalizeState} from '../src/lib/state'
 

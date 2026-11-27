@@ -1,5 +1,20 @@
-import { normalizeEntryText } from './batchEntry'
-import type { ArchivedRelation, LibraryState } from '../types/index'
+import { normalizeEntryText } from './entryText'
+import type { ArchivedRelation, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
+
+export type RelationTarget = GroupRef | { kind: GroupKind; id?: undefined }
+
+export function relationTable(state: LibraryState, kind: GroupKind): Record<string, WordGroup | SynonymSet> {
+  switch (kind) {
+    case 'shape': return state.groups
+    case 'synonym': return state.synonymSets
+    case 'custom': return state.customSets ?? {}
+  }
+}
+
+export function readRelation(state: LibraryState, target: RelationTarget) {
+  if (!target.id || target.kind === 'isolated') return undefined
+  return relationTable(state, target.kind)[target.id]
+}
 
 function availableShapeId(groups: LibraryState['groups'], preferred: string): string {
   let id = preferred
@@ -7,9 +22,15 @@ function availableShapeId(groups: LibraryState['groups'], preferred: string): st
   return id
 }
 
-/** Keep the legacy storage format; singleton shape buckets are storage only. */
-export function reconcileRelations(input: LibraryState, migrate = false): LibraryState {
-  const state = structuredClone(input)
+interface RepairOptions {
+  migrate?: boolean
+  newSingletonId?: (wordId: string) => string
+}
+
+/** Repair a private draft. Keep ordered memberships and historical singleton backing groups. */
+export function repairRelations(state: LibraryState, {
+  migrate = false, newSingletonId = wordId => 'single-' + wordId,
+}: RepairOptions = {}): void {
   const memberships = new Map<string, string>()
   for (const [id, group] of Object.entries(state.groups)) {
     group.wordIds = [...new Set(group.wordIds)].filter(wid => !!state.words[wid])
@@ -31,7 +52,7 @@ export function reconcileRelations(input: LibraryState, migrate = false): Librar
     let gid = memberships.get(word.id)
     if (!gid) {
       // A singleton's original ID may now identify a multi-word group.
-      gid = availableShapeId(state.groups, 'single-' + word.id)
+      gid = availableShapeId(state.groups, newSingletonId(word.id))
       state.groups[gid] = { id: gid, wordIds: [word.id], kind: 'single', manual: false, createdAt: word.addedAt }
     }
     word.groupId = gid
@@ -48,7 +69,7 @@ export function reconcileRelations(input: LibraryState, migrate = false): Librar
     }
   }
   const customAssigned = new Set<string>()
-  state.customSets = { ...(state.customSets ?? {}) }
+  state.customSets ??= {}
   for (const [id, group] of Object.entries(state.customSets)) {
     group.wordIds = [...new Set(group.wordIds)].filter(wid => !!state.words[wid])
     if (group.wordIds.length < 2) { delete state.customSets[id]; continue }
@@ -58,6 +79,11 @@ export function reconcileRelations(input: LibraryState, migrate = false): Librar
     }
   }
   if (archive.length) state.relationArchive = archive
+}
+
+export function reconcileRelations(input: LibraryState, migrate = false): LibraryState {
+  const state = structuredClone(input)
+  repairRelations(state, { migrate })
   return state
 }
 
@@ -114,7 +140,8 @@ export function undoPatch(before: LibraryState, after: LibraryState, current: Li
     restored.relationArchive = restored.relationArchive.filter(item => !additions.has(JSON.stringify(item)))
     if (!restored.relationArchive.length) delete restored.relationArchive
   }
-  return reconcileRelations(restored)
+  repairRelations(restored)
+  return restored
 }
 
 /** Preserve deleted content without overwriting later relationship edits. */

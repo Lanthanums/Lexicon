@@ -1,7 +1,7 @@
 import { scheduleAnswer } from '@/lib/memorySchedule'
 import { dayKey } from '@/lib/localCalendar'
 import { LibraryContext, type LibraryApi } from './libraryContext'
-import { archiveDissolvedRelations, reconcileRelations, undoPatch, restoreDeletedWord } from '@/lib/relations'
+import { archiveDissolvedRelations, relationTable, repairRelations, undoPatch, restoreDeletedWord } from '@/lib/relations'
 import {
   useCallback,
   useEffect,
@@ -84,14 +84,14 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     const before = stateRef.current
     const draft = structuredClone(before)
     update(draft)
-    const reconciled = reconcileRelations(draft)
-    archiveDissolvedRelations(before, reconciled)
-    const after = normalizeState(reconciled, EMPTY, false)
+    repairRelations(draft)
+    archiveDissolvedRelations(before, draft)
+    const after = normalizeState(draft, EMPTY, false)
     setState(after)
     let used = false
     return () => {
       if (used) return
-      try { setState(normalizeState(undoPatch(before, after, stateRef.current), EMPTY)); used = true; toast.success('已撤销') }
+      try { setState(normalizeState(undoPatch(before, after, stateRef.current), EMPTY, false)); used = true; toast.success('已撤销') }
       catch (error) {
         if (recoverWordId) {
           try {
@@ -109,12 +109,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   const deleteManaged = useCallback((kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => managementTransaction(draft => {
     if (kind === 'word') {
       delete draft.words[id]; delete draft.stats[id]
-      Object.values(draft.groups).forEach(group => { group.wordIds = group.wordIds.filter(wid => wid !== id) })
-      Object.values(draft.synonymSets).forEach(group => { group.wordIds = group.wordIds.filter(wid => wid !== id) })
-      Object.values(draft.customSets ?? {}).forEach(group => { group.wordIds = group.wordIds.filter(wid => wid !== id) })
-    } else if (kind === 'shape') delete draft.groups[id]
-    else if (kind === 'synonym') delete draft.synonymSets[id]
-    else if (draft.customSets) delete draft.customSets[id]
+    } else delete relationTable(draft, kind)[id]
   }, kind === 'word' ? id : undefined), [managementTransaction])
   const lastLearned = useRef(state.learning.addCount)
   useEffect(() => {

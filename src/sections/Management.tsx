@@ -10,6 +10,7 @@ import {deriveManagementView,filterManagementCards,managementWords,searchManagem
 import {DROP_KINDS,DROP_LABELS,dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
 import {needsDefinitionRetry,retryDefinition} from '@/lib/dictionary'
 import {groupTitle} from '@/lib/groupNames'
+import {hasCachedSynonymEvidence} from '@/lib/synonyms'
 import UnifiedEntry from '@/sections/UnifiedEntry'
 import ManagementEditor,{type ManagementEditorTarget} from '@/sections/ManagementEditor'
 import MasteryControl from '@/sections/MasteryControl'
@@ -156,7 +157,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   if(!current||key(current.target)!==key(target)){
    const snapshot=getCurrentState()
    const plans=Object.fromEntries(DROP_KINDS.map(kind=>[kind,planDrop(snapshot,source,target,kind)])) as Record<GroupKind,DropPlan>
-   current={target,kind:null,plans,recommended:recommendDropKinds(snapshot,source,target,plans),snapshot}
+   current={target,kind:null,plans,recommended:recommendDropKinds(snapshot,source,target,plans,hasCachedSynonymEvidence),snapshot}
   }
   const kind=dropKindAt((clientX-bounds.left)/bounds.width,current.kind)
   const plan=current.plans[kind]

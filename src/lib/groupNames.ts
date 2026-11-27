@@ -1,4 +1,5 @@
 import type { GroupRef, LibraryState, Word } from '../types/index'
+import { readRelation } from './relations'
 
 const OPEN: Record<string,string> = {'(':')','（':'）','[':']','【':'】','<':'>','〈':'〉','〔':'〕'}
 const PREFIX = /^(?:形近组|近义组|近义词群|自定义组)\s*[·•:：-]?\s*/
@@ -40,7 +41,7 @@ export function synonymName(name:string,words:Word[],nameSource?:'auto'|'manual'
 
 export function groupTitle(state:LibraryState,ref:GroupRef):string {
   if(ref.kind==='isolated')return state.words[ref.id]?.text || '单词'
-  const group=ref.kind==='shape'?state.groups[ref.id]:ref.kind==='synonym'?state.synonymSets[ref.id]:state.customSets?.[ref.id]
+  const group=readRelation(state, ref)
   if(!group)return ref.kind==='shape'?'形近组':ref.kind==='synonym'?'近义组':'自定义组'
   const words=group.wordIds.map(id=>state.words[id]).filter((word):word is Word=>!!word)
   if(ref.kind==='synonym')return synonymName(group.name??'',words,'nameSource' in group?group.nameSource:undefined)

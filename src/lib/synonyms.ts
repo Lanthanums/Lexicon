@@ -21,9 +21,17 @@ export function sensesFor(word: string, shard: SynonymShard): SynonymSense[] {
 const cache = new Map<string, Promise<SynonymShard>>()
 const loaded = new Map<string, SynonymShard>()
 
-export function cachedSynonymSenses(word: string): SynonymSense[] {
+function cachedSynonymSenses(word: string): SynonymSense[] {
   const shard = loaded.get(normalizeLemma(word)[0])
   return shard ? sensesFor(word, shard) : []
+}
+
+/** Check loaded synsets without initiating a lookup during drag. */
+export function hasCachedSynonymEvidence(words: string[]): boolean {
+  if (words.length > 8) return false
+  const terms = words.map(normalizeLemma)
+  return terms.some(term => cachedSynonymSenses(term).some(sense =>
+    !sense.related && terms.every(member => sense.terms.includes(member))))
 }
 
 export async function lookupSynonyms(word: string): Promise<SynonymSense[]> {

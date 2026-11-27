@@ -5,7 +5,7 @@ import {DROP_KINDS,dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGrou
 import {reconcileRelations,undoPatch} from '../src/lib/relations'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
-import {lookupSynonyms} from '../src/lib/synonyms'
+import {hasCachedSynonymEvidence,lookupSynonyms} from '../src/lib/synonyms'
 
 function fixture():LibraryState {
  const words=Object.fromEntries('abcdefxy'.split('').map((id,i)=>[id,{id,text:id,gloss:'含义'+id,meanings:[],groupId:id,addedAt:i,source:'manual' as const}]))
@@ -220,11 +220,11 @@ test('recommendations use spelling and cached direct senses independently withou
   synonym:planDrop(state,source,target,'synonym'),
   custom:planDrop(state,source,target,'custom'),
  })
- assert.deepEqual(recommendDropKinds(state,source,target,plans()),['shape'])
+ assert.deepEqual(recommendDropKinds(state,source,target,plans(),hasCachedSynonymEvidence),['shape'])
  assert.equal(query.mock.callCount(),0)
  await lookupSynonyms('adviser')
- assert.deepEqual(recommendDropKinds(state,source,target,plans()),['shape','synonym'])
+ assert.deepEqual(recommendDropKinds(state,source,target,plans(),hasCachedSynonymEvidence),['shape','synonym'])
  state.words.b.text='dissident'
- assert.deepEqual(recommendDropKinds(state,source,target,plans()),[])
+ assert.deepEqual(recommendDropKinds(state,source,target,plans(),hasCachedSynonymEvidence),[])
  assert.equal(query.mock.callCount(),1)
 })

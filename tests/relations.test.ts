@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {archiveDissolvedRelations,reconcileRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
+import {archiveDissolvedRelations,reconcileRelations,repairRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
 import {deriveManagementView,managementWords} from '../src/lib/managementView'
 import {normalizeState} from '../src/lib/state'
 import type {LibraryState} from '../src/types/index'
@@ -62,4 +62,17 @@ test('dissolved relation notes are archived and undo removes only its own archiv
   const undo = undoPatch(before, after, current)
   assert.deepEqual(undo.synonymSets.s, before.synonymSets.s)
   assert.deepEqual(undo.relationArchive?.map(group => group.id), ['later'])
+})
+
+test('commits and reloads maintain the same membership after deleting a word', () => {
+  const input = fixture()
+  delete input.words.a
+  const draft = structuredClone(input)
+  repairRelations(draft)
+  assert.deepEqual(draft, reconcileRelations(input))
+  assert.deepEqual(input.groups.g.wordIds, ['a', 'b'])
+  assert.equal(draft.words.b.groupId, 'g')
+  assert.deepEqual(draft.groups.g.wordIds, ['b'])
+  assert.equal(draft.groups.g.kind, 'single')
+  assert.deepEqual(draft.synonymSets, {})
 })

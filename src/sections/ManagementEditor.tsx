@@ -15,6 +15,7 @@ import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember, saveGroup, setGroupKind } from '@/lib/grouping'
 import { wordSimilarity } from '@/lib/similarity'
 import { groupTitle, userNotes } from '@/lib/groupNames'
+import { readRelation, type RelationTarget } from '@/lib/relations'
 import type { GroupKind, GroupRef, LibraryState, Word, WordMeaning } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,7 +45,7 @@ import CollapsibleGloss from '@/sections/CollapsibleGloss'
 import { cn } from '@/lib/utils'
 import './management-editor.css'
 
-export type ManagementEditorTarget = GroupRef | { kind: GroupKind; id?: undefined }
+export type ManagementEditorTarget = RelationTarget
 
 export interface ManagementEditorProps {
   target: ManagementEditorTarget
@@ -101,19 +102,12 @@ const KIND_META: Record<GroupKind, { label: string; description: string; badge: 
 
 const ISOLATED_BADGE = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
 
-function readGroup(state: LibraryState, target: ManagementEditorTarget): GroupRecord | undefined {
-  if (!target.id || target.kind === 'isolated') return undefined
-  if (target.kind === 'shape') return state.groups[target.id] as GroupRecord | undefined
-  if (target.kind === 'synonym') return state.synonymSets[target.id] as GroupRecord | undefined
-  return state.customSets?.[target.id] as GroupRecord | undefined
-}
-
 function safeGroupTitle(state: LibraryState, ref: GroupRef): string {
   try {
     return groupTitle(state, ref)
   } catch {
     if (ref.kind === 'isolated') return state.words[ref.id]?.text ?? '独立单词'
-    const group = readGroup(state, ref)
+    const group = readRelation(state, ref)
     return group?.name?.trim() || `${KIND_META[ref.kind].label} · ${group?.wordIds.map(id => state.words[id]?.text).filter(Boolean).join(' / ') || '未命名'}`
   }
 }
@@ -252,7 +246,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
   const guided = useContext(GuidedTourContext)
   const { state, managementTransaction, deleteManaged } = useLibrary()
 
-  const [initialGroup] = useState(() => readGroup(state,target))
+  const [initialGroup] = useState(() => readRelation(state,target))
   const anchorWord = target.kind === 'isolated' && target.id ? state.words[target.id] : undefined
   const [initial] = useState<EditorDraft>(() => ({
     name: editableName(initialGroup),
@@ -285,7 +279,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
   const touchDragRef = useRef<{ source: string; over: string | null; after: boolean } | null>(null)
   const [ownMembershipChange, setOwnMembershipChange] = useState(false)
 
-  const sourceGroup = readGroup(state, target)
+  const sourceGroup = readRelation(state, target)
   const anchorMissing = target.kind === 'isolated' && !!target.id && !state.words[target.id]
   const sourceMissing = anchorMissing || (!!initialGroup && target.kind !== 'isolated' && !sourceGroup && !ownMembershipChange)
 
@@ -551,11 +545,11 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
     let savedRef: GroupRef | undefined
     try {
       const undo = managementTransaction(transactionDraft => {
-        let ref: GroupRef | { kind: GroupKind; id?: undefined }
+        let ref: RelationTarget
         if (target.kind === 'isolated') {
           if (!target.id) throw new Error('这个单词已不存在')
           ref = { kind: 'isolated', id: target.id }
-        } else if (target.id && !(ownMembershipChange && !readGroup(transactionDraft,target))) {
+        } else if (target.id && !(ownMembershipChange && !readRelation(transactionDraft,target))) {
           ref = { kind: target.kind, id: target.id }
           if (draft.kind !== target.kind) {
             ref = setGroupKind(transactionDraft, ref, draft.kind)
@@ -566,12 +560,12 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
 
         // An untouched name keeps its origin, so automatic titles keep following the members.
         const keepName = !!initialGroup && draft.name.trim() === baseline.name.trim()
-        const current = ref.id && ref.kind !== 'isolated' ? readGroup(transactionDraft, ref as GroupRef) : undefined
+        const current = readRelation(transactionDraft, ref)
         const result: GroupRef = single ? {kind:'isolated',id:draft.ids[0]} : saveGroup(transactionDraft, ref, {
           name: keepName && !draft.name.trim() ? current?.name ?? '' : draft.name.trim(),
           notes: draft.notes.trim(),
           wordIds: [...draft.ids],
-          nameSource: keepName && !draft.name.trim() ? current?.nameSource ?? 'auto' : undefined,
+          nameSource: keepName && !draft.name.trim() ? current && 'nameSource' in current ? current.nameSource ?? 'auto' : 'auto' : undefined,
         })
         savedRef = result
 

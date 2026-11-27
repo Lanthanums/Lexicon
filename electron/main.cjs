@@ -2,6 +2,7 @@ const { app, BrowserWindow, protocol, ipcMain, shell, dialog, nativeTheme } = re
 const { access, readFile, writeFile, mkdir } = require('node:fs/promises')
 const { replaceSnapshot, createSnapshotWriter } = require('./snapshot.cjs')
 const path = require('node:path')
+const { maxBytes: snapshotMaxBytes } = require('../shared/snapshot-limits.json')
 const { lookup } = require('node:dns/promises')
 const { isIP } = require('node:net')
 
@@ -11,12 +12,11 @@ const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
 let win
 const ORIGIN = 'lexicon://app'
-const MAX = 32 * 1024 * 1024
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' }
 function trusted(event) { if (event.sender !== win?.webContents || !event.senderFrame?.url.startsWith(ORIGIN + '/')) throw new Error('Unknown caller') }
 const dataFile = () => path.join(app.getPath('userData'), 'backups', 'latest.json')
 function validSnapshot(raw) {
-  if (typeof raw !== 'string' || Buffer.byteLength(raw) > MAX) throw new Error('词库文件过大或格式错误')
+  if (typeof raw !== 'string' || Buffer.byteLength(raw) > snapshotMaxBytes) throw new Error('词库文件过大或格式错误')
   const state = JSON.parse(raw)
   if (!state || !state.words || !state.groups || typeof state.words !== 'object' || Array.isArray(state.words) || typeof state.groups !== 'object' || Array.isArray(state.groups)) throw new Error('词库文件格式错误')
   return state

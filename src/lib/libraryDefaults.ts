@@ -1,7 +1,6 @@
 import type { LibraryState, Settings } from '../types'
 import { defaultDictionaryProviders } from './dictionaryProviders'
-
-export const SHAPE_THRESHOLD = { min: .5, max: .95, step: .01, initial: .7 } as const
+import { SHAPE_THRESHOLD } from './similarity'
 
 const DEFAULT_SETTINGS: Settings = {
   synonymMode: 'offline',

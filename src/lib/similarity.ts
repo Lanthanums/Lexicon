@@ -4,6 +4,8 @@
  * score ∈ [0, 1]; homophones (identical IPA) always score 1.
  */
 
+export const SHAPE_THRESHOLD = { min: .5, max: .95, step: .01, initial: .7 } as const
+
 /** Damerau–Levenshtein distance (optimal string alignment). */
 export function editDistance(a: string, b: string): number {
   const m = a.length

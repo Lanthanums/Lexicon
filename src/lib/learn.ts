@@ -1,5 +1,4 @@
-import { wordSimilarity } from './similarity'
-import { SHAPE_THRESHOLD } from './libraryDefaults'
+import { SHAPE_THRESHOLD, wordSimilarity } from './similarity'
 import type { Word, WordGroup } from '@/types'
 
 export interface ThresholdSuggestion {

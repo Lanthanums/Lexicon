@@ -1,11 +1,12 @@
 import type { LibraryState } from '../types'
+import snapshotLimits from '../../shared/snapshot-limits.json'
 import { EMPTY } from '../lib/libraryDefaults'
 import { migrateLibrary, normalizeState } from '../lib/state'
 
 const STORAGE_KEY = 'lexicon-state-v1'
 const BEFORE_IMPORT_KEY = 'lexicon-before-import'
 const UNREADABLE_KEY = 'lexicon-unreadable-original'
-const MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
+export const SNAPSHOT_LIMIT_MIB = snapshotLimits.maxBytes / (1024 * 1024)
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<Window['lexicon']>,
@@ -72,7 +73,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
 
   function importFits(state: LibraryState) {
     // Leave space for the timestamp and its property name on disk.
-    return !desktop() || new Blob([JSON.stringify(state)]).size <= MAX_SNAPSHOT_BYTES - 64
+    return !desktop() || new Blob([JSON.stringify(state)]).size <= snapshotLimits.maxBytes - snapshotLimits.snapshotTimestampReserveBytes
   }
 
   async function saveBeforeImport(state: LibraryState, stillCurrent: () => boolean) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLibrarySnapshots, decodeLibrary } from '../src/platform/librarySnapshots'
+import { createLibrarySnapshots, decodeLibrary, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
 import { EMPTY } from '../src/lib/libraryDefaults'
 
 const key = 'lexicon-state-v1'
@@ -91,4 +91,15 @@ test('import recovery falls back to a disk backup when browser storage is full',
   assert.equal(storage.getItem(recoveryKey), null)
   assert.equal(await snapshots.hasBeforeImport(), true)
   assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), EMPTY)
+})
+
+test('desktop import measures UTF-8 bytes and reserves space for its timestamp', () => {
+  const { snapshots } = fixture(null)
+  const limit = SNAPSHOT_LIMIT_MIB * 1024 * 1024
+  const state = { ...EMPTY, settings: { ...EMPTY.settings, synonymApiKey: '' } }
+  const base = Buffer.byteLength(JSON.stringify(state))
+  state.settings.synonymApiKey = '词'.repeat(Math.floor((limit - 64 - base) / 3))
+  assert.equal(snapshots.importFits(state), true)
+  state.settings.synonymApiKey += '词'
+  assert.equal(snapshots.importFits(state), false)
 })

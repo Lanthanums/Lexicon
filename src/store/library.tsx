@@ -21,7 +21,7 @@ import type {
 import type { ThresholdSuggestion } from '@/lib/learn'
 import { normalizeState } from '@/lib/state'
 import { EMPTY } from '@/lib/libraryDefaults'
-import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
+import { decodeLibrary, librarySnapshots, SNAPSHOT_LIMIT_MIB } from '@/platform/librarySnapshots'
 
 /** learner notifies only when the suggestion moves at least this much */
 const LEARN_NOTIFY_DELTA = 0.02
@@ -303,7 +303,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     try {
       const { state: parsed } = decodeLibrary(json)
       if (!librarySnapshots.importFits(parsed)) {
-        toast.error('词库超过桌面快照的 32 MiB 容量')
+        toast.error(`词库超过桌面快照的 ${SNAPSHOT_LIMIT_MIB} MiB 容量`)
         return false
       }
       const before = stateRef.current

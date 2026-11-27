@@ -13,7 +13,8 @@ assert.deepEqual(errors, [], 'Could not resolve the renderer TypeScript configur
 const relative = file => path.relative(root, file).replaceAll('\\', '/')
 const resolve = (specifier, importer) => ts.resolveModuleName(specifier, importer, options, ts.sys).resolvedModule?.resolvedFileName
 const files = new Map(fileNames.map(file => [relative(file), file]))
-const graph = new Map([...files.keys()].map(file => [file, new Set()]))
+const sharedContracts = ts.sys.readDirectory(path.join(root, 'shared'), ['.json']).map(relative)
+const graph = new Map([...files.keys(), ...sharedContracts].map(file => [file, new Set()]))
 const external = new Set()
 const failures = []
 
@@ -73,10 +74,10 @@ function walk(file) {
   active.delete(file)
 }
 const entry = 'src/main.tsx'
-const unused = () => [...files.keys()].filter(file => !file.endsWith('.d.ts') && !visited.has(file))
+const unused = () => [...graph.keys()].filter(file => !file.endsWith('.d.ts') && !visited.has(file))
 walk(entry)
 const unreachable = unused()
-for (const file of files.keys()) walk(file)
+for (const file of graph.keys()) walk(file)
 
 for (const [file, dependencies] of graph) {
   const layer = file.split('/')[1]
@@ -88,11 +89,12 @@ for (const [file, dependencies] of graph) {
     components: ['store', 'pages', 'sections', 'App.tsx', 'main.tsx'],
   }[layer] ?? []
   for (const dependency of dependencies) {
-    if (upperLayers.includes(dependency.split('/')[1])) failures.push(`${file} may not depend on ${dependency}`)
+    const sharedDataOutsidePlatform = dependency.startsWith('shared/') && layer !== 'platform'
+    if (sharedDataOutsidePlatform || upperLayers.includes(dependency.split('/')[1])) failures.push(`${file} may not depend on ${dependency}`)
   }
 }
 
-console.log(`${files.size} renderer modules, ${unreachable.length} unreachable`)
+console.log(`${files.size} renderer modules, ${sharedContracts.length} shared, ${unreachable.length} unreachable`)
 if (process.argv.includes('--report')) {
   for (const [file, deps] of graph) console.log(`${file}: ${[...deps].join(', ')}`)
   console.log(`External renderer packages: ${[...external].sort().join(', ')}`)

@@ -1,5 +1,5 @@
 import { reconcileRelations } from './relations'
-import { SHAPE_THRESHOLD } from './libraryDefaults'
+import { SHAPE_THRESHOLD } from './similarity'
 import type { ArchivedRelation, LibraryState, Word, WordGroup, WordStats, SynonymSet } from '../types/index'
 
 function record(value: unknown): value is Record<string, unknown> {

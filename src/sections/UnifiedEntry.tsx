@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {toast,type ExternalToast} from 'sonner'
-import {useLibrary,dayKey,type NewWordInput} from '@/store/library'
+import {useLibrary,dayKey} from '@/store/library'
 import {lookupWord} from '@/lib/dictionary'
 import {planEntry,prefetchEntry,isTie,type EntryPlan} from '@/lib/entryPlan'
 import {createSynonymVerifier,type SynonymVerifier} from '@/lib/synonyms'
-import {indexEntryWords,insertPlanned,parseEntries} from '@/lib/batchEntry'
+import {indexEntryWords,insertPlanned,parseEntries,type EntryInput} from '@/lib/batchEntry'
 import {groupTitle} from '@/lib/groupNames'
 import type {LibraryState} from '@/types'
 import {Button} from '@/components/ui/button'
@@ -12,8 +12,8 @@ import {Input} from '@/components/ui/input'
 import EntryReview,{type EntryReviewAnswer,type EntryReviewTask} from '@/sections/EntryReview'
 
 type Choice = { id: string; signature: string }
-interface Item { id: string; text: string; input?: NewWordInput; shape?: Choice }
-type Prepared = { id: string; input: NewWordInput; plan: EntryPlan; shape: string; index: number }
+interface Item { id: string; text: string; input?: EntryInput; shape?: Choice }
+type Prepared = { id: string; input: EntryInput; plan: EntryPlan; shape: string; index: number }
 interface Batch {
   items: Item[]
   invalid: string[]
@@ -44,7 +44,7 @@ function notify(kind: 'success' | 'info' | 'error', title: string, options: Exte
 interface UnifiedEntryProps {
   onLocateWord: (id: string) => void
   compact?: boolean
-  knownInput?: NewWordInput
+  knownInput?: EntryInput
   renderTrigger?: (add: () => void, busy: boolean) => ReactNode
   visible?: boolean
   inputRef?: Ref<HTMLInputElement>
@@ -95,7 +95,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     return new Promise<EntryReviewAnswer | undefined>(resolve => { batch.resolveReview = resolve })
   }
 
-  async function chooseShape(batch: Batch, item: Item, input: NewWordInput, plan: EntryPlan, draft: LibraryState) {
+  async function chooseShape(batch: Batch, item: Item, input: EntryInput, plan: EntryPlan, draft: LibraryState) {
     const previous = item.shape
     const currentSignature = JSON.stringify(plan.shape.map(option => [option.id, option.label, option.memberIds]))
     if (previous?.signature === currentSignature) return previous.id
@@ -199,7 +199,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     }
   }
 
-  async function submit(input?:NewWordInput){
+  async function submit(input?:EntryInput){
     if(active.current)return
     if(entryOwner&&entryOwner!==owner){notify('info','请先完成正在进行的入库',{duration:5000});return}
     const parsed = parseEntries(input?.text ?? value)

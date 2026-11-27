@@ -4,7 +4,6 @@ import UnifiedEntry from '@/sections/UnifiedEntry'
 import { useLibrary, dayKey } from '@/store/library'
 import { lookupWord, type LookupResult } from '@/lib/dictionary'
 import type { DictProviderConfig, Word } from '@/types'
-import { AddWordCard } from '@/sections/AddWordCard'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -499,7 +498,7 @@ export default function Welcome({
 
         {/* quick add — same component as the library page */}
         <div className="stagger-in" style={{ transitionDelay: '120ms' }}>
-          <AddWordCard onLocateGroup={onLocateGroup} active={active} />
+          <UnifiedEntry compact visible={active} onLocateWord={onLocateGroup} />
         </div>
 
         {/* start review */}

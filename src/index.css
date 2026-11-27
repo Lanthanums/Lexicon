@@ -25,14 +25,6 @@
     --input: 36 16% 80%;
     --ring: 18 83% 42%;
     --radius: 0.625rem;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
 
     /* design-engineering motion tokens */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
@@ -60,14 +52,6 @@
     --border: 30 8% 27%;
     --input: 30 8% 34%;
     --ring: 22 83% 67%;
-    --sidebar-background: 30 9% 13%;
-    --sidebar-foreground: 38 18% 91%;
-    --sidebar-primary: 22 83% 67%;
-    --sidebar-primary-foreground: 24 30% 11%;
-    --sidebar-accent: 30 9% 24%;
-    --sidebar-accent-foreground: 38 18% 94%;
-    --sidebar-border: 30 8% 27%;
-    --sidebar-ring: 22 83% 67%;
   }
 }
 

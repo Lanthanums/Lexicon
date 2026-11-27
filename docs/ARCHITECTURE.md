@@ -1,0 +1,67 @@
+# Architecture and ownership
+
+Lexicon is a local-first vocabulary application. The Windows desktop build runs the Vite renderer in a sandboxed Electron window. The same renderer works in a browser with local storage. Users enter words individually or in batches, organize them into overlapping relations, review recall, and transfer their library with JSON backups.
+
+## Dependency map
+
+```mermaid
+flowchart TD
+  main["Electron app and lexicon://app protocol"] --> preload["Sandboxed preload / window.lexicon"]
+  main --> fs["Profile files and serialized snapshot writer"]
+  shell["Renderer bootstrap / App / Home"] --> features["Today, Management, Quiz, Settings and guide"]
+  shell --> state["LibraryProvider"]
+  features --> ui["Shared controls and design tokens"]
+  features --> state
+  features --> rules["Entry, grouping, scheduling and quiz rules"]
+  state --> rules
+  state --> preload
+  rules --> types["Library and relation types"]
+  features --> dict["Dictionary and WordNet services"]
+  dict --> preload
+  dict --> offline["Pinned, read-only WordNet shards"]
+  state --> worker["Threshold worker"]
+  features --> recluster["Reclustering worker"]
+  worker --> rules
+  recluster --> rules
+```
+
+Run `npm run check:architecture -- --report` for the file-level renderer graph, including literal lazy imports and worker entry points. The check rejects unreachable source files, import cycles and upward edges across the renderer layers it covers. Browser globals, Electron IPC, and CSS selectors have separate contracts.
+
+## State and contract owners
+
+| Concern | Owner and contract |
+| --- | --- |
+| Word records and relation representations | `src/types/index.ts` defines the persisted shape. Shape membership is represented by both `Word.groupId` and the shape group's ordered member list. A standalone word retains a one-member backing group. Synonym and custom memberships may overlap and live in their own tables. |
+| Live library and commits | `src/store/library.tsx` coordinates current state and React rendering. Entry and management commit requested edits through its transaction boundary. The guide mounts a separate provider with persistence disabled. |
+| Relations, entry and undo | `batchEntry.ts` and `entryPlan.ts` parse, stage and plan entry. `grouping.ts` handles group operations and drag planning. `relations.ts` reconciles a committed graph, archives dissolved groups and restores undo patches against current state. |
+| Import and persistence | `state.ts` validates historical data and applies migrations. The browser mirror uses `lexicon-state-v1`. Desktop compares the mirror with the profile snapshot using `snapshotAt`. `electron/snapshot.cjs` coordinates file replacement and serializes writes. Import first saves a recovery copy. Keep legacy IDs and timestamps and preserve unreadable originals. |
+| Learning | `memorySchedule.ts` owns recall weighting and intervals. `quizRules.ts` owns grading and retry selection rules. `reviewForecast.ts` simulates future sessions. `learn.ts` produces threshold suggestions without requiring the UI. |
+| Dictionary and synonyms | `dictionary.ts` owns provider order, parsing and definition fallback. `synonyms.ts` owns the WordNet shard cache and batch-scoped Datamuse verification. Offline lookup requires no provider key. Vite's development proxy and Electron's transport serve different runtimes. |
+| Configuration | `package.json` owns the version and build entry points. `libraryDefaults.ts` owns library defaults. Appearance and guide completion have their own local preferences. `LEXICON_TEST_DATA`, `LEXICON_EXE` and `LEXICON_ARTIFACT_DIR` support isolated desktop tests. |
+| UI and accessibility | `index.css`, Tailwind and the shared components hold design tokens and reusable controls. Each screen owns its temporary input, dialogs and focus. Home owns navigation and the guide lifecycle. |
+| Privilege, errors and diagnostics | No application accounts or server-side authorization. Electron owns caller validation, OS access and desktop dictionary transport. The renderer displays actionable storage and input errors. Tests collect page errors and failure artifacts. |
+| Development and release | Vite and TypeScript build the web bundle. Electron Builder packages Windows binaries. Tests use synthetic libraries and disposable profiles. The three older E2E entry points remain aliases as documented in the READMEs. |
+
+## Decisions
+
+| Decision | Reason and verification |
+| --- | --- |
+| Retire unreachable UI and store actions | The current navigation uses one entry workflow and one management UI. Keeping historical implementations makes edition-specific behavior look live. The AST graph tracks actual entry points and prevents the same drift. Git history preserves the retired code. |
+| Preserve backup and IPC compatibility | Browser storage keys, profile filenames and current restore inputs are observable contracts. A change needs fixtures covering recovery and restart as well as ordinary writes. |
+| Keep vocabulary semantics distinct | Word entry normalization, WordNet lemmas, quiz answers and dictionary headword comparison accept different inputs. Orthographic similarity counts adjacent swaps while quiz feedback uses ordinary Levenshtein distance. Merge only rules with equivalent behavior. |
+
+## Progress and task pool
+
+| Status | Batch or decision | Evidence and next verification |
+| --- | --- | --- |
+| Baseline | v3.0.6 source at `dded4d7` | 83 unit tests and Vite build passed. Renderer graph found 40 unreachable modules and no dependency cycles. Full lint had 14 errors and one warning. |
+| Implemented | Remove replaced UI, store operations, component scaffolding and unused direct dependencies | Reachability guard includes both workers. Keep the shipped routes and E2E aliases. Verify build, units and isolated desktop tests. |
+| Ready | Give library loading, decoding and mirror/disk choice a common owner | Bootstrap and provider both decode or fall back today. Test timestamps, ties, malformed inputs and guide isolation. |
+| Ready | Unify equivalent review rules and local-calendar keys | Compare the forecast and scheduler due calculation and the chart and store date keys. Preserve legacy due dates, local days and spelling-distance semantics. |
+| Ready | Extract management operations from React where a bounded transaction API can replace direct draft manipulation | Trace entry, drag merge, save/dissolve, delete and undo, including concurrent updates and all relation kinds. |
+| Ready | Consolidate established checks in CI and resolve active lint violations | Keep strict type checking. Run desktop tests with isolated profiles on Windows. |
+| Evaluate | Normalize transport and provider configuration | Keep distinct public services and authentication rules. Look for repeated provider IDs and fallback metadata before touching adapters or timeouts. |
+| Evaluate | Inspect live CSS and presentational boundaries | Remove only selectors with no renderer callers. Keep responsive, dark mode, reduced-motion and focus behavior. |
+| Product decision if proposed | Replace the profile schema, merge grouping semantics or change dictionary provider policy | Requires confirmed product behavior and backward-compatible migration. Continue independent batches first. |
+
+For a parallel change, use the feature owner and public API in this map as the review boundary. Coordinate changes that touch the library shape, snapshot contract, privilege boundary or shared CSS tokens.

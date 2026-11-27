@@ -3,7 +3,7 @@ import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from 'l
 import { LibraryProvider, useLibrary } from '@/store/library'
 import LearningNotice from '@/sections/LearningNotice'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
-import Tour from '@/sections/Tour'
+import GuidedTour from '@/sections/GuidedTour'
 import {createGuideLibrary,GuidedTourContext,markTourDone,tourDone,type GuideTask} from '@/lib/tutorial'
 
 const Welcome = lazy(() => import('@/sections/Welcome'))
@@ -60,7 +60,7 @@ export default function Home() {
         <footer className="mt-12 text-[11px] text-muted-foreground">区分相似，连接相近，记住每一个。</footer>
       </div>
       <LearningNotice onOpenSettings={() => navigate('settings')} />
-      <Tour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); setTourOpen(false); navigate('today') }} />
+      <GuidedTour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); setTourOpen(false); navigate('today') }} />
     </div></GuidedTourContext.Provider>
   )
 }

@@ -17,4 +17,4 @@
 
 Local generated folders (`node_modules/`, `dist/`, `release/`, test reports), user profiles, backups and credentials are excluded from Git. `npm run build` generates `dist/`; Windows package commands generate `release/`. Downloadable binaries belong in GitHub Releases.
 
-The current page entry point is `src/pages/Home.tsx`; vocabulary management uses `Management.tsx` and `ManagementEditor.tsx`. Older implementations remain separate from this entry point.
+The current page entry point is `src/pages/Home.tsx`; vocabulary management uses `Management.tsx` and `ManagementEditor.tsx`. Run the renderer dependency and ownership checks with `npm run check:architecture`. See [Architecture and ownership](ARCHITECTURE.md) for module boundaries, compatibility contracts and the tracked work.

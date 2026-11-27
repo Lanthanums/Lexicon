@@ -1,4 +1,5 @@
-import {scheduleAnswer,stabilityOf} from './memorySchedule'
+import { clampMasteryLevel, reviewDueAt, scheduleAnswer } from './memorySchedule'
+import { dayKey } from './localCalendar'
 import type { WordStats } from '../types/index'
 
 /**
@@ -9,8 +10,6 @@ import type { WordStats } from '../types/index'
  * adds no new words, how would the four mastery bands move over the next
  * seven days under the intervals the app already uses?
  */
-
-export const DAY_MS = 86_400_000
 
 export type MasteryBand = 'unfamiliar' | 'vague' | 'mastered' | 'familiar'
 
@@ -63,13 +62,8 @@ export interface ForecastOptions {
   days?: number
 }
 
-function clampLevel(level: number | undefined): number {
-  if (typeof level !== 'number' || !Number.isFinite(level)) return 0
-  return Math.max(0, Math.min(5, Math.round(level)))
-}
-
 export function masteryBandOf(level: number | undefined): MasteryBand {
-  const value = clampLevel(level)
+  const value = clampMasteryLevel(level)
   if (value <= 0) return 'unfamiliar'
   if (value <= 2) return 'vague'
   if (value <= 4) return 'mastered'
@@ -123,27 +117,6 @@ function labelFor(timestamp: number, today: number): string {
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function dateKey(timestamp: number): string {
-  const date = new Date(timestamp)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-/**
- * Prefer the stored dueAt. Legacy records without one can still have a plan:
- * infer it from lastSeen and the interval for their current level. A word with
- * neither value is unscheduled and is never promoted during the simulation.
- */
-function dueFor(stat: WordStats | undefined): number | undefined {
-  if (!stat) return undefined
-  if (typeof stat.dueAt === 'number' && Number.isFinite(stat.dueAt)) {
-    return stat.dueAt
-  }
-  if (typeof stat.lastSeen === 'number' && Number.isFinite(stat.lastSeen)) {
-    return stat.lastSeen + stabilityOf(stat) * DAY_MS
-  }
-  return undefined
-}
-
 export const FORECAST_ASSUMPTION =
   '推演假设：按现有到期计划复习且全部答对，不新增词。没有复习计划的词保持原等级；曲线反映调度规则，不代表真实记忆保持率。'
 
@@ -158,8 +131,8 @@ export function buildReviewForecast(
   const today = startOfLocalDay(now)
 
   const states = ids.map((id) => {
-    const level = clampLevel(stats[id]?.level)
-    return { id, level, stat: stats[id], dueAt: dueFor(stats[id]) }
+    const level = clampMasteryLevel(stats[id]?.level)
+    return { id, level, stat: stats[id], dueAt: reviewDueAt(stats[id]) }
   })
   const scheduledWords = states.filter((state) => state.dueAt !== undefined).length
   const horizonEnd = addLocalDays(today, dayCount) - 1
@@ -187,7 +160,7 @@ export function buildReviewForecast(
     ).length
     const unfamiliar = states.length - familiar - needsReview
     days.push({
-      key: dateKey(dayStart),
+      key: dayKey(new Date(dayStart)),
       label: labelFor(dayStart, today),
       timestamp: dayStart,
       familiar,

@@ -1,3 +1,4 @@
+import { clampMasteryLevel } from '@/lib/memorySchedule'
 import { useId, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -20,11 +21,6 @@ export interface MasteryControlProps {
 
 const LEVEL_NAMES = ['未学习', '刚认识', '有点印象', '基本掌握', '熟练', '牢固掌握'] as const
 
-function clampLevel(value: number): number {
-  if (!Number.isFinite(value)) return 0
-  return Math.max(0, Math.min(5, Math.round(value)))
-}
-
 function Dots({ level }: { level: number }) {
   return (
     <span className="management-mastery-dots" aria-hidden="true">
@@ -46,7 +42,7 @@ function Dots({ level }: { level: number }) {
  * (never a numeric select), so the management editor can stage the value.
  */
 export default function MasteryControl({ value, onChange, label, className }: MasteryControlProps) {
-  const level = clampLevel(value)
+  const level = clampMasteryLevel(value)
   const id = useId()
   const [open, setOpen] = useState(false)
   const editable = typeof onChange === 'function'
@@ -90,7 +86,7 @@ export default function MasteryControl({ value, onChange, label, className }: Ma
           step={1}
           aria-label={label ? `${label} 的熟练度` : '熟练度'}
           aria-valuetext={`${level} 级，${LEVEL_NAMES[level]}`}
-          onValueChange={next => onChange?.(clampLevel(next[0] ?? 0))}
+          onValueChange={next => onChange?.(clampMasteryLevel(next[0] ?? 0))}
         />
         <div className="mt-3 flex justify-between text-[10px] text-muted-foreground" aria-hidden="true">
           <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>

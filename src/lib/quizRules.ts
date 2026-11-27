@@ -1,5 +1,3 @@
-import type { WordStats } from '../types/index'
-
 /**
  * Pure rules shared by the quiz UI and its tests.
  *
@@ -319,17 +317,4 @@ export function remainingIds(
 ): string[] {
   const blocked = new Set(excluded)
   return all.filter((id) => !blocked.has(id))
-}
-
-export interface MasteryInput {
-  words: Record<string, unknown> | ReadonlyArray<{ id: string }>
-  stats: Record<string, WordStats>
-}
-
-/** The four display bands requested by the review charts. */
-export function masteryBand(level: number | undefined): 0 | 1 | 2 | 3 {
-  if (!level || level <= 0) return 0
-  if (level <= 2) return 1
-  if (level <= 4) return 2
-  return 3
 }

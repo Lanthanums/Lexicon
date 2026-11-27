@@ -4,13 +4,17 @@ export const DAY = 86_400_000
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 const LEGACY_DAYS = [1, 3, 7, 14, 30, 60]
 
+export function clampMasteryLevel(level: number | undefined): number {
+  return level !== undefined && Number.isFinite(level) ? clamp(Math.round(level), 0, 5) : 0
+}
+
 /** Exponential forgetting: stability is the number of days to 90% recall.
  * A deliberately small, transparent model; not a fitted FSRS model. */
 export function stabilityOf(stat?: WordStats): number {
   if (stat?.memory) return stat.memory.stability
   if (stat?.lastSeen && stat.dueAt && stat.dueAt > stat.lastSeen)
     return clamp((stat.dueAt - stat.lastSeen) / DAY, .1, 365)
-  return LEGACY_DAYS[clamp(Math.round(stat?.level ?? 0), 0, 5)]
+  return LEGACY_DAYS[clampMasteryLevel(stat?.level)]
 }
 
 export function recallProbability(stat?: WordStats, now = Date.now()): number {
@@ -18,9 +22,14 @@ export function recallProbability(stat?: WordStats, now = Date.now()): number {
   return Math.exp(Math.log(.9) * Math.max(0, now - stat.lastSeen) / DAY / stabilityOf(stat))
 }
 
+/** An explicit valid plan wins; older plans can be derived from the last review. */
 export function reviewDueAt(stat?: WordStats): number | undefined {
-  if (!stat?.lastSeen) return undefined
-  return stat.dueAt ?? stat.lastSeen + stabilityOf(stat) * DAY
+  if (!stat) return undefined
+  if (stat.dueAt !== undefined && Number.isFinite(stat.dueAt)) return stat.dueAt
+  if (stat.lastSeen !== undefined && Number.isFinite(stat.lastSeen)) {
+    return stat.lastSeen + stabilityOf(stat) * DAY
+  }
+  return undefined
 }
 
 /** Due words, then new words, then optional advance practice. */
@@ -55,8 +64,9 @@ export function scheduleAnswer(previous: WordStats | undefined, correct: boolean
 /** A manual rating changes the plan, never the answer counters. */
 export function rateMastery(previous: WordStats | undefined, level: number, now = Date.now()): WordStats {
   const old = previous ?? {correct:0,wrong:0,level:0}
-  const stability = LEGACY_DAYS[clamp(Math.round(level),0,5)]
-  return {...old,level,lastSeen:level ? now : old.lastSeen,dueAt:level ? now + stability * DAY : now,
+  const rating = clampMasteryLevel(level)
+  const stability = LEGACY_DAYS[rating]
+  return {...old,level:rating,lastSeen:rating ? now : old.lastSeen,dueAt:rating ? now + stability * DAY : now,
     memory:{stability,difficulty:old.memory?.difficulty ?? 5,lapses:old.memory?.lapses ?? 0}}
 }
 

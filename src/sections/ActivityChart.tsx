@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useState} from 'react'
 import {Bar,BarChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
 import type {LibraryState} from '@/types'
-import {dayKey} from '@/store/library'
-import {reviewDueAt} from '@/lib/memorySchedule'
+import {dayKey} from '@/lib/localCalendar'
+import {reviewTier} from '@/lib/memorySchedule'
 import {useReducedMotion} from '@/lib/motion'
 
 export default function ActivityChart({state}:{state:LibraryState}){
@@ -21,7 +21,7 @@ export default function ActivityChart({state}:{state:LibraryState}){
   const totalAdded=days.reduce((sum,d)=>sum+d.added,0), totalReviewed=days.reduce((sum,d)=>sum+d.reviewed,0)
   const activeDays=days.filter(d=>d.added||d.reviewed).length
   const words=Object.values(state.words)
-  const due=words.filter(w=>{const at=reviewDueAt(state.stats[w.id]);return at!==undefined&&at<=now}).length
+  const due=words.filter(w=>reviewTier(state.stats[w.id],now)===0).length
   const unseen=words.filter(w=>!state.stats[w.id]?.lastSeen).length
   // A series with nothing in range is left out, so each day's bar sits on its own date.
   const showReviewed=totalReviewed>0, showAdded=totalAdded>0||!showReviewed

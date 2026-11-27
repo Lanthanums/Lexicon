@@ -1,4 +1,4 @@
-import {rateMastery} from '@/lib/memorySchedule'
+import { clampMasteryLevel, rateMastery } from '@/lib/memorySchedule'
 import { useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   ChevronDown,
@@ -124,11 +124,6 @@ function membershipsOf(state: LibraryState, wordId: string): GroupKind[] {
   if (Object.values(state.synonymSets).some(group => group.wordIds.includes(wordId))) found.push('synonym')
   if (Object.values(state.customSets ?? {}).some(group => group.wordIds.includes(wordId))) found.push('custom')
   return found
-}
-
-function clampLevel(value: number): number {
-  if (!Number.isFinite(value)) return 0
-  return Math.max(0, Math.min(5, Math.round(value)))
 }
 
 function meaningsText(word: Word): string { return JSON.stringify(word.meanings) }
@@ -600,8 +595,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
         for (const [wordId, level] of Object.entries(draft.mastery)) {
           if (!transactionDraft.words[wordId]) continue
           const previous = transactionDraft.stats[wordId] ?? { correct: 0, wrong: 0, level: 0 }
-          const safeLevel = clampLevel(level)
-          transactionDraft.stats[wordId] = rateMastery(previous,safeLevel,now)
+          transactionDraft.stats[wordId] = rateMastery(previous, level, now)
         }
       })
       toast.success(single ? '词条已保存' : '更改已保存', {duration:10000,action:{label:'撤销',onClick:undo}})
@@ -916,8 +910,8 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
 
                         <div className="flex shrink-0 flex-col items-end gap-1">
                           <MasteryControl
-                            value={draft.mastery[word.id] ?? clampLevel(state.stats[word.id]?.level ?? 0)}
-                            onChange={level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampLevel(level) } }))}
+                            value={draft.mastery[word.id] ?? clampMasteryLevel(state.stats[word.id]?.level ?? 0)}
+                            onChange={level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampMasteryLevel(level) } }))}
                             label={word.text}
                           />
                           <div className="flex items-center">

@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {DAY,recallProbability,stabilityOf,scheduleAnswer,rateMastery,pickScheduled,reviewDueAt} from '../src/lib/memorySchedule'
+import {DAY,recallProbability,stabilityOf,scheduleAnswer,rateMastery,pickScheduled,reviewDueAt,reviewTier} from '../src/lib/memorySchedule'
+import { buildReviewForecast } from '../src/lib/reviewForecast'
 
 const now=Date.UTC(2026,9,29,12)
 test('forgetting estimate decays with time and reaches 90% at stability',()=>{
@@ -41,4 +42,19 @@ test('legacy due dates are honored and manual mastery never creates answers',()=
   assert.equal(stabilityOf(old),7);assert.equal(reviewDueAt(old),old.dueAt)
   const rated=rateMastery(old,4,now)
   assert.equal(rated.correct,8);assert.equal(rated.wrong,2);assert.ok(rated.memory)
+})
+
+test('explicit plans and legacy inferred dates agree with the forecast', () => {
+  const explicit = { correct: 0, wrong: 0, level: 0, dueAt: now - 1 }
+  const inferred = { correct: 1, wrong: 0, level: 2, lastSeen: now - 7 * DAY }
+  const unscheduled = { correct: 0, wrong: 0, level: 0 }
+  assert.equal(reviewDueAt(explicit), now - 1)
+  assert.equal(reviewDueAt(inferred), now)
+  // A plan imported without practice history is forecastable and still new in the quiz.
+  assert.equal(reviewTier(explicit, now), 1)
+  assert.equal(reviewTier(inferred, now), 0)
+  const stats = { explicit, inferred, unscheduled }
+  const forecast = buildReviewForecast(stats, stats, { now, days: 1 })
+  assert.equal(forecast.scheduledWords, 2)
+  assert.equal(forecast.days[0].reviewed, 2)
 })

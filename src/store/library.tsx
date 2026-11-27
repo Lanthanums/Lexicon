@@ -1,4 +1,5 @@
-import {scheduleAnswer,rateMastery} from '@/lib/memorySchedule'
+import { scheduleAnswer } from '@/lib/memorySchedule'
+import { dayKey } from '@/lib/localCalendar'
 import { archiveDissolvedRelations, reconcileRelations, undoPatch, restoreDeletedWord } from '@/lib/relations'
 import {
   createContext,
@@ -23,11 +24,6 @@ import { normalizeState } from '@/lib/state'
 import { EMPTY } from '@/lib/libraryDefaults'
 import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
 
-/** local-date key YYYY-MM-DD (not UTC — the user's day rolls at midnight) */
-export function dayKey(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /** learner notifies only when the suggestion moves at least this much */
 const LEARN_NOTIFY_DELTA = 0.02
 /** learner runs after every N successful word adds */
@@ -39,7 +35,6 @@ interface LibraryApi {
   applyManagement: (update: (draft: LibraryState) => void) => void
   managementTransaction: (update: (draft: LibraryState) => void) => () => void
   deleteManaged: (kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => () => void
-  setMastery: (id: string, level: number) => void
   setThreshold: (t: number) => void
   updateSynonymSettings: (patch: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) => void
   updateDictProvider: (id: string, patch: Partial<DictProviderConfig>) => void
@@ -149,11 +144,6 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     else if (kind === 'synonym') delete draft.synonymSets[id]
     else if (draft.customSets) delete draft.customSets[id]
   }, kind === 'word' ? id : undefined), [managementTransaction])
-  const setMastery = useCallback((id: string, level: number) => {
-    if (!Number.isInteger(level) || level < 0 || level > 5) return
-    setState(prev=>!prev.words[id]?prev:({...prev,stats:{...prev.stats,[id]:rateMastery(prev.stats[id],level)}}))
-  }, [setState])
-
   const lastLearned = useRef(state.learning.addCount)
   useEffect(() => {
     const count = state.learning.addCount
@@ -372,7 +362,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   const api = useMemo<LibraryApi>(
     () => ({
       state,
-      getCurrentState, applyManagement, managementTransaction, deleteManaged, setMastery,
+      getCurrentState, applyManagement, managementTransaction, deleteManaged,
       setThreshold,
       updateSynonymSettings,
       updateDictProvider,
@@ -391,7 +381,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }),
     [
       state,
-      getCurrentState, applyManagement, managementTransaction, deleteManaged, setMastery,
+      getCurrentState, applyManagement, managementTransaction, deleteManaged,
       setThreshold,
       updateSynonymSettings,
       updateDictProvider,

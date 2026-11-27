@@ -30,7 +30,11 @@ async function mockDictionary(){await page.evaluate(()=>{
    const word=url.searchParams.get('q')
    // The home page can finish its independent word-of-the-day lookup mid-test.
    if(['effluent','affluent','effulgent','meandering','delayedword','pneumatic'].includes(word))window._entryRequests.push(word)
-   if(word==='meandering')await new Promise(resolve=>setTimeout(resolve,900)) // intentionally ignores AbortSignal
+   if (word === 'meandering') {
+     // Keep this provider pending until the test releases it, even after abort.
+     await new Promise(resolve => { window._releaseDelayedLookup = resolve })
+     window._delayedLookupReturned = true
+   }
    if(['unsourced','blankmeaning'].includes(word))return new Response('{}',{headers:{'Content-Type':'application/json'}})
    const definitions = {lethal:'致命的，致死的',leather:'皮革',fatal:'致命的；灾难性的'}
    if (Object.hasOwn(definitions, word)) {
@@ -107,12 +111,19 @@ async function mockDictionary(){await page.evaluate(()=>{
  const shapeCard=page.locator(`[data-card-id="${eff.groupId}"]`)
  const retryMenu=shapeCard.getByRole('button',{name:'重试组内单词的释义',exact:true})
  assert.equal(await retryMenu.evaluate(button=>button.nextElementSibling?.getAttribute('aria-label')?.startsWith('编辑 ')),true)
- await retryMenu.click();await page.getByRole('menuitem',{name:'重试 effluent',exact:true}).click();await entryFocused()
- await page.getByText('「effluent」的释义未更新',{exact:true}).waitFor()
+ const retryEffluent=async message=>{
+   await retryMenu.click()
+   // The result toast can appear in the same turn as menu dismissal.
+   await Promise.all([
+     page.getByText(message,{exact:true}).waitFor(),
+     page.getByRole('menuitem',{name:'重试 effluent',exact:true}).click(),
+   ])
+   await entryFocused()
+ }
+ await retryEffluent('「effluent」的释义未更新')
  assert.equal((await state()).words[eff.id].gloss,'富有')
  await page.evaluate(()=>{window._allowBackup=true})
- await retryMenu.click();await page.getByRole('menuitem',{name:'重试 effluent',exact:true}).click()
- await page.getByText('「effluent」的释义已更新',{exact:true}).waitFor();await entryFocused()
+ await retryEffluent('「effluent」的释义已更新')
  s=await state();assert.equal(s.words[eff.id].gloss,'流出的液体；工业废水');assert.equal(s.words[eff.id].phonetic,'/ˈefluənt/');assert.match(s.words[eff.id].meanings[0].en,/Liquid waste/)
  assert.equal(s.words[eff.id].groupId,eff.groupId);assert.deepEqual(s.groups[eff.groupId].wordIds,originalOrder)
  assert.deepEqual(await page.evaluate(()=>window._entryRequests),['effluent','affluent','effulgent'])
@@ -124,7 +135,19 @@ async function mockDictionary(){await page.evaluate(()=>{
  await entryFocused()
  report.checks.push('Multiple missing definitions share one review dialog, stage no partial writes, accept manual meanings and summarize skipped exceptions once')
 
- await input.fill('meandering;delayedword');await page.getByRole('button',{name:'查询并加入',exact:true}).click();await page.getByRole('button',{name:'取消查询',exact:true}).click();await input.fill('cotangent');await page.getByRole('button',{name:'查询并加入',exact:true}).click();await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(w=>w.text==='cotangent'));await page.waitForTimeout(1100);s=await state();assert.ok(!Object.values(s.words).some(w=>['meandering','delayedword'].includes(w.text)));assert.equal(await page.getByRole('button',{name:'取消查询',exact:true}).count(),0);assert.equal(await page.getByRole('dialog').count(),0)
+ await input.fill('meandering;delayedword')
+ await page.getByRole('button',{name:'查询并加入',exact:true}).click()
+ await page.waitForFunction(()=>typeof window._releaseDelayedLookup==='function')
+ await page.getByRole('button',{name:'取消查询',exact:true}).click()
+ await input.fill('cotangent')
+ await page.getByRole('button',{name:'查询并加入',exact:true}).click()
+ await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(w=>w.text==='cotangent'))
+ await page.evaluate(()=>window._releaseDelayedLookup())
+ await page.waitForFunction(()=>window._delayedLookupReturned)
+ s=await state()
+ assert.ok(!Object.values(s.words).some(w=>['meandering','delayedword'].includes(w.text)))
+ assert.equal(await page.getByRole('button',{name:'取消查询',exact:true}).count(),0)
+ assert.equal(await page.getByRole('dialog').count(),0)
  // Lookups run concurrently, so both words may already be requested; cancelling must still discard their late responses.
  report.checks.push('Cancel never re-submits the form; even a late provider response cannot add a word or reset a newer query')
 

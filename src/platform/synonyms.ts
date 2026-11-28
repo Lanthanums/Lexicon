@@ -1,5 +1,6 @@
 import type { EntryEvidence, SynonymSense } from '../lib/entryPlan'
 import { normalizeLemma } from '../lib/entryText'
+import { forwardedLookupUrl } from './lexicalTransport'
 
 export interface SynonymShard {
   lookup: Record<string, string[]>
@@ -48,7 +49,7 @@ export async function verifySynonyms(word: string, key: string, signal: AbortSig
   const params = new URLSearchParams({ rel_syn: normalizeLemma(word), max: '1000' })
   if (key.trim()) params.set('key', key.trim())
   const url = 'https://api.datamuse.com/words?' + params.toString()
-  const response = await request('/fwd?url=' + encodeURIComponent(url), { signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) })
+  const response = await request(forwardedLookupUrl(url), { signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) })
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'API 拒绝访问，请检查密钥或稍后重试。' : '联网校验暂时不可用，请稍后重试或切换离线候选。')
   const data: unknown = await response.json()
   if (!Array.isArray(data) || !data.every(row => row && typeof row === 'object' && typeof row.word === 'string')) throw new Error('API 返回了无法识别的结果，本次未完成校验。')

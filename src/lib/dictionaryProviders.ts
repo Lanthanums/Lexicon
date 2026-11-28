@@ -21,3 +21,20 @@ export function builtInDictionary(id: string) {
 export function defaultDictionaryProviders(): DictProviderConfig[] {
   return builtIns.map(provider => ({ ...provider.configured }))
 }
+
+export const CREDENTIAL_DICTIONARIES = {
+  baidu: {
+    id: 'baidu',
+    label: '百度翻译',
+    hint: 'fanyi-api.baidu.com · 需自行申请凭据及确认额度',
+    appIdLabel: 'APP ID',
+    apiKeyLabel: '密钥',
+  },
+  youdaoCloud: {
+    id: 'youdao-cloud',
+    label: '有道智云',
+    hint: 'openapi.youdao.com · 需自行申请凭据及确认额度',
+    appIdLabel: '应用 ID（appKey）',
+    apiKeyLabel: '应用密钥',
+  },
+} as const

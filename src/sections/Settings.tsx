@@ -8,7 +8,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
 import type { DictProviderConfig } from '@/types'
-import { builtInDictionary } from '@/lib/dictionaryProviders'
+import { CREDENTIAL_DICTIONARIES, builtInDictionary } from '@/lib/dictionaryProviders'
 import { SHAPE_THRESHOLD, type ReclusterRequest } from '@/lib/similarity'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -138,28 +138,7 @@ const LearningCard = memo(function LearningCard() {
 /* ---------------- dict provider settings ---------------- */
 
 /** key-requiring presets the user can opt into */
-const OPTIONAL_PRESETS: Array<{
-  id: string
-  label: string
-  hint: string
-  appIdLabel: string
-  apiKeyLabel: string
-}> = [
-  {
-    id: 'baidu',
-    label: '百度翻译',
-    hint: 'fanyi-api.baidu.com · 需自行申请凭据及确认额度',
-    appIdLabel: 'APP ID',
-    apiKeyLabel: '密钥',
-  },
-  {
-    id: 'youdao-cloud',
-    label: '有道智云',
-    hint: 'openapi.youdao.com · 需自行申请凭据及确认额度',
-    appIdLabel: '应用 ID（appKey）',
-    apiKeyLabel: '应用密钥',
-  },
-]
+const OPTIONAL_PRESETS = Object.values(CREDENTIAL_DICTIONARIES)
 
 function providerHint(provider: DictProviderConfig): string {
   const builtIn = builtInDictionary(provider.id)

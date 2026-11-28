@@ -1,5 +1,5 @@
-import type { DictProviderConfig } from '../types'
-import { lookupWord, type LookupResult } from './dictionary'
+import type { DictProviderConfig, LookupResult } from '../types'
+import { lookupWord } from './dictionary'
 
 interface DailyArticle {
   word: string

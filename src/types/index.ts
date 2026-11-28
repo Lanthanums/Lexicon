@@ -9,6 +9,13 @@ export interface WordMeaning {
   zh?: string
 }
 
+export interface LookupResult {
+  text: string
+  phonetic?: string
+  gloss: string
+  meanings: WordMeaning[]
+}
+
 export interface Word {
   id: string
   /** lowercase normalized form, used for similarity */

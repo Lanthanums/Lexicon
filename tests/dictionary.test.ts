@@ -98,3 +98,28 @@ test('emits one progress event before querying the backup for an incorrect Youda
   ], () => events.push('notice')), WordNotFoundError)
   assert.deepEqual(events, ['youdao', 'notice', 'backup'])
 })
+test('configured custom providers receive the same encoded fields and nested gloss contract', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const forwarded = new URL(input, 'https://lexicon.invalid')
+    assert.equal(forwarded.pathname, '/fwd')
+    const url = new URL(forwarded.searchParams.get('url')!)
+    assert.equal(url.pathname, '/lookup')
+    assert.equal(url.searchParams.get('text'), 'field note')
+    assert.equal(url.searchParams.get('app'), 'demo id')
+    assert.equal(url.searchParams.get('token'), 'key+demo')
+    return Response.json({ payload: { phrase: '现场笔记' } })
+  })
+  const result = await lookupWord('field note', undefined, [{
+    id: 'custom-mock-provider',
+    label: 'Custom',
+    enabled: true,
+    endpoint: 'https://dictionary.example/lookup?text={word}&app={appid}&token={key}',
+    glossPath: 'payload.phrase',
+    appId: 'demo id',
+    apiKey: 'key+demo',
+  }])
+  assert.deepEqual(result, {
+    text: 'field note', gloss: '现场笔记', meanings: [{ pos: '', en: '', zh: '现场笔记' }],
+  })
+  assert.equal(request.mock.callCount(), 1)
+})

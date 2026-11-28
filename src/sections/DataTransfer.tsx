@@ -4,11 +4,11 @@ import { FolderOpen, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLibrary } from '@/store/libraryContext'
 import { librarySnapshots } from '@/platform/librarySnapshots'
+import { isDesktop, openDesktopDataFolder } from '@/platform/desktop'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 
-export function OpenDataFolder(){return window.lexicon?<Button variant="ghost" size="sm" className="backup-folder" onClick={async()=>{
-  try{if(await window.lexicon!.openDataFolder())toast.error('无法打开数据文件夹')}
-  catch{toast.error('无法打开数据文件夹')}
+export function OpenDataFolder(){return isDesktop()?<Button variant="ghost" size="sm" className="backup-folder" onClick={async()=>{
+  if (!await openDesktopDataFolder()) toast.error('无法打开数据文件夹')
 }}><FolderOpen/>打开数据文件夹</Button>:null}
 
 export default function DataTransfer() {

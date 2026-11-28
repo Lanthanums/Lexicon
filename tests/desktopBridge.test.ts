@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import ts from 'typescript'
+
+function source(file: string) {
+  return ts.createSourceFile(file, readFileSync(new URL('../' + file, import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
+}
+
+function calls(node: ts.Node, object: string, method: string): ts.CallExpression[] {
+  const matches: ts.CallExpression[] = []
+  function visit(child: ts.Node) {
+    if (ts.isCallExpression(child) && ts.isPropertyAccessExpression(child.expression) &&
+        ts.isIdentifier(child.expression.expression) &&
+        child.expression.expression.text === object && child.expression.name.text === method) {
+      matches.push(child)
+    }
+    ts.forEachChild(child, visit)
+  }
+  visit(node)
+  return matches
+}
+
+function literal(node: ts.Node | undefined) {
+  assert.ok(node && ts.isStringLiteral(node), 'Bridge channels must be literal strings')
+  return node.text
+}
+
+test('the sandboxed bridge exposes the declared methods through registered, guarded channels', () => {
+  const preload = source('electron/preload.cjs')
+  const declarations = source('src/desktop.d.ts')
+  const window = declarations.statements.find(ts.isInterfaceDeclaration)
+  const bridge = window?.members.find(member => member.name?.getText() === 'lexicon')
+  assert.ok(bridge && ts.isPropertySignature(bridge) && bridge.type && ts.isTypeLiteralNode(bridge.type))
+  const signature = new Map(bridge.type.members.map(member => {
+    assert.ok(ts.isMethodSignature(member) && ts.isIdentifier(member.name))
+    return [member.name.text, member.parameters.length]
+  }))
+
+  const exposures = calls(preload, 'contextBridge', 'exposeInMainWorld')
+  assert.equal(exposures.length, 1)
+  assert.equal(literal(exposures[0].arguments[0]), 'lexicon')
+  const methods = exposures[0].arguments[1]
+  assert.ok(methods && ts.isObjectLiteralExpression(methods))
+  const channels = new Map(methods.properties.map(method => {
+    assert.ok(ts.isPropertyAssignment(method) && ts.isIdentifier(method.name))
+    const arity = signature.get(method.name.text)
+    assert.notEqual(arity, undefined, method.name.text)
+    const invocation = calls(method.initializer, 'ipcRenderer', 'invoke')
+    assert.equal(invocation.length, 1, method.name.text)
+    assert.equal(invocation[0].arguments.length - 1, arity, method.name.text)
+    return [literal(invocation[0].arguments[0]), arity]
+  }))
+  assert.equal(channels.size, signature.size)
+  assert.equal(methods.properties.length, signature.size)
+
+  const handlers = calls(source('electron/main.cjs'), 'ipcMain', 'handle')
+  assert.deepEqual(handlers.map(handler => literal(handler.arguments[0])).sort(), [...channels.keys()].sort())
+  for (const registration of handlers) {
+    const channel = literal(registration.arguments[0])
+    const handler = registration.arguments[1]
+    assert.ok(handler && ts.isArrowFunction(handler) && ts.isBlock(handler.body))
+    assert.equal(handler.parameters.length - 1, channels.get(channel), channel)
+    const first = handler.body.statements[0]
+    assert.ok(first && ts.isExpressionStatement(first) && ts.isCallExpression(first.expression))
+    assert.equal(first.expression.expression.getText(), 'trusted', channel)
+    assert.equal(first.expression.arguments[0]?.getText(), handler.parameters[0].name.getText(), channel)
+  }
+})

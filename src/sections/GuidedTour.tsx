@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Crosshair, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useReducedMotion } from '@/lib/motion'
-import { GUIDE_STEPS, type GuidePage, type GuideTask } from '@/lib/tutorial'
+import { useReducedMotion } from '@/hooks/useReducedMotion'
+import { GUIDE_STEPS, type GuidePage, type GuideTask } from '@/sections/tutorial'
 
 type Box = { left:number; top:number; width:number; height:number }
 type Layout = { index:number; boxes:Box[]; surface:string }

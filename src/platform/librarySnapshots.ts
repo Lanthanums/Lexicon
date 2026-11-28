@@ -2,6 +2,7 @@ import type { LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
 import { EMPTY } from '../lib/libraryDefaults'
 import { migrateLibrary, normalizeState } from '../lib/state'
+import { getDesktopBridge } from './desktop'
 
 const STORAGE_KEY = 'lexicon-state-v1'
 const BEFORE_IMPORT_KEY = 'lexicon-before-import'
@@ -104,4 +105,4 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   return { load, save, importFits, saveBeforeImport, hasBeforeImport, loadBeforeImport }
 }
 
-export const librarySnapshots = createLibrarySnapshots(() => window.localStorage, () => window.lexicon)
+export const librarySnapshots = createLibrarySnapshots(() => window.localStorage, getDesktopBridge)

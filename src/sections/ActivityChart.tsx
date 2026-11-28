@@ -3,7 +3,7 @@ import {Bar,BarChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from
 import type {LibraryState} from '@/types'
 import {dayKey} from '@/lib/localCalendar'
 import {reviewTier} from '@/lib/memorySchedule'
-import {useReducedMotion} from '@/lib/motion'
+import {useReducedMotion} from '@/hooks/useReducedMotion'
 
 export default function ActivityChart({state}:{state:LibraryState}){
   const [range,setRange]=useState(14),reduced=useReducedMotion()

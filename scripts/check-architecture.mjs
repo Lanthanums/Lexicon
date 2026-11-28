@@ -17,6 +17,8 @@ const sharedContracts = ts.sys.readDirectory(path.join(root, 'shared'), ['.json'
 const graph = new Map([...files.keys(), ...sharedContracts].map(file => [file, new Set()]))
 const external = new Set()
 const failures = []
+const rendererPackages = /^(?:@radix-ui\/|react(?:-|$)|sonner$|recharts$|lucide-react$|clsx$|tailwind-merge$|class-variance-authority$)/
+const isDomain = file => file.startsWith('src/lib/') || file.startsWith('src/types/')
 
 for (const [name, file] of files) {
   const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true)
@@ -48,10 +50,15 @@ for (const [name, file] of files) {
     const specifier = node.text
     if (!specifier.startsWith('.') && !specifier.startsWith('@/')) {
       const segments = specifier.split('/')
-      external.add(segments.slice(0, specifier.startsWith('@') ? 2 : 1).join('/'))
+      const packageName = segments.slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
+      external.add(packageName)
+      if (isDomain(name) && rendererPackages.test(packageName)) failures.push(name + ' may not depend on UI package ' + packageName)
       return
     }
-    if (specifier.endsWith('.css')) return
+    if (specifier.endsWith('.css')) {
+      if (isDomain(name)) failures.push(name + ' may not import stylesheets')
+      return
+    }
     const resolved = resolve(specifier, file)
     const target = resolved && relative(resolved)
     if (target && graph.has(target)) graph.get(name).add(target)
@@ -86,6 +93,7 @@ for (const [file, dependencies] of graph) {
     lib: ['store', 'platform', 'pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
     platform: ['store', 'pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
     store: ['pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
+    hooks: ['store', 'pages', 'sections', 'components', 'App.tsx', 'main.tsx'],
     components: ['store', 'pages', 'sections', 'App.tsx', 'main.tsx'],
   }[layer] ?? []
   for (const dependency of dependencies) {

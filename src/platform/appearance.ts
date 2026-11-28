@@ -1,9 +1,17 @@
-import { useSyncExternalStore } from 'react'
+import { getDesktopBridge } from './desktop'
 
 export type Appearance = 'system' | 'light' | 'dark'
 const KEY = 'lexicon-appearance'
 const EVENT = 'lexicon-appearance-change'
 const media = window.matchMedia('(prefers-color-scheme: dark)')
+const selections = {
+  light: { appearance: 'light', resolved: 'light' },
+  dark: { appearance: 'dark', resolved: 'dark' },
+  system: {
+    light: { appearance: 'system', resolved: 'light' },
+    dark: { appearance: 'system', resolved: 'dark' },
+  },
+} as const
 
 function preference(): Appearance {
   try {
@@ -13,26 +21,19 @@ function preference(): Appearance {
   return 'system'
 }
 
-function snapshot() {
-  const value = preference()
-  return `${value}:${value === 'system' ? (media.matches ? 'dark' : 'light') : value}`
+export function getAppearance() {
+  const selected = preference()
+  return selected === 'system' ? selections.system[media.matches ? 'dark' : 'light'] : selections[selected]
 }
 
-function apply() {
-  const [, resolved] = snapshot().split(':')
+function applyAppearance() {
+  const { appearance, resolved } = getAppearance()
   document.documentElement.classList.toggle('dark', resolved === 'dark')
   document.documentElement.style.colorScheme = resolved
-  void window.lexicon?.setTheme(preference()).catch(() => { /* CSS remains usable. */ })
+  void getDesktopBridge()?.setTheme(appearance).catch(() => { /* CSS remains usable. */ })
 }
 
-export function initializeAppearance() {
-  apply()
-  media.addEventListener('change', apply)
-  window.addEventListener('storage', apply)
-  window.addEventListener(EVENT, apply)
-}
-
-function subscribe(listener: () => void) {
+export function subscribeAppearance(listener: () => void) {
   media.addEventListener('change', listener)
   window.addEventListener('storage', listener)
   window.addEventListener(EVENT, listener)
@@ -43,13 +44,13 @@ function subscribe(listener: () => void) {
   }
 }
 
+export function initializeAppearance() {
+  applyAppearance()
+  return subscribeAppearance(applyAppearance)
+}
+
 export function setAppearance(value: Appearance): boolean {
   try { localStorage.setItem(KEY, value) } catch { return false }
   window.dispatchEvent(new Event(EVENT))
   return true
-}
-
-export function useAppearance() {
-  const [appearance, resolved] = useSyncExternalStore(subscribe, snapshot).split(':')
-  return { appearance: appearance as Appearance, resolved: resolved as 'light' | 'dark' }
 }

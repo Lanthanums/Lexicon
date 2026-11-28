@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -5,11 +6,11 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react"
-import { useAppearance } from "@/lib/appearance"
+import { getAppearance, subscribeAppearance } from "@/platform/appearance"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { resolved } = useAppearance()
+  const { resolved } = useSyncExternalStore(subscribeAppearance, getAppearance)
 
   return (
     <Sonner

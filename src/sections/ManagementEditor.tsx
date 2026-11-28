@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import {GuidedTourContext} from '@/lib/tutorial'
+import {GuidedTourContext} from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
 import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
@@ -45,7 +45,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import ConfirmManagement from '@/sections/ConfirmManagement'
 import MasteryControl from '@/sections/MasteryControl'
 import CollapsibleGloss from '@/sections/CollapsibleGloss'
-import { cn } from '@/lib/utils'
+import { cn } from '@/components/ui/classNames'
 import './management-editor.css'
 
 export type ManagementEditorTarget = RelationTarget

@@ -2,11 +2,13 @@ import { lazy, Suspense, useState } from 'react'
 import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from 'lucide-react'
 import { LibraryProvider } from '@/store/library'
 import { useLibrary } from '@/store/libraryContext'
+import { DialogBackgroundFocusContext } from '@/components/ui/dialogInteraction'
+import { isDesktop } from '@/platform/desktop'
 import LearningNotice from '@/sections/LearningNotice'
 import { createEntrySession, EntrySessionContext } from '@/sections/entrySession'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import GuidedTour from '@/sections/GuidedTour'
-import {createGuideLibrary,GuidedTourContext,markTourDone,tourDone,type GuideTask} from '@/lib/tutorial'
+import {createGuideLibrary,GuidedTourContext,markTourDone,tourDone,type GuideTask} from '@/sections/tutorial'
 
 const Welcome = lazy(() => import('@/sections/Welcome'))
 const Management = lazy(() => import('@/sections/Management'))
@@ -37,7 +39,7 @@ export default function Home() {
   function locate(id: string) { setLocateRequest({ id }); navigate('manage') }
   return (
     <EntrySessionContext.Provider value={entrySession}>
-    <GuidedTourContext.Provider value={tourOpen}><div className="min-h-svh lg:pl-60">
+    <GuidedTourContext.Provider value={tourOpen}><DialogBackgroundFocusContext.Provider value={tourOpen}><div className="min-h-svh lg:pl-60">
       <aside className="border-b bg-card/80 px-4 py-5 lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-60 lg:flex-col lg:border-b-0 lg:border-r lg:px-5 lg:py-9">
         <div className="flex items-center gap-3 lg:px-2">
           <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><BookOpen size={22} strokeWidth={1.5} /></div>
@@ -53,7 +55,7 @@ export default function Home() {
         <div className="mt-auto hidden px-3 pt-10 lg:block"><div className="h-px bg-border" /><p className="mt-5 font-word text-lg italic text-muted-foreground">A word at a time.</p><p className="mt-2 text-xs leading-6 text-muted-foreground">已收藏 {Object.keys(state.words).length} 个单词<br /><span data-app-version={APP_VERSION}>{APP_VERSION_LABEL}</span> · 本地保存</p></div>
       </aside>
       <div className="mx-auto w-full px-5 pb-16 pt-7 sm:px-9 lg:px-12 lg:pt-10">
-        <header className="mb-8 flex items-center justify-between gap-3 border-b pb-6"><div><p className="mb-2 text-[10px] tracking-[0.2em] text-primary">LEXICON / {String(TABS.indexOf(active) + 1).padStart(2, '0')}</p><h2 className="text-2xl font-medium tracking-tight">{active.label}</h2><p className="mt-2 text-sm text-muted-foreground">{active.sub}</p></div><span className="hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs text-muted-foreground sm:flex"><span className="size-1.5 rounded-full bg-emerald-600" />{window.lexicon ? '桌面版' : '本地词库'}</span></header>
+        <header className="mb-8 flex items-center justify-between gap-3 border-b pb-6"><div><p className="mb-2 text-[10px] tracking-[0.2em] text-primary">LEXICON / {String(TABS.indexOf(active) + 1).padStart(2, '0')}</p><h2 className="text-2xl font-medium tracking-tight">{active.label}</h2><p className="mt-2 text-sm text-muted-foreground">{active.sub}</p></div><span className="hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs text-muted-foreground sm:flex"><span className="size-1.5 rounded-full bg-emerald-600" />{isDesktop() ? '桌面版' : '本地词库'}</span></header>
         <Suspense fallback={<div role="status" className="rounded-2xl border p-10 text-sm text-muted-foreground">正在打开学习空间…</div>}>
           {visited.has('today') && <section data-page hidden={tab !== 'today'} aria-label="今日学习内容">
             <Welcome active={tab === 'today'} onStartQuiz={startQuiz} onLocateGroup={locate} />
@@ -79,7 +81,7 @@ export default function Home() {
       </div>
       <LearningNotice onOpenSettings={() => navigate('settings')} />
       <GuidedTour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); guideEntrySession.clearNotice(); setTourOpen(false); navigate('today') }} />
-    </div></GuidedTourContext.Provider>
+    </div></DialogBackgroundFocusContext.Provider></GuidedTourContext.Provider>
     </EntrySessionContext.Provider>
   )
 }

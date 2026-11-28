@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/components/ui/classNames'
 
 export interface CollapsibleGlossProps {
   /** Gloss text. An empty value shows a quiet placeholder. */

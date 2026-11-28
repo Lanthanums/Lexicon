@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App.tsx'
-import { initializeAppearance } from '@/lib/appearance'
+import { initializeAppearance } from '@/platform/appearance'
 import { librarySnapshots } from '@/platform/librarySnapshots'
 
-initializeAppearance()
+const disposeAppearance = initializeAppearance()
+import.meta.hot?.dispose(disposeAppearance)
 
 async function boot() {
   const bootstrap = await librarySnapshots.load()

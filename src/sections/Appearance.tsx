@@ -1,6 +1,7 @@
+import { useSyncExternalStore } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { toast } from 'sonner'
-import { setAppearance, useAppearance } from '@/lib/appearance'
+import { getAppearance, setAppearance, subscribeAppearance } from '@/platform/appearance'
 
 const choices = [
   { value: 'system', preview: 'preview-system', label: '跟随系统', description: '随设备自动切换', icon: Monitor },
@@ -9,7 +10,7 @@ const choices = [
 ] as const
 
 export default function Appearance() {
-  const { appearance, resolved } = useAppearance()
+  const { appearance, resolved } = useSyncExternalStore(subscribeAppearance, getAppearance)
   return <section className="settings-card settings-appearance" aria-labelledby="appearance-title">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h3 id="appearance-title" className="settings-title"><Sun size={18} />外观</h3><p className="settings-description">选择适合你的阅读环境。默认跟随系统，切换后立即生效。</p></div>

@@ -2,14 +2,14 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-import { GuidedTourContext } from '@/lib/tutorial'
+import { cn } from "@/components/ui/classNames"
+import { DialogBackgroundFocusContext } from './dialogInteraction'
 
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  const guided = React.useContext(GuidedTourContext)
-  return <DialogPrimitive.Root data-slot="dialog" {...props} modal={guided ? false : props.modal} />
+  const allowBackgroundFocus = React.useContext(DialogBackgroundFocusContext)
+  return <DialogPrimitive.Root data-slot="dialog" {...props} modal={allowBackgroundFocus ? false : props.modal} />
 }
 
 function DialogTrigger({
@@ -54,7 +54,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
-  const guided = React.useContext(GuidedTourContext)
+  const allowBackgroundFocus = React.useContext(DialogBackgroundFocusContext)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -66,7 +66,7 @@ function DialogContent({
         )}
         {...props}
         onInteractOutside={event => {
-          if (guided) event.preventDefault()
+          if (allowBackgroundFocus) event.preventDefault()
           else props.onInteractOutside?.(event)
         }}
       >

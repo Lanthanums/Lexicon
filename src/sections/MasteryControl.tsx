@@ -2,7 +2,7 @@ import { clampMasteryLevel } from '@/lib/memorySchedule'
 import { useId, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
+import { cn } from '@/components/ui/classNames'
 import './management-editor.css'
 
 export interface MasteryControlProps {

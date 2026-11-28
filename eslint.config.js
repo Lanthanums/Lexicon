@@ -20,4 +20,19 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: ['src/lib/**/*.ts', 'src/types/**/*.ts'],
+    rules: {
+      'no-restricted-globals': ['error', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage'],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/platform/desktop.ts'],
+    rules: {
+      'no-restricted-properties': ['error', {
+        object: 'window', property: 'lexicon', message: 'Use the desktop capability adapter.',
+      }],
+    },
+  },
 ])

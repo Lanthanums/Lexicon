@@ -1,4 +1,4 @@
-import {useReducedMotion} from '@/lib/motion'
+import {useReducedMotion} from '@/hooks/useReducedMotion'
 import { useMemo } from 'react'
 import {
   CartesianGrid,

@@ -4,7 +4,7 @@
 
 [English](README.md) · [下载](https://github.com/Lanthanums/Lexicon/releases) · [发行说明](docs/RELEASE_NOTES.md)
 
-当前正式版本为 **v3.0**（`3.0.0`）。界面为中文，支持浅色、深色和跟随系统。[v3.0 Release](https://github.com/Lanthanums/Lexicon/releases/tag/v3.0) 提供 Windows x64 安装包、便携包、源码包与校验文件。
+当前版本为 **v3.1**（`3.1.0`）。界面为中文，支持浅色、深色和跟随系统。Windows 下载和校验文件见 [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases)。
 
 ## 你的词汇空间
 

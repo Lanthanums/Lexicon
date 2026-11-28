@@ -4,7 +4,7 @@
 
 [简体中文](README_zh.md) · [Downloads](https://github.com/Lanthanums/Lexicon/releases) · [Release guide](docs/RELEASE_NOTES.md)
 
-Current stable version: **v3.0** (`3.0.0`). The interface is in Chinese, with light, dark and system appearance modes. The [v3.0 release](https://github.com/Lanthanums/Lexicon/releases/tag/v3.0) provides the Windows x64 installer, portable archive, source archive and checksums.
+The current version is **v3.1** (`3.1.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
 
 ## Your word space
 

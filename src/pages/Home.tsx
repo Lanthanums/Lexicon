@@ -3,6 +3,7 @@ import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from 'l
 import { LibraryProvider } from '@/store/library'
 import { useLibrary } from '@/store/libraryContext'
 import LearningNotice from '@/sections/LearningNotice'
+import { createEntrySession, EntrySessionContext } from '@/sections/entrySession'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import GuidedTour from '@/sections/GuidedTour'
 import {createGuideLibrary,GuidedTourContext,markTourDone,tourDone,type GuideTask} from '@/lib/tutorial'
@@ -28,11 +29,14 @@ export default function Home() {
   const [tourOpen, setTourOpen] = useState(() => !tourDone())
   const [guideTask, setGuideTask] = useState<GuideTask>('overview')
   const [guideLibrary] = useState(createGuideLibrary)
+  const [entrySession] = useState(createEntrySession)
+  const [guideEntrySession] = useState(createEntrySession)
   const active = TABS.find(t => t.id === tab)!
   function navigate(id: TabId) { setVisited(prev => new Set([...prev, id])); setTab(id); if(id!==tab)window.scrollTo({top:0,behavior:'instant'}) }
   function startQuiz() { setAutoStartKey(Date.now()); navigate('quiz') }
   function locate(id: string) { setLocateRequest({ id }); navigate('manage') }
   return (
+    <EntrySessionContext.Provider value={entrySession}>
     <GuidedTourContext.Provider value={tourOpen}><div className="min-h-svh lg:pl-60">
       <aside className="border-b bg-card/80 px-4 py-5 lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-60 lg:flex-col lg:border-b-0 lg:border-r lg:px-5 lg:py-9">
         <div className="flex items-center gap-3 lg:px-2">
@@ -54,14 +58,28 @@ export default function Home() {
           {visited.has('today') && <section data-page hidden={tab !== 'today'} aria-label="今日学习内容">
             <Welcome active={tab === 'today'} onStartQuiz={startQuiz} onLocateGroup={locate} />
           </section>}
-          {visited.has('manage') && <section data-page hidden={tab !== 'manage'}>{tourOpen ? <LibraryProvider initialState={guideLibrary} persist={false}><div className="guide-practice"><p className="mb-4 rounded-xl border bg-primary/5 px-4 py-3 text-xs text-primary">教学练习 · 使用临时示例，退出后回到你的词库</p><Management guideTask={guideTask} /></div></LibraryProvider> : <Management active={tab === 'manage'} locateRequest={locateRequest} />}</section>}
+          {visited.has('manage') && (
+            <section data-page hidden={tab !== 'manage'}>
+              {tourOpen ? (
+                <LibraryProvider initialState={guideLibrary} persist={false}>
+                  <EntrySessionContext.Provider value={guideEntrySession}>
+                    <div className="guide-practice">
+                      <p className="mb-4 rounded-xl border bg-primary/5 px-4 py-3 text-xs text-primary">教学练习 · 使用临时示例，退出后回到你的词库</p>
+                      <Management active={tab === 'manage'} guideTask={guideTask} />
+                    </div>
+                  </EntrySessionContext.Provider>
+                </LibraryProvider>
+              ) : <Management active={tab === 'manage'} locateRequest={locateRequest} />}
+            </section>
+          )}
           {visited.has('quiz') && <section data-page hidden={tab !== 'quiz'}><Quiz autoStartKey={autoStartKey} /></section>}
           {tab === 'settings' && <div data-page><Settings onReplayTour={() => { setGuideTask('overview'); setTourOpen(true) }} /></div>}
         </Suspense>
         <footer className="mt-12 text-[11px] text-muted-foreground">区分相似，连接相近，记住每一个。</footer>
       </div>
       <LearningNotice onOpenSettings={() => navigate('settings')} />
-      <GuidedTour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); setTourOpen(false); navigate('today') }} />
+      <GuidedTour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); guideEntrySession.clearNotice(); setTourOpen(false); navigate('today') }} />
     </div></GuidedTourContext.Provider>
+    </EntrySessionContext.Provider>
   )
 }

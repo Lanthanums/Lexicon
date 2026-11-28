@@ -1,5 +1,4 @@
-import {useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
-import {toast,type ExternalToast} from 'sonner'
+import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
 import {dayKey} from '@/lib/localCalendar'
 import {lookupWord} from '@/lib/dictionary'
@@ -11,6 +10,7 @@ import {groupTitle} from '@/lib/groupNames'
 import type {LibraryState} from '@/types'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
+import {useEntrySession} from './entrySession'
 import EntryReview,{type EntryReviewAnswer,type EntryReviewTask} from '@/sections/EntryReview'
 
 type Choice = { id: string; signature: string }
@@ -30,18 +30,6 @@ const KEEP_BATCH = 100
 /** Dictionary requests in flight at once; keeps a 100-word batch quick without flooding the provider. */
 const LOOKUP_CONCURRENCY = 4
 const summarize = (entries: string[]) => entries.slice(0, 6).map(entry => entry.length > 48 ? entry.slice(0, 48) + '…' : entry).join('、') + (entries.length > 6 ? ` 等 ${entries.length} 项` : '')
-let entryOwner:symbol|null=null
-
-/**
- * One entry notice at a time. Updating a toast in place keeps the old timer, so a
- * new result could vanish at once when the previous notice was about to expire.
- * Each notice therefore replaces the last one under a fresh id.
- */
-let entryNotice: string | number | undefined
-function notify(kind: 'success' | 'info' | 'error', title: string, options: ExternalToast = {}) {
-  if (entryNotice !== undefined) toast.dismiss(entryNotice)
-  entryNotice = toast[kind](title, options)
-}
 
 interface UnifiedEntryProps {
   onLocateWord: (id: string) => void
@@ -55,39 +43,43 @@ interface UnifiedEntryProps {
 
 export default function UnifiedEntry({onLocateWord,compact=false,knownInput,renderTrigger,inputRef,onResumeInput,visible=true}:UnifiedEntryProps){
   const {getCurrentState,managementTransaction}=useLibrary()
+  const session = useEntrySession()
   const [owner]=useState(()=>Symbol('entry'))
   const active=useRef<{controller: AbortController; batch: Batch} | null>(null)
   const [value,setValue]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState('')
   const step = useRef(0)
   const [review,setReview]=useState<(EntryReviewTask & {step: number})|null>(null)
-  useEffect(()=>()=> {
-    active.current?.controller.abort()
-    active.current?.batch.resolveReview?.(undefined)
-    active.current=null
-    if(entryOwner===owner)entryOwner=null
-  },[owner])
+  const abortActive = useCallback(() => {
+    const current = active.current
+    active.current = null
+    current?.controller.abort()
+    current?.batch.resolveReview?.(undefined)
+    session.release(owner)
+  }, [owner, session])
+
+  const resetProgress = useCallback(() => {
+    setBusy(false)
+    setReview(null)
+    setProgress('')
+  }, [])
+
+  useEffect(() => abortActive, [abortActive])
   useEffect(() => {
     if (visible || !active.current) return
     const timer = window.setTimeout(() => {
-      active.current?.controller.abort()
-      active.current?.batch.resolveReview?.(undefined)
-      active.current = null
-      if (entryOwner === owner) entryOwner = null
-      setBusy(false)
-      setReview(null)
-      setProgress('')
+      abortActive()
+      resetProgress()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [owner, visible])
+  }, [abortActive, resetProgress, visible])
+
   const alive=(controller:AbortController)=>active.current?.controller===controller && !controller.signal.aborted
 
   function cancel(){
-    active.current?.controller.abort()
-    active.current?.batch.resolveReview?.(undefined)
-    active.current=null;setBusy(false);setReview(null);setProgress('')
-    if(entryOwner===owner)entryOwner=null
+    abortActive()
+    resetProgress()
     onResumeInput?.()
-    notify('info','已取消入库',{description:'本次查询的单词尚未加入词库。',duration:5000})
+    session.notify('info','已取消入库',{description:'本次查询的单词尚未加入词库。',duration:5000})
   }
 
   function ask(batch: Batch, task: EntryReviewTask) {
@@ -192,7 +184,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
           prepared.some(row => row.plan.nearIssue) ? '部分近义关系暂未查到，可稍后调整' : '',
       ].filter(Boolean)
       const target = multiple[0]?.id ?? prepared[0]?.id ?? duplicates[0]
-      notify(prepared.length ? 'success' : 'info', prepared.length ? `已入库 ${prepared.length} 个单词` : '没有新增单词', {
+      session.notify(prepared.length ? 'success' : 'info', prepared.length ? `已入库 ${prepared.length} 个单词` : '没有新增单词', {
         description: details.join('。'), duration: 12000,
         action: target ? {label: '查看', onClick: () => onLocateWord(target)} : undefined,
       })
@@ -203,15 +195,22 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
 
   async function submit(input?:EntryInput){
     if(active.current)return
-    if(entryOwner&&entryOwner!==owner){notify('info','请先完成正在进行的入库',{duration:5000});return}
-    const parsed = parseEntries(input?.text ?? value)
-    if (input && (parsed.words.length !== 1 || parsed.invalid.length || parsed.repeated.length)) {
-      notify('error', '无法识别这个单词')
+    if (!session.claim(owner)) {
+      session.notify('info', '请先完成正在进行的入库', { duration: 5000 })
       return
     }
-    if(!parsed.words.length){notify('info','请输入英文单词',{duration:5000,description:'多个单词之间用分号或换行分隔，每批最多查询 100 个。'});return}
+    const parsed = parseEntries(input?.text ?? value)
+    if (input && (parsed.words.length !== 1 || parsed.invalid.length || parsed.repeated.length)) {
+      session.release(owner)
+      session.notify('error', '无法识别这个单词')
+      return
+    }
+    if (!parsed.words.length) {
+      session.release(owner)
+      session.notify('info', '请输入英文单词', { duration: 5000, description: '多个单词之间用分号或换行分隔，每批最多查询 100 个。' })
+      return
+    }
     const controller=new AbortController();setBusy(true)
-    entryOwner=owner
     const baseline = getCurrentState()
     const texts = parsed.words.slice(0, KEEP_BATCH)
     const batch:Batch={items:texts.map(text=>({id:crypto.randomUUID(),text})),invalid:parsed.invalid,repeated:parsed.repeated.length,startedAt:Date.now(),date:dayKey(),remaining:parsed.words.slice(KEEP_BATCH),
@@ -249,12 +248,12 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       if (!alive(controller)) return
       await prepare(batch,controller)
     }catch(error){
-      if(alive(controller))notify('error','入库未完成',{duration:5000,description:error instanceof Error?error.message:'请重试。'})
+      if(alive(controller))session.notify('error','入库未完成',{duration:5000,description:error instanceof Error?error.message:'请重试。'})
     }finally{
       if(alive(controller)){
         active.current=null
-        if(entryOwner===owner)entryOwner=null
-        setReview(null);setProgress('');setBusy(false)
+        session.release(owner)
+        resetProgress()
         onResumeInput?.()
       }
     }

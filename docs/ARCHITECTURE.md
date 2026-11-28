@@ -66,6 +66,7 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Verified | Normalize provider metadata and shape threshold configuration | Shared defaults, implicit lookup, fallback injection and UI labels preserve the existing behavior. The learner, slider and import validate against the same bounds. Independent review confirmed defaults. |
 | Verified by unit tests and packaging | Share the desktop snapshot capacity contract | Both runtimes use one packaged JSON contract. The renderer checks UTF-8 bytes and reserves capacity for its timestamp. |
 | Needs a transport design | Align desktop and Vite proxy policy | The two environments have distinct serving, authorization and failure behavior. Preserve custom provider support and specify compatible behavior before replacing either adapter. |
+| Verified by unit tests and build | Stabilize worker message contracts and shrink the learning payload | Shared request types protect both sender and receiver. Threshold learning sends only spelling, pronunciation and shape membership for sampled words. |
 | Evaluate | Inspect live CSS and presentational boundaries | Remove only selectors with no renderer callers. Keep responsive, dark mode, reduced-motion and focus behavior. |
 | Product decision if proposed | Replace the profile schema, merge grouping semantics or change dictionary provider policy | Requires confirmed product behavior and backward-compatible migration. Continue independent batches first. |
 

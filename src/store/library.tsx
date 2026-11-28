@@ -18,7 +18,7 @@ import type {
   Settings,
   WordGroup,
 } from '@/types'
-import type { ThresholdSuggestion } from '@/lib/learn'
+import type { ThresholdRequest, ThresholdSuggestion } from '@/lib/learn'
 import { normalizeState } from '@/lib/state'
 import { EMPTY } from '@/lib/libraryDefaults'
 import { decodeLibrary, librarySnapshots, SNAPSHOT_LIMIT_MIB } from '@/platform/librarySnapshots'
@@ -135,7 +135,10 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       worker.terminate()
     }
     worker.onerror = () => { worker.terminate(); toast.info('本次阈值建议未生成，录入与复习已保存') }
-    worker.postMessage({ words, groups: snapshot.groups, threshold: snapshot.settings.threshold })
+    worker.postMessage({
+      words: words.map(({ groupId, text, phonetic }) => ({ groupId, text, phonetic })),
+      threshold: snapshot.settings.threshold,
+    } satisfies ThresholdRequest)
     return () => worker.terminate()
   }, [state.learning.addCount, state.learning.enabled, setState])
 

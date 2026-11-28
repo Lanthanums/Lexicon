@@ -1,5 +1,12 @@
 import { SHAPE_THRESHOLD, wordSimilarity } from './similarity'
-import type { Word, WordGroup } from '@/types'
+import type { Word } from '@/types'
+
+type ThresholdWord = Pick<Word, 'groupId' | 'text' | 'phonetic'>
+
+export interface ThresholdRequest {
+  words: ThresholdWord[]
+  threshold: number
+}
 
 export interface ThresholdSuggestion {
   suggested: number
@@ -20,8 +27,7 @@ export interface ThresholdSuggestion {
  * for a few hundred words.
  */
 export function suggestThreshold(
-  words: Word[],
-  _groups: Record<string, WordGroup>,
+  words: ThresholdWord[],
   current: number,
 ): ThresholdSuggestion | null {
   const n = words.length

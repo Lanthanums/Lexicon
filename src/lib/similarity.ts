@@ -136,6 +136,12 @@ interface ClusterInput {
   phonetic?: string
 }
 
+export interface ReclusterRequest {
+  words: ClusterInput[]
+  threshold: number
+  locked: string[][]
+}
+
 /**
  * Union-find clustering of words by pairwise similarity.
  * `lockedSets` are groups that must stay united (manual groups).

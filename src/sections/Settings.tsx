@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
 import type { DictProviderConfig } from '@/types'
 import { builtInDictionary } from '@/lib/dictionaryProviders'
-import { SHAPE_THRESHOLD } from '@/lib/similarity'
+import { SHAPE_THRESHOLD, type ReclusterRequest } from '@/lib/similarity'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -548,7 +548,7 @@ export default function Settings({
         words: wordList.map(({ id, text, phonetic }) => ({ id, text, phonetic })),
         threshold: shown,
         locked: Object.values(state.groups).filter(group => group.manual && group.wordIds.length > 1).map(group => group.wordIds),
-      })
+      } satisfies ReclusterRequest)
     }, 150)
     return () => { window.clearTimeout(timer); worker?.terminate() }
   }, [wordList, state.words, state.groups, shown])

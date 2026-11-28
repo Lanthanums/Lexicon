@@ -1,11 +1,6 @@
-import { clusterWords } from './similarity'
-import type { Word } from '../types'
+import { clusterWords, type ReclusterRequest } from './similarity'
 
-self.onmessage = (event: MessageEvent<{
-  words: Pick<Word, 'id' | 'text' | 'phonetic'>[]
-  threshold: number
-  locked: string[][]
-}>) => {
+self.onmessage = (event: MessageEvent<ReclusterRequest>) => {
   const { words, threshold, locked } = event.data
   self.postMessage(clusterWords(words, threshold, locked))
 }

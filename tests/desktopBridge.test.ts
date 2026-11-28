@@ -26,6 +26,25 @@ function literal(node: ts.Node | undefined) {
   return node.text
 }
 
+const releaseMethods = {
+  saveBeforeImport: ['snapshot:before-import', 1],
+  saveSnapshot: ['snapshot:save', 1],
+  hasBeforeImport: ['snapshot:has-before-import', 0],
+  loadBeforeImport: ['snapshot:load-before-import', 0],
+  loadSnapshot: ['snapshot:load', 0],
+  setTheme: ['appearance:set', 1],
+  openDataFolder: ['data:open', 0],
+} as const
+
+function assertGuardedHandler(handler: ts.Node, label: string) {
+  assert.ok(ts.isArrowFunction(handler) && ts.isBlock(handler.body), label)
+  const first = handler.body.statements[0]
+  assert.ok(first && ts.isExpressionStatement(first) && ts.isCallExpression(first.expression), label)
+  assert.equal(first.expression.expression.getText(), 'trusted', label)
+  assert.equal(first.expression.arguments[0]?.getText(), handler.parameters[0]?.name.getText(), label)
+  return handler
+}
+
 test('the sandboxed bridge exposes the declared methods through registered, guarded channels', () => {
   const preload = source('electron/preload.cjs')
   const declarations = source('src/desktop.d.ts')
@@ -42,28 +61,35 @@ test('the sandboxed bridge exposes the declared methods through registered, guar
   assert.equal(literal(exposures[0].arguments[0]), 'lexicon')
   const methods = exposures[0].arguments[1]
   assert.ok(methods && ts.isObjectLiteralExpression(methods))
-  const channels = new Map(methods.properties.map(method => {
+  const exposed = new Map(methods.properties.map(method => {
     assert.ok(ts.isPropertyAssignment(method) && ts.isIdentifier(method.name))
     const arity = signature.get(method.name.text)
     assert.notEqual(arity, undefined, method.name.text)
     const invocation = calls(method.initializer, 'ipcRenderer', 'invoke')
     assert.equal(invocation.length, 1, method.name.text)
     assert.equal(invocation[0].arguments.length - 1, arity, method.name.text)
-    return [literal(invocation[0].arguments[0]), arity]
+    return [method.name.text, { channel: literal(invocation[0].arguments[0]), arity }]
   }))
-  assert.equal(channels.size, signature.size)
+  assert.equal(exposed.size, signature.size)
   assert.equal(methods.properties.length, signature.size)
+  for (const [method, [channel, arity]] of Object.entries(releaseMethods)) {
+    assert.deepEqual(exposed.get(method), { channel, arity }, 'v3.0.6 bridge method: ' + method)
+  }
+  const channels = new Map([...exposed.values()].map(({ channel, arity }) => [channel, arity]))
+  assert.equal(channels.size, exposed.size)
 
   const handlers = calls(source('electron/main.cjs'), 'ipcMain', 'handle')
   assert.deepEqual(handlers.map(handler => literal(handler.arguments[0])).sort(), [...channels.keys()].sort())
   for (const registration of handlers) {
     const channel = literal(registration.arguments[0])
-    const handler = registration.arguments[1]
-    assert.ok(handler && ts.isArrowFunction(handler) && ts.isBlock(handler.body))
+    const handler = assertGuardedHandler(registration.arguments[1], channel)
     assert.equal(handler.parameters.length - 1, channels.get(channel), channel)
-    const first = handler.body.statements[0]
-    assert.ok(first && ts.isExpressionStatement(first) && ts.isCallExpression(first.expression))
-    assert.equal(first.expression.expression.getText(), 'trusted', channel)
-    assert.equal(first.expression.arguments[0]?.getText(), handler.parameters[0].name.getText(), channel)
   }
+})
+
+test('the bridge contract rejects handlers that perform work before validating their caller', () => {
+  const source = ts.createSourceFile('probe.cjs', 'event => { record(); trusted(event) }', ts.ScriptTarget.Latest, true)
+  const statement = source.statements[0]
+  assert.ok(ts.isExpressionStatement(statement))
+  assert.throws(() => assertGuardedHandler(statement.expression, 'untrusted order'))
 })

@@ -19,7 +19,8 @@ flowchart TD
   snapshots --> preload
   rules --> types["Library and relation types"]
   features --> dict["Dictionary and WordNet services"]
-  dict --> preload
+  dict --> proxy["Dictionary transport via Electron protocol or Vite"]
+  proxy --> main
   dict --> offline["Pinned, read-only WordNet shards"]
   state --> worker["Threshold worker"]
   features --> recluster["Reclustering worker"]
@@ -27,7 +28,7 @@ flowchart TD
   recluster --> rules
 ```
 
-Run `npm run check:architecture -- --report` for the file-level renderer graph, including literal lazy imports and worker entry points. The check rejects unreachable source files, import cycles and upward edges across the renderer layers it covers. Domain modules also reject platform globals, UI packages and stylesheets. Callers use the renderer desktop adapter for IPC. A contract test checks declared bridge methods, registered channels, argument counts and the host caller check. CSS selectors are verified through the UI suites.
+Run `npm run check:architecture -- --report` for the file-level renderer graph, including literal lazy imports and worker entry points. The check rejects unreachable source files, import cycles and upward edges across the renderer layers it covers. Domain modules also reject platform globals, UI packages and stylesheets. Callers use the renderer desktop adapter for IPC. A contract test checks declared bridge methods, registered channels, argument counts and the host caller check. It pins the v3.0.6 bridge methods and channels. CSS selectors are verified through the UI suites.
 
 ## State and contract owners
 
@@ -77,4 +78,13 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Verified by reference scan and type checks | Trim obsolete control exports and styles | Removed unused Radix wrappers and kept active portal and overlay internals private. Retired selectors and animation rules had no renderer or test callers. |
 | Product decision if proposed | Replace the profile schema, merge grouping semantics or change dictionary provider policy | Requires confirmed product behavior and backward-compatible migration. Continue independent batches first. |
 
-For a parallel change, use the feature owner and public API in this map as the review boundary. Coordinate changes that touch the library shape, snapshot contract, privilege boundary or shared CSS tokens.
+## Parallel change boundaries
+
+| Work area | Shared interface to review | Focused verification |
+| --- | --- | --- |
+| Entry, group editing and recall rules | Domain inputs and results in `src/lib/` and persisted fields in `src/types/` | Entry, relation, grouping, grading and scheduling unit tests |
+| Management, quiz, tutorial and settings UI | Stateful feature boundaries in `src/sections/`, library context and shared controls | Management, guide, motion, quiz and appearance desktop regressions |
+| Profile recovery and desktop host | Snapshot adapter, shared byte contract, IPC surface and release packaging | Legacy import, disk recovery, large-library regression, IPC contract and packaged startup |
+| Providers and dated content | Platform sources, lookup evidence contract and cache keys | Dictionary, synonym and daily-cache tests plus entry and home workflows |
+
+Changes that touch the persisted library shape, snapshot format, privilege boundary or shared design tokens need joint review across the affected owners.

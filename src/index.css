@@ -95,8 +95,6 @@
   .settings-row > :first-child { min-width: 0; flex: 1; }
   .settings-control { width: min(100%, 24rem); flex-shrink: 0; }
   .settings-detail { @apply mt-5 border-t pt-5; }
-  .settings-select { @apply min-w-0 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground; min-height: 2.5rem; max-width: 100%; }
-  .settings-select:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
   @media (max-width: 900px) {
     .settings-row { flex-wrap: wrap; align-items: flex-start; gap: 1rem; }
     .settings-control { width: 100%; }
@@ -178,9 +176,6 @@
   .quiz-feedback[data-tone='wrong'] { @apply border-destructive/25 bg-destructive/5; }
   .quiz-feedback[data-tone='right'] { @apply border-emerald-600/25 bg-emerald-600/5; }
   .quiz-feedback.quiz-feedback-stack { @apply items-stretch sm:flex-col sm:items-stretch; }
-  .flashcard-layout { display: grid; gap: 1.25rem; align-items: stretch; }
-  .study-sidebar { @apply min-w-0 rounded-2xl border bg-card p-6; }
-  .study-stat { @apply rounded-xl bg-background px-4 py-3; }
   .quiz-setup-layout {
     display: grid;
     grid-template-areas: "label" "modes" "notice" "start";
@@ -201,9 +196,6 @@
   @media (min-width: 768px) {
     .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (min-width: 1200px) {
-    .flashcard-layout { grid-template-columns: minmax(0, 1fr) minmax(240px, .35fr); }
-  }
 }
 
 @layer components {
@@ -213,13 +205,6 @@
   }
   .pressable:active {
     transform: scale(0.97);
-  }
-
-  .lift {
-    transition:
-      transform 200ms var(--ease-out-strong),
-      box-shadow 200ms var(--ease-out-strong),
-      border-color 200ms ease;
   }
 
   /* Staggered list entry — @starting-style so the resting state is always
@@ -254,36 +239,6 @@
   .flash-wrong {
     animation: flash-wrong 450ms ease;
   }
-
-  /* Temporary ring to locate a duplicate word's group card */
-  .group-flash {
-    animation: group-flash 3s ease;
-  }
-
-  /* Onboarding tour — card pops in; each step crossfades on navigation */
-  .tour-pop {
-    transition:
-      opacity 260ms var(--ease-out-strong),
-      transform 260ms var(--ease-out-strong);
-
-    @starting-style {
-      opacity: 0;
-      transform: translateY(10px) scale(0.97);
-    }
-  }
-  .tour-step {
-    animation: tour-step 220ms var(--ease-out-strong);
-  }
-  @keyframes tour-step {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
 }
 
 @keyframes flash-correct {
@@ -304,27 +259,7 @@
   }
 }
 
-@keyframes group-flash {
-  0%,
-  60% {
-    box-shadow:
-      0 0 0 3px hsl(18 83% 42% / 0.55),
-      0 8px 24px -8px hsl(18 83% 42% / 0.35);
-  }
-  100% {
-    box-shadow: 0 0 0 0 hsl(18 83% 42% / 0);
-  }
-}
-
 /* Hover states only on devices that really hover. */
-@media (hover: hover) and (pointer: fine) {
-  .lift:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      0 1px 2px hsl(30 20% 20% / 0.06),
-      0 8px 24px -8px hsl(30 20% 20% / 0.18);
-  }
-}
 
 /* Optical vertical centering for toasts: CJK glyph ink sits high in the
    line box, so geometric centering reads as "text floats upward".
@@ -363,8 +298,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
     }
   }
   .flash-correct,
-  .flash-wrong,
-  .group-flash {
+  .flash-wrong {
     animation: none;
   }
   .pressable:active {
@@ -373,7 +307,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 }
 
 /* Long libraries render visible cards first; keep natural scrolling bounds. */
-[data-group-id], .vocabulary-section article {
+[data-group-id] {
   content-visibility: auto;
   contain-intrinsic-size: auto 230px;
 }
@@ -564,10 +498,6 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 .backup-maintenance { display:flex; align-items:center; flex-wrap:wrap; gap:16px 24px; }
 .backup-delete { border-left:1px solid hsl(var(--border)); padding-left:20px; }
 [data-page]:not([hidden]) { animation:page-arrive 230ms var(--ease-out-strong); }
-.tutor-lesson { animation:page-arrive 230ms var(--ease-out-strong); }
-.tutor-demo-card { min-width:0; border:1px solid hsl(var(--border)); border-radius:16px; padding:20px; background:hsl(var(--card)); transition:border-color 180ms,background-color 180ms,opacity 180ms; }
-.tutor-drop { border-style:dashed; border-color:hsl(var(--primary) / .5); }
-.tutor-drop:hover { background:hsl(var(--primary) / .04); }
 .entry-progress { animation:entry-progress-in 180ms ease; }
 @keyframes page-arrive { from {opacity:.55} to {opacity:1} }
 @keyframes entry-progress-in { from {opacity:0} to {opacity:1} }

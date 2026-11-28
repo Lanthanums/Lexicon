@@ -73,7 +73,7 @@ Run `npm run check:architecture -- --report` for the file-level renderer graph, 
 | Verified by unit tests and build | Share relation labels, badge tokens and editor membership projection | Management derives the membership index once. The editor consumes it without scanning all three relation tables on each candidate row. |
 | Verified by unit tests | Scope entry arbitration and cancellation to the owning library | Removed module-wide ownership and notice state. A regression test checks personal and practice sessions and claim ownership. |
 | Verified by contracts and build | Put framework and host capabilities behind accountable boundaries | Domain cannot import UI packages or platform globals. Shared Dialog uses an interaction policy independent of the tutorial. One adapter owns renderer bridge access. |
-| Evaluate | Inspect live CSS and presentational boundaries | Remove only selectors with no renderer callers. Keep responsive, dark mode, reduced-motion and focus behavior. |
+| Verified by reference scan and type checks | Trim obsolete control exports and styles | Removed unused Radix wrappers and kept active portal and overlay internals private. Retired selectors and animation rules had no renderer or test callers. |
 | Product decision if proposed | Replace the profile schema, merge grouping semantics or change dictionary provider policy | Requires confirmed product behavior and backward-compatible migration. Continue independent batches first. |
 
 For a parallel change, use the feature owner and public API in this map as the review boundary. Coordinate changes that touch the library shape, snapshot contract, privilege boundary or shared CSS tokens.

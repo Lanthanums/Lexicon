@@ -27,6 +27,10 @@ export default defineConfig([
     },
   },
   {
+    files: ['src/{pages,sections,components,hooks}/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-globals': ['error', 'fetch'] },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/platform/desktop.ts'],
     rules: {

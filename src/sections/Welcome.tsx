@@ -3,11 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import UnifiedEntry from '@/sections/UnifiedEntry'
 import { useLibrary } from '@/store/libraryContext'
 import { dayKey } from '@/lib/localCalendar'
-import { lookupWord, type LookupResult } from '@/platform/dictionary'
-import type { DictProviderConfig, Word } from '@/types'
+import { useDailyWord } from './useDailyWord'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -16,186 +14,6 @@ function greeting(hour: number): string {
   if (hour < 12) return '早上好'
   if (hour < 18) return '下午好'
   return '晚上好'
-}
-
-/** freeapi.me Word-of-the-Day (Merriam-Webster sourced, CORS open) */
-interface Wotd {
-  word: string
-  definition?: string
-  partOfSpeech?: string
-  example?: string | null
-  etymology?: string
-  date?: string
-  source?: string
-}
-
-interface DailyCache {
-  wotd: Wotd
-  data: LookupResult | null
-}
-
-interface DailyState {
-  word: string
-  /** freeapi = today's genuine WotD · library = offline fallback from the user's own words */
-  source: 'freeapi' | 'library' | null
-  wotd?: Wotd
-  data: LookupResult | null
-  libWord?: Word
-  status: 'loading' | 'ready' | 'empty'
-}
-
-async function fetchWotd(signal?: AbortSignal): Promise<Wotd | null> {
-  try {
-    const ctrl = new AbortController()
-    const t = setTimeout(() => ctrl.abort(), 8000)
-    const onAbort = () => ctrl.abort()
-    signal?.addEventListener('abort', onAbort)
-    try {
-      const res = await fetch('https://wordoftheday.freeapi.me/', {
-        signal: ctrl.signal,
-      })
-      if (!res.ok) return null
-      const data = (await res.json()) as Wotd
-      return data.word ? data : null
-    } finally {
-      clearTimeout(t)
-      signal?.removeEventListener('abort', onAbort)
-    }
-  } catch {
-    return null
-  }
-}
-
-/** stable string hash → deterministic per-day library pick */
-function hashStr(s: string): number {
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
-  return Math.abs(h)
-}
-
-function useDailyWord(
-  providers: DictProviderConfig[],
-  words: Record<string, Word>,
-): DailyState & { retry: () => void; shuffle: () => void } {
-  const [state, setState] = useState<DailyState>(() => {
-    const list = Object.values(words).sort((a, b) => a.text.localeCompare(b.text))
-    const word = list.length ? list[hashStr(dayKey()) % list.length] : undefined
-    return word ? { word: word.text, source: 'library', data: null, libWord: word, status: 'ready' }
-      : { word: '', source: null, data: null, status: 'empty' }
-  })
-  const [attempt, setAttempt] = useState(0)
-  const [shuffleTick, setShuffleTick] = useState(0)
-  // local-date stamp: rolls at the user's midnight, not UTC
-  const [dayStamp, setDayStamp] = useState(() => dayKey())
-  const wordsRef = useRef(words)
-  wordsRef.current = words
-  const currentRef = useRef(state.word)
-  useEffect(() => {
-    currentRef.current = state.word
-  }, [state.word])
-
-  // watch for the calendar day rolling over while the page stays open
-  useEffect(() => {
-    const check = () => {
-      const k = dayKey()
-      if (k !== dayStamp) {
-        setDayStamp(k)
-        setShuffleTick(0)
-      }
-    }
-    const t = setInterval(check, 30_000)
-    document.addEventListener('visibilitychange', check)
-    window.addEventListener('focus', check)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', check)
-      window.removeEventListener('focus', check)
-    }
-  }, [dayStamp])
-
-  useEffect(() => {
-    let cancelled = false
-    // Keep the local word visible while the optional daily source loads.
-    ;(async () => {
-      // 1) today's genuine Word-of-the-Day — cached per local date
-      const cacheKey = `lexicon-daily-${dayStamp}`
-      let cached: DailyCache | null = null
-      try {
-        const raw = localStorage.getItem(cacheKey)
-        if (raw) cached = JSON.parse(raw) as DailyCache
-      } catch {
-        /* bad cache — refetch */
-      }
-      if (!cached) {
-        const wotd = await fetchWotd()
-        if (cancelled) return
-        if (wotd?.word) {
-          let data: LookupResult | null = null
-          try {
-            data = await lookupWord(wotd.word.toLowerCase(), undefined, providers)
-          } catch {
-            /* phonetic/add-offline — the English card still renders */
-          }
-          if (cancelled) return
-          cached = { wotd, data }
-          try {
-            for (const k of Object.keys(localStorage)) {
-              if (k.startsWith('lexicon-daily-') && k !== cacheKey)
-                localStorage.removeItem(k)
-            }
-            localStorage.setItem(cacheKey, JSON.stringify(cached))
-          } catch {
-            /* storage full — fine */
-          }
-        }
-      }
-      if (cached) {
-        setState({
-          word: cached.wotd.word!.toLowerCase(),
-          source: 'freeapi',
-          wotd: cached.wotd,
-          data: cached.data,
-          status: 'ready',
-        })
-        return
-      }
-
-      // 2) offline → fall back to the user's own library
-      const lib = Object.values(wordsRef.current).sort((a, b) =>
-        a.text.localeCompare(b.text),
-      )
-      if (lib.length === 0) {
-        if (!cancelled)
-          setState({ word: '', source: null, data: null, status: 'empty' })
-        return
-      }
-      let pick: Word
-      if (shuffleTick > 0) {
-        const pool = lib.filter((w) => w.text !== currentRef.current)
-        pick = pool[Math.floor(Math.random() * pool.length)] ?? lib[0]
-      } else {
-        pick = lib[hashStr(dayStamp) % lib.length]
-      }
-      if (!cancelled)
-        setState({
-          word: pick.text,
-          source: 'library',
-          data: null,
-          libWord: pick,
-          status: 'ready',
-        })
-    })()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, dayStamp, shuffleTick])
-
-  return {
-    ...state,
-    retry: () => setAttempt((a) => a + 1),
-    shuffle: () => setShuffleTick((t) => t + 1),
-  }
 }
 
 export default function Welcome({
@@ -326,13 +144,7 @@ export default function Welcome({
               !dailyExpanded && dailyCap ? 'flex-1 overflow-hidden' : ''
             }`}
           >
-            {daily.status === 'loading' ? (
-              <div className="mt-4 space-y-3">
-                <Skeleton className="h-10 w-48" />
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-4 w-full" />
-              </div>
-            ) : daily.status === 'empty' ? (
+            {daily.status === 'empty' ? (
               <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
                 还没有可推荐的词，先在「录入与管理词汇」中添加一些单词吧。
               </p>

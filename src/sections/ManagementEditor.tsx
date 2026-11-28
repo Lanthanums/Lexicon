@@ -15,9 +15,11 @@ import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
 import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
 import { wordSimilarity } from '@/lib/similarity'
-import { groupTitle, userNotes } from '@/lib/groupNames'
+import { RELATION_LABELS, groupTitle, userNotes } from '@/lib/groupNames'
+import type { WordRelations } from '@/lib/managementView'
+import { RELATION_BADGES } from './relationPresentation'
 import { readRelation, type RelationTarget } from '@/lib/relations'
-import type { GroupKind, GroupRef, LibraryState, Word, WordMeaning } from '@/types'
+import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word, type WordMeaning } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -50,6 +52,7 @@ export type ManagementEditorTarget = RelationTarget
 
 export interface ManagementEditorProps {
   target: ManagementEditorTarget
+  relations: Readonly<Record<string, WordRelations>>
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
   focusWordId?: string
@@ -76,26 +79,19 @@ interface EditorDraft {
   mastery: Record<string, number>
 }
 
-const KIND_ORDER: GroupKind[] = ['shape', 'synonym', 'custom']
 const CANDIDATE_LIMIT = 80
 
-const KIND_META: Record<GroupKind, { label: string; description: string; badge: string; dot: string }> = {
+const KIND_META: Record<GroupKind, { description: string; dot: string }> = {
   shape: {
-    label: '形近组',
     description: '拼写或读音相近，容易混淆',
-    badge: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',
     dot: 'bg-blue-500',
   },
   synonym: {
-    label: '近义组',
     description: '意思相近，需要辨析用法',
-    badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
     dot: 'bg-emerald-600',
   },
   custom: {
-    label: '自定义组',
     description: '按你自己的主题归在一起',
-    badge: 'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-200',
     dot: 'bg-stone-500',
   },
 }
@@ -108,16 +104,17 @@ function safeGroupTitle(state: LibraryState, ref: GroupRef): string {
   } catch {
     if (ref.kind === 'isolated') return state.words[ref.id]?.text ?? '独立单词'
     const group = readRelation(state, ref)
-    return group?.name?.trim() || `${KIND_META[ref.kind].label} · ${group?.wordIds.map(id => state.words[id]?.text).filter(Boolean).join(' / ') || '未命名'}`
+    return group?.name?.trim() || `${RELATION_LABELS[ref.kind]} · ${group?.wordIds.map(id => state.words[id]?.text).filter(Boolean).join(' / ') || '未命名'}`
   }
 }
 
-function membershipsOf(state: LibraryState, wordId: string): GroupKind[] {
-  const found: GroupKind[] = []
-  if (Object.values(state.groups).some(group => group.wordIds.length > 1 && group.wordIds.includes(wordId))) found.push('shape')
-  if (Object.values(state.synonymSets).some(group => group.wordIds.includes(wordId))) found.push('synonym')
-  if (Object.values(state.customSets ?? {}).some(group => group.wordIds.includes(wordId))) found.push('custom')
-  return found
+function membershipsOf(relation?: WordRelations): GroupKind[] {
+  if (!relation) return []
+  const kinds: GroupKind[] = []
+  if (relation.shapeId) kinds.push('shape')
+  if (relation.synonymIds.length) kinds.push('synonym')
+  if (relation.customId) kinds.push('custom')
+  return kinds
 }
 
 function WordRowMenu({
@@ -237,7 +234,7 @@ function WordRowMenu({
  * there is no nested word dialog. Destructive membership actions confirm and
  * return an undo snackbar. Top-level Save commits everything in one transaction.
  */
-export default function ManagementEditor({ target, onClose, onCloseAutoFocus, focusWordId }: ManagementEditorProps) {
+export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId }: ManagementEditorProps) {
   const guided = useContext(GuidedTourContext)
   const { state, managementTransaction, deleteManaged } = useLibrary()
 
@@ -287,7 +284,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
       ? '该关系组'
       : initialGroup
         ? `「${safeGroupTitle(state, { kind: target.kind as GroupKind, id: target.id as string })}」`
-        : `「${draft.name.trim() || KIND_META[draft.kind].label}」`
+        : `「${draft.name.trim() || RELATION_LABELS[draft.kind]}」`
 
   const singleWorkspace=draft.ids.length===1 && (target.kind==='isolated'||ownMembershipChange)
   const headerTitle = singleWorkspace ? `管理「${state.words[draft.ids[0]]?.text??'单词'}」` : sourceMissing
@@ -296,7 +293,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
       ? safeGroupTitle(state, { kind: target.kind as GroupKind, id: target.id as string })
       : target.kind === 'isolated'
         ? `管理「${anchorWord?.text ?? '单词'}」`
-        : `新建${KIND_META[draft.kind].label}`
+        : `新建${RELATION_LABELS[draft.kind]}`
 
   const dirty = draft.name.trim() !== baseline.name.trim() ||
     draft.notes !== baseline.notes ||
@@ -615,7 +612,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
   }
 
   const kindHint = kindChanged
-    ? `保存后会把本组转换为${KIND_META[draft.kind].label}。成员、学习记录和你的笔记都会保留。`
+    ? `保存后会把本组转换为${RELATION_LABELS[draft.kind]}。成员、学习记录和你的笔记都会保留。`
     : target.kind === 'isolated'
       ? '选择一种关系类型，再添加至少一个单词，保存后即可成组。'
       : null
@@ -676,7 +673,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
               <div>
                 <p className="mb-2 text-sm font-medium">关系类型</p>
                 <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="关系类型">
-                  {KIND_ORDER.map(kind => {
+                  {RELATION_KINDS.map(kind => {
                     const active = draft.kind === kind
                     return (
                       <button
@@ -687,13 +684,13 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                         disabled={sourceMissing}
                         onClick={() => {
                           setDraft(current => ({ ...current, kind }))
-                          setAnnounce(`类型将保存为${KIND_META[kind].label}`)
+                          setAnnounce(`类型将保存为${RELATION_LABELS[kind]}`)
                         }}
                         className={cn('management-kind-option min-w-0', active && 'is-selected')}
                       >
                         <span className="flex items-center gap-2">
                           <span className={cn('size-2 shrink-0 rounded-full', KIND_META[kind].dot)} aria-hidden="true" />
-                          <span className="text-sm font-medium">{KIND_META[kind].label}</span>
+                          <span className="text-sm font-medium">{RELATION_LABELS[kind]}</span>
                         </span>
                         <span className="mt-1 block text-left text-[11px] leading-4 text-muted-foreground">{KIND_META[kind].description}</span>
                       </button>
@@ -741,7 +738,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                     {candidates.length === 0 ? (
                       <p className="px-3 py-5 text-center text-sm text-muted-foreground">{query.trim() ? '没有匹配的单词' : '所有单词都已在本组中'}</p>
                     ) : candidates.map(word => {
-                      const memberships = membershipsOf(state, word.id)
+                      const memberships = membershipsOf(relations[word.id])
                       return (
                         <div key={word.id} className="flex min-w-0 items-center gap-2 border-b px-2.5 py-2 last:border-b-0">
                           <div className="min-w-0 flex-1">
@@ -751,7 +748,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                               {similar.has(word.id) && <span className="rounded border border-blue-300/70 px-1.5 py-0.5 text-[10px] font-medium text-blue-800 dark:border-blue-800 dark:text-blue-200">拼写相近</span>}
                               {memberships.length === 0
                                 ? <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', ISOLATED_BADGE)}>独立单词</span>
-                                : memberships.map(kind => <span key={kind} className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', KIND_META[kind].badge)}>{KIND_META[kind].label}</span>)}
+                                : memberships.map(kind => <span key={kind} className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', RELATION_BADGES[kind])}>{RELATION_LABELS[kind]}</span>)}
                             </div>
                             <span className="mt-0.5 block min-w-0 truncate text-xs text-muted-foreground">{word.gloss || '（暂无释义）'}</span>
                           </div>
@@ -765,7 +762,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                   {candidateTotal > CANDIDATE_LIMIT && <p className="text-[11px] leading-5 text-muted-foreground">另有 {candidateTotal - CANDIDATE_LIMIT} 个单词未列出，输入关键词可缩小范围。</p>}
                   <p className="text-[11px] leading-5 text-muted-foreground">{draft.kind === 'synonym'
                     ? '同一个词可以加入多个近义组。'
-                    : `已有${KIND_META[draft.kind].label}的词会在保存后转到这里。`}</p>
+                    : `已有${RELATION_LABELS[draft.kind]}的词会在保存后转到这里。`}</p>
                 </div>
               )}
 
@@ -774,7 +771,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                   <li className="px-4 py-8 text-center text-sm text-muted-foreground">还没有成员。添加至少两个单词后即可保存。</li>
                 ) : selectedWords.map((word, index) => {
                   const expanded = expandedId === word.id
-                  const memberships = membershipsOf(state, word.id).filter(kind => kind !== draft.kind)
+                  const memberships = membershipsOf(relations[word.id]).filter(kind => kind !== draft.kind)
                   const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
                   return (
                     <li
@@ -831,7 +828,7 @@ export default function ManagementEditor({ target, onClose, onCloseAutoFocus, fo
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="min-w-0 break-words font-word text-lg leading-7">{word.text}</span>
                             {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
-                            {memberships.map(kind => <span key={kind} className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', KIND_META[kind].badge)}>也在{KIND_META[kind].label}</span>)}
+                            {memberships.map(kind => <span key={kind} className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', RELATION_BADGES[kind])}>也在{RELATION_LABELS[kind]}</span>)}
                           </div>
                           <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-0.5" />
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">

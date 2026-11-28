@@ -1,6 +1,13 @@
 import type { GroupRef, LibraryState, Word } from '../types/index'
 import { readRelation } from './relations'
 
+export const RELATION_LABELS: Record<GroupRef['kind'], string> = {
+  shape: '形近组',
+  synonym: '近义组',
+  custom: '自定义组',
+  isolated: '独立单词',
+}
+
 const OPEN: Record<string,string> = {'(':')','（':'）','[':']','【':'】','<':'>','〈':'〉','〔':'〕'}
 const PREFIX = /^(?:形近组|近义组|近义词群|自定义组)\s*[·•:：-]?\s*/
 const unprefix = (name:string) => name.trim().replace(PREFIX,'')
@@ -31,23 +38,23 @@ export function synonymName(name:string,words:Word[],nameSource?:'auto'|'manual'
   const automatic=nameSource==='auto' || /[·•]\s*近义词(?:群|组)?\s*$/.test(name)
   const bare=unprefix(name).replace(/\s*[·•]\s*近义词(?:群|组)?\s*$/, '').trim()
   const label=automatic?coreGloss(bare):bare
-  if (label) return '近义组 · ' + label
+  if (label) return RELATION_LABELS.synonym + ' · ' + label
   for (const word of words) {
     const fallback = coreGloss(word.gloss)
-    if (fallback) return '近义组 · ' + fallback
+    if (fallback) return RELATION_LABELS.synonym + ' · ' + fallback
   }
-  return '近义组 · 未命名'
+  return RELATION_LABELS.synonym + ' · 未命名'
 }
 
 export function groupTitle(state:LibraryState,ref:GroupRef):string {
   if(ref.kind==='isolated')return state.words[ref.id]?.text || '单词'
   const group=readRelation(state, ref)
-  if(!group)return ref.kind==='shape'?'形近组':ref.kind==='synonym'?'近义组':'自定义组'
+  if(!group)return RELATION_LABELS[ref.kind]
   const words=group.wordIds.map(id=>state.words[id]).filter((word):word is Word=>!!word)
   if(ref.kind==='synonym')return synonymName(group.name??'',words,'nameSource' in group?group.nameSource:undefined)
   const rawLabel=unprefix(group.name??'')
   const label=(ref.kind==='custom' && 'nameSource' in group && group.nameSource==='auto' ? coreGloss(rawLabel) : rawLabel) || words.slice(0,3).map(word=>word.text).join(' / ')+(words.length>3?' …':'')
-  return (ref.kind==='shape'?'形近组':'自定义组')+' · '+label
+  return RELATION_LABELS[ref.kind]+' · '+label
 }
 
 export function userNotes(notes:string):string {

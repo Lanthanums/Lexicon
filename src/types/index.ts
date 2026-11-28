@@ -1,4 +1,5 @@
-export type GroupKind = 'shape' | 'synonym' | 'custom'
+export const RELATION_KINDS = ['shape', 'synonym', 'custom'] as const
+export type GroupKind = (typeof RELATION_KINDS)[number]
 export interface GroupRef { kind: GroupKind | 'isolated'; id: string }
 export interface DragItem { ref: GroupRef; wordId?: string }
 

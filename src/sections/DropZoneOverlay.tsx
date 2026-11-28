@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Ban, Layers3, Link2, SpellCheck2 } from 'lucide-react'
-import { DROP_KINDS, DROP_LABELS, type DropPlan } from '@/lib/grouping'
+import type { DropPlan } from '@/lib/grouping'
+import { RELATION_LABELS } from '@/lib/groupNames'
+import { RELATION_KINDS } from '@/types'
 import type { GroupKind } from '@/types'
 
 const icons = {shape: SpellCheck2, synonym: Link2, custom: Layers3}
@@ -52,14 +54,14 @@ export default function DropZoneOverlay({ active, plans, recommended, toolbar }:
 
   return <div ref={overlay} className="drop-zone-overlay" data-drop-overlay data-active-kind={active ?? undefined} aria-hidden="true">
     <div className="drop-zone-grid">
-      {DROP_KINDS.map(kind => {
+      {RELATION_KINDS.map(kind => {
         const allowed = plans[kind].allowed
         const Icon = allowed ? icons[kind] : Ban
         return <div key={kind} className="drop-zone" data-drop-zone={kind}
           data-selected={active === kind} data-allowed={allowed}>
           <div className="drop-zone-label">
             <Icon className={allowed ? iconColors[kind] : undefined} size={17} strokeWidth={1.8}/>
-            <span>{DROP_LABELS[kind]}</span>
+            <span>{RELATION_LABELS[kind]}</span>
             {recommended.includes(kind) && <small>推荐</small>}
           </div>
         </div>

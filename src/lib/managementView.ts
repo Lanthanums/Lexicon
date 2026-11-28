@@ -1,7 +1,7 @@
-import type { LibraryState, Word } from '@/types'
+import type { GroupRef, LibraryState, Word } from '@/types'
 import { groupTitle, userNotes } from './groupNames'
 
-export type RelationFilter = 'shape' | 'synonym' | 'custom' | 'isolated'
+export type RelationFilter = GroupRef['kind']
 export type ManagementFilters = Record<RelationFilter, boolean>
 export type ManagementSort = 'newest' | 'oldest' | 'az' | 'za'
 

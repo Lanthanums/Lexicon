@@ -5,11 +5,12 @@ import {LayoutGrid,List,Pencil,Plus,RotateCw,Search,LibraryBig,Unlink} from 'luc
 import {toast} from 'sonner'
 import {useLibrary} from '@/store/libraryContext'
 import type {GuideTask} from '@/lib/tutorial'
-import type {DragItem,GroupKind,GroupRef,LibraryState,Word} from '@/types'
+import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
 import {deriveManagementView,filterManagementCards,managementWords,searchManagement,sortManagementCards,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
-import {DROP_KINDS,DROP_LABELS,dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
+import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
 import {needsDefinitionRetry,retryDefinition} from '@/lib/dictionary'
-import {groupTitle} from '@/lib/groupNames'
+import {RELATION_LABELS,groupTitle} from '@/lib/groupNames'
+import {RELATION_BADGES} from './relationPresentation'
 import {hasCachedSynonymEvidence} from '@/lib/synonyms'
 import UnifiedEntry from '@/sections/UnifiedEntry'
 import ManagementEditor,{type ManagementEditorTarget} from '@/sections/ManagementEditor'
@@ -24,8 +25,6 @@ import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
 
-const labels:Record<RelationFilter,string>={shape:'形近组',synonym:'近义组',custom:'自定义组',isolated:'独立单词'}
-const colors:Record<RelationFilter,string>={shape:'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',synonym:'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',custom:'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-200',isolated:'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}
 const allFilters:ManagementFilters={shape:true,synonym:true,custom:true,isolated:true}
 const PAGE_SIZE = 240
 const MIME='application/x-lexicon-group'
@@ -41,7 +40,7 @@ interface DropHover {
  snapshot: LibraryState
 }
 let editHintShown = false
-function Tag({kind}:{kind:RelationFilter}){return <span className={'inline-flex shrink-0 rounded-md px-2 py-1 text-[11px] font-medium '+colors[kind]}>{labels[kind]}</span>}
+function Tag({kind}:{kind:RelationFilter}){return <span className={'inline-flex shrink-0 rounded-md px-2 py-1 text-[11px] font-medium '+RELATION_BADGES[kind]}>{RELATION_LABELS[kind]}</span>}
 function Highlight({text,query}:{text:string;query:string}){
  const needle = query.trim().toLocaleLowerCase()
  if (!needle) return <>{text}</>
@@ -156,7 +155,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   let current=hoverRef.current
   if(!current||key(current.target)!==key(target)){
    const snapshot=getCurrentState()
-   const plans=Object.fromEntries(DROP_KINDS.map(kind=>[kind,planDrop(snapshot,source,target,kind)])) as Record<GroupKind,DropPlan>
+   const plans=Object.fromEntries(RELATION_KINDS.map(kind=>[kind,planDrop(snapshot,source,target,kind)])) as Record<GroupKind,DropPlan>
    current={target,kind:null,plans,recommended:recommendDropKinds(snapshot,source,target,plans,hasCachedSynonymEvidence),snapshot}
   }
   const kind=dropKindAt((clientX-bounds.left)/bounds.width,current.kind)
@@ -417,8 +416,8 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
     if(!guideTask&&!editHintShown){editHintShown=true;setEditHint(resultKey)}
    }
    notifyUndo(
-    plan.action==='join'||plan.action==='extend' ? `已加入${DROP_LABELS[kind]}` :
-    plan.action==='merge' ? `已合并为${DROP_LABELS[kind]}` : `已创建${DROP_LABELS[kind]}`,
+    plan.action==='join'||plan.action==='extend' ? `已加入${RELATION_LABELS[kind]}` :
+    plan.action==='merge' ? `已合并为${RELATION_LABELS[kind]}` : `已创建${RELATION_LABELS[kind]}`,
     undo,
    )
   }catch(error){toast.error(error instanceof Error?error.message:'分组未完成')}
@@ -486,8 +485,8 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   <div ref={stickySentinel} aria-hidden="true" className="h-px -mb-5"/>
   <div ref={stickyFrame} className="management-sticky" data-stuck={stuck||undefined}><div ref={toolbarRef} className="management-sticky-inner"><UnifiedEntry visible={active} onLocateWord={locateWord} inputRef={entryInput} onResumeInput={resumeInput}/>
   <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-5 management-toolbar" aria-label="词汇管理工具" data-tutor="management">
-   <div className="flex flex-wrap items-center gap-3"><div className="management-heading-copy"><h2 className="text-lg font-medium">词库</h2><p className="mt-1 text-xs text-muted-foreground">{Object.keys(state.words).length} 个单词 <span title="把单词拖到卡片外，即可移出当前分组">· 拖词入组，拖卡合组</span></p></div><div className="ml-auto flex flex-wrap items-center gap-2">{(['shape','synonym','custom'] as GroupKind[]).map(kind=><Button key={kind} data-guide={`new-${kind}`} variant="outline" size="sm" onClick={()=>setEditor({kind})}><Plus size={15}/>{labels[kind]}</Button>)}<Button variant="outline" size="icon-sm" aria-label="搜索词库" onClick={()=>setSearchOpen(true)}><Search size={16}/></Button></div></div>
-   <div className="management-filters mt-4 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 border-t pt-4"><label className="flex items-center gap-2 text-sm"><Checkbox aria-label="全部关系" checked={allChecked} onCheckedChange={value=>{setPageIndex(0);setFilters({shape:!!value,synonym:!!value,custom:!!value,isolated:!!value})}}/>全部</label>{(Object.keys(labels) as RelationFilter[]).map(kind=><label key={kind} className="flex items-center gap-2 text-sm"><Checkbox aria-label={'筛选'+labels[kind]} checked={filters[kind]} onCheckedChange={value=>{setPageIndex(0);setFilters(current=>({...current,[kind]:!!value}))}}/>{labels[kind]}</label>)}
+   <div className="flex flex-wrap items-center gap-3"><div className="management-heading-copy"><h2 className="text-lg font-medium">词库</h2><p className="mt-1 text-xs text-muted-foreground">{Object.keys(state.words).length} 个单词 <span title="把单词拖到卡片外，即可移出当前分组">· 拖词入组，拖卡合组</span></p></div><div className="ml-auto flex flex-wrap items-center gap-2">{RELATION_KINDS.map(kind=><Button key={kind} data-guide={`new-${kind}`} variant="outline" size="sm" onClick={()=>setEditor({kind})}><Plus size={15}/>{RELATION_LABELS[kind]}</Button>)}<Button variant="outline" size="icon-sm" aria-label="搜索词库" onClick={()=>setSearchOpen(true)}><Search size={16}/></Button></div></div>
+   <div className="management-filters mt-4 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 border-t pt-4"><label className="flex items-center gap-2 text-sm"><Checkbox aria-label="全部关系" checked={allChecked} onCheckedChange={value=>{setPageIndex(0);setFilters({shape:!!value,synonym:!!value,custom:!!value,isolated:!!value})}}/>全部</label>{(Object.keys(RELATION_LABELS) as RelationFilter[]).map(kind=><label key={kind} className="flex items-center gap-2 text-sm"><Checkbox aria-label={'筛选'+RELATION_LABELS[kind]} checked={filters[kind]} onCheckedChange={value=>{setPageIndex(0);setFilters(current=>({...current,[kind]:!!value}))}}/>{RELATION_LABELS[kind]}</label>)}
     <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:flex-nowrap"><Select value={sort} onValueChange={value=>{setPageIndex(0);setSort(value as ManagementSort)}}><SelectTrigger size="sm" aria-label="排序方式" className="management-sort" style={{width:'15rem',maxWidth:'100%'}}><SelectValue/></SelectTrigger><SelectContent onCloseAutoFocus={restoreFocus}><SelectItem value="newest">添加时间：晚 → 早</SelectItem><SelectItem value="oldest">添加时间：早 → 晚</SelectItem>{view==='list'&&<><SelectItem value="az">A → Z</SelectItem><SelectItem value="za">Z → A</SelectItem></>}</SelectContent></Select><div className="flex shrink-0 rounded-md border p-0.5"><Button size="icon-sm" variant={view==='cards'?'secondary':'ghost'} aria-label="瀑布流视图" aria-pressed={view==='cards'} onClick={()=>{setPageIndex(0);setView('cards');if(sort==='az'||sort==='za')setSort('newest')}}><LayoutGrid size={16}/></Button><Button size="icon-sm" variant={view==='list'?'secondary':'ghost'} aria-label="列表视图" aria-pressed={view==='list'} onClick={()=>{setPageIndex(0);setView('list')}}><List size={16}/></Button></div></div>
    </div>
   </section></div></div>
@@ -515,6 +514,6 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
    const groups=relationRefs(word).map(ref=>({ref,title:groupTitle(state,ref)}))
    const matching=groups.find(group=>group.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
    return <li key={word.id}><button data-search-result className="w-full min-w-0 rounded-md px-2 py-3 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30" onClick={()=>locateWord(word.id,matching?.ref)}><span className="font-word text-lg"><Highlight text={word.text} query={query}/></span><span className="mt-1 block break-words text-sm text-muted-foreground"><Highlight text={excerpt(word.gloss,query)} query={query}/></span><span className="mt-1 block break-words text-xs text-muted-foreground"><Highlight text={groups.map(group=>group.title).join(' · ')} query={query}/></span></button></li>})}</ul>}</div>{results.length > PAGE_SIZE && <PageControls page={resultPage} count={results.length} onChange={setResultPage}/>}</DialogContent></Dialog>
-  {editor&&<ManagementEditor key={editor.kind+':'+(editor.id??'new')} target={editor} focusWordId={focusWord} onCloseAutoFocus={restoreFocus} onClose={()=>setEditor(null)}/>}
+  {editor&&<ManagementEditor key={editor.kind+':'+(editor.id??'new')} target={editor} relations={model.relations} focusWordId={focusWord} onCloseAutoFocus={restoreFocus} onClose={()=>setEditor(null)}/>}
  </div>
 }

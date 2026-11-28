@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import type {DragItem,GroupRef,LibraryState} from '../src/types/index'
-import {DROP_KINDS,dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,saveGroup} from '../src/lib/grouping'
+import {RELATION_KINDS,type DragItem,type GroupRef,type LibraryState} from '../src/types/index'
+import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,saveGroup} from '../src/lib/grouping'
 import {reconcileRelations,undoPatch} from '../src/lib/relations'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
@@ -124,7 +124,7 @@ test('all three choices apply the same rules across the nine card pairs and six 
  const kinds = ['shape','synonym','isolated'] as const
  for (const fromKind of kinds) for (const targetKind of kinds) {
   for (const singleMember of (fromKind === 'isolated' ? [false] : [false,true])) {
-   for (const chosen of DROP_KINDS) {
+   for (const chosen of RELATION_KINDS) {
     const state = fixture()
     const from: GroupRef = fromKind === 'isolated' ? {kind:'isolated',id:'a'} :
       saveGroup(state,{kind:fromKind},{name:'来源',notes:'来源笔记',wordIds:['a','b']})
@@ -186,7 +186,7 @@ test('self drops and duplicate memberships are invalid while an added relationsh
  const state=grouped()
  const shape: GroupRef={kind:'shape',id:state.words.a.groupId}
  const synonym=saveGroup(state,{kind:'synonym'},{name:'现有近义',notes:'',wordIds:['a','f']})
- assert.ok(DROP_KINDS.every(kind=>!planDrop(state,{ref:shape,wordId:'a'},shape,kind).allowed))
+ assert.ok(RELATION_KINDS.every(kind=>!planDrop(state,{ref:shape,wordId:'a'},shape,kind).allowed))
  assert.equal(planDrop(state,{ref:shape,wordId:'a'},synonym,'synonym').preview,'已在当前组')
  assert.equal(planDrop(state,{ref:shape,wordId:'a'},{kind:'isolated',id:'f'},'synonym').preview,'已有相同分组')
  assert.equal(planDrop(state,{ref:shape,wordId:'a'},synonym,'custom').allowed,true)
@@ -201,7 +201,7 @@ test('hit areas expand with hysteresis and keep a stationary pointer on the high
  assert.equal(dropKindAt(.71,'custom'),'custom')
  assert.equal(dropKindAt(.24,'synonym'),'shape')
  for(let x=0;x<=1;x+=.01){
-  for(const active of [null,...DROP_KINDS]){
+  for(const active of [null,...RELATION_KINDS]){
    const entered=dropKindAt(x,active)
    assert.equal(dropKindAt(x,entered),entered)
   }

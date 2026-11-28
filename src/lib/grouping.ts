@@ -1,17 +1,15 @@
 import type { DragItem, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
-import { coreGloss, userNotes } from './groupNames'
+import { RELATION_KINDS } from '../types'
+import { RELATION_LABELS, coreGloss, userNotes } from './groupNames'
 import { canMatchShape, normalizePhonetic, wordSimilarity } from './similarity'
 import { readRelation, relationTable, repairRelations, type RelationTarget } from './relations'
-
-export const DROP_KINDS = ['shape', 'synonym', 'custom'] as const
-export const DROP_LABELS: Record<GroupKind, string> = {shape: '形近组', synonym: '近义组', custom: '自定义组'}
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
   // Use the settled widths. An active zone keeps a wider hit area as the
   // animation runs, so a stationary pointer cannot cause a selection loop.
   const first = active === null ? 1 / 3 : active === 'shape' ? .5 : .25
   const second = active === null ? 2 / 3 : active === 'custom' ? .5 : .75
-  return DROP_KINDS[position < first ? 0 : position < second ? 1 : 2]
+  return RELATION_KINDS[position < first ? 0 : position < second ? 1 : 2]
 }
 
 type Group = WordGroup | SynonymSet
@@ -98,7 +96,7 @@ export function planDrop(state: LibraryState, source: DragItem, target: GroupRef
     [from, target].filter(ref => ref.kind !== 'isolated')
   const keepId = target.kind === kind ? target.id : !wordId && from.kind === kind ? from.id : undefined
   const action = wordId ? (keepId ? 'join' : 'create') : target.kind === 'isolated' && keepId ? 'extend' : 'merge'
-  const groupLabel = DROP_LABELS[kind]
+  const groupLabel = RELATION_LABELS[kind]
   const selectedIds = new Set(wordIds)
   let movedFrom: GroupRef | undefined
   for (const group of Object.values(relationTable(state, kind))) {

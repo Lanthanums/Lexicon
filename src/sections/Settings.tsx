@@ -3,6 +3,7 @@ import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
 import { Database, LibraryBig, SlidersHorizontal, BookOpen, CircleHelp, Download, Upload } from 'lucide-react'
 import DataTransfer, {OpenDataFolder} from '@/sections/DataTransfer'
+import { notifyLibraryImport } from './backupFeedback'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
@@ -655,8 +656,7 @@ export default function Settings({
           <AlertDialogContent>
             <AlertDialogHeader><AlertDialogTitle>导入备份？</AlertDialogTitle><AlertDialogDescription className="break-all">将导入「{pendingImport?.name}」，替换当前单词、分组和学习记录。当前词库会保存为导入前副本，供之后恢复。</AlertDialogDescription></AlertDialogHeader>
             <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={async () => {
-              if (pendingImport && await importState(pendingImport.text)) toast.success('备份已导入')
-              else toast.error('导入失败：文件格式不正确')
+              notifyLibraryImport(pendingImport ? await importState(pendingImport.text) : 'invalid', 'import')
               setPendingImport(null)
             }}>确认导入</AlertDialogAction></AlertDialogFooter>
           </AlertDialogContent>

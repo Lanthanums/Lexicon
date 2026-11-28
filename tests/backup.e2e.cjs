@@ -58,6 +58,28 @@ let app
   await page.waitForTimeout(300)
   assert.deepEqual((await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))).words,legacy.words)
   report.checks.push('Restore import snapshot replaces library only after confirmation')
+
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('snapshot:before-import')
+    ipcMain.handle('snapshot:before-import', () => { throw Error('Injected backup write failure') })
+  })
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'lexicon-before-import') throw new DOMException('Injected storage limit', 'QuotaExceededError')
+      return setItem.call(this, key, value)
+    }
+  })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'valid-backup-with-unavailable-recovery.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ words: {}, groups: {}, stats: {} })),
+  })
+  await page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true }).click()
+  await page.getByText('无法保存恢复副本，词库未更改', { exact: true }).waitFor()
+  const protectedWords = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words)
+  assert.deepEqual(protectedWords, legacy.words)
+  report.checks.push('Valid import reports a recovery write failure and keeps the original library')
   assert.equal(report.errors.length,0)
   report.passed=true
 })().catch(e=>{report.passed=false;report.failure=e.stack;console.error(e);process.exitCode=1}).finally(async()=>{

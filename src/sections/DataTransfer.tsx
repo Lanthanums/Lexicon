@@ -4,6 +4,7 @@ import { FolderOpen, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLibrary } from '@/store/libraryContext'
 import { librarySnapshots } from '@/platform/librarySnapshots'
+import { notifyLibraryImport } from './backupFeedback'
 import { isDesktop, openDesktopDataFolder } from '@/platform/desktop'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 
@@ -27,8 +28,7 @@ export default function DataTransfer() {
     <AlertDialog open={restoring} onOpenChange={setRestoring}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>恢复导入前的词库？</AlertDialogTitle><AlertDialogDescription>将替换当前单词、分组和学习记录。当前词库会保存为新的导入前副本。</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={async () => {
         const raw = await librarySnapshots.loadBeforeImport()
-        if (raw && await importState(raw)) toast.success('词库已恢复')
-        else toast.error('副本校验失败，当前词库未更改')
+        notifyLibraryImport(raw ? await importState(raw) : 'invalid', 'restore')
       }}>确认恢复</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
     </AlertDialog>
   </>

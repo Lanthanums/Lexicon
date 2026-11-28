@@ -1,6 +1,6 @@
 import { scheduleAnswer } from '@/lib/memorySchedule'
 import { dayKey } from '@/lib/localCalendar'
-import { LibraryContext, type LibraryApi } from './libraryContext'
+import { LibraryContext, type LibraryApi, type LibraryImportResult } from './libraryContext'
 import { archiveDissolvedRelations, relationTable, repairRelations, undoPatch, restoreDeletedWord } from '@/lib/relations'
 import {
   useCallback,
@@ -21,7 +21,7 @@ import type {
 import type { ThresholdRequest, ThresholdSuggestion } from '@/lib/learn'
 import { normalizeState } from '@/lib/state'
 import { EMPTY } from '@/lib/libraryDefaults'
-import { decodeLibrary, librarySnapshots, SNAPSHOT_LIMIT_MIB } from '@/platform/librarySnapshots'
+import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
 
 /** learner notifies only when the suggestion moves at least this much */
 const LEARN_NOTIFY_DELTA = 0.02
@@ -300,28 +300,24 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     })
   }, [setState])
 
-  const importState = useCallback(async (json: string): Promise<boolean> => {
-    if (importing.current) return false
+  const importState = useCallback(async (json: string): Promise<LibraryImportResult> => {
+    if (importing.current) return 'busy'
     importing.current = true
     try {
-      const { state: parsed } = decodeLibrary(json)
-      if (!librarySnapshots.importFits(parsed)) {
-        toast.error(`词库超过桌面快照的 ${SNAPSHOT_LIMIT_MIB} MiB 容量`)
-        return false
-      }
+      let parsed: LibraryState
+      try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
+      if (!librarySnapshots.importFits(parsed)) return 'too-large'
+
       const before = stateRef.current
       if (persist) {
-        const result = await librarySnapshots.saveBeforeImport(before, () => stateRef.current === before)
-        if (result === 'stale' || stateRef.current !== before) {
-          toast.error('备份期间词库发生变化，请重新导入')
-          return false
-        }
-        if (result !== 'saved') return false
+        const result = await librarySnapshots
+          .saveBeforeImport(before, () => stateRef.current === before)
+          .catch(() => 'failed' as const)
+        if (result === 'stale' || stateRef.current !== before) return 'stale'
+        if (result !== 'saved') return 'recovery-failed'
       }
       setState(parsed)
-      return true
-    } catch {
-      return false
+      return 'imported'
     } finally {
       importing.current = false
     }

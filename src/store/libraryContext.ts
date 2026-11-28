@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react'
 import type { DictProviderConfig, LibraryState, Settings } from '@/types'
 
+export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed'
+
 export interface LibraryApi {
   state: LibraryState
   getCurrentState: () => LibraryState
@@ -22,7 +24,7 @@ export interface LibraryApi {
   removeTrace: (id: string) => void
   clearTraces: () => void
   recordAnswer: (id: string, correct: boolean) => void
-  importState: (json: string) => Promise<boolean>
+  importState: (json: string) => Promise<LibraryImportResult>
   clearAll: () => void
 }
 

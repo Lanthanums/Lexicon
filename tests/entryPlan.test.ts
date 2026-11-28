@@ -1,12 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { planEntry, isTie } from '../src/lib/entryPlan'
+import { planEntry as planWithEvidence, isTie, prefetchEntry } from '../src/lib/entryPlan'
+import { createEntryEvidence } from '../src/platform/synonyms'
 import { insertPlanned } from '../src/lib/batchEntry'
 import { deriveManagementView } from '../src/lib/managementView'
 import { reconcileRelations } from '../src/lib/relations'
 import { wordSimilarity } from '../src/lib/similarity'
 import type { LibraryState } from '../src/types/index'
+
+const planEntry = (input: Parameters<typeof planWithEvidence>[0], state: Parameters<typeof planWithEvidence>[1], signal: AbortSignal) =>
+  planWithEvidence(input, state, signal, createEntryEvidence(state.settings.synonymApiKey ?? '', signal))
 
 function fixture(): LibraryState {
   const words = Object.fromEntries(['calm', 'serene', 'unagitated', 'tranquill', 'balm'].map((text,i) => [text, {id:text,text,gloss:text,meanings:[],groupId:text,addedAt:i,source:'manual' as const}]))
@@ -132,4 +136,24 @@ test('verified mode skips the network when the library has no offline candidate'
  assert.equal(plan.near.length,0);assert.equal(plan.nearIssue,undefined)
  // The shard may already be cached by earlier tests; the API must never be asked.
  assert.ok(!requests.some(url=>url.startsWith('/fwd')))
+})
+
+test('prefetch and planning share eligibility for the batch synonym source', async () => {
+  const state = fixture()
+  state.settings.synonymMode = 'verified'
+  const verified: string[] = []
+  const evidence = {
+    lookup: async () => [{ id: 'demo', pos: 'adj', definition: 'at ease', terms: ['tranquil', 'contented'] }],
+    verify: async (word: string) => { verified.push(word); return new Set(['contented']) },
+  }
+  const signal = new AbortController().signal
+  await prefetchEntry('tranquil', state, evidence)
+  assert.deepEqual((await planWithEvidence({ text: 'tranquil' }, state, signal, evidence)).near, [])
+  assert.deepEqual(verified, [])
+
+  await prefetchEntry('tranquil', state, evidence, ['contented'])
+  assert.deepEqual(verified, ['tranquil'])
+  state.words.calm = { ...state.words.calm, text: 'contented' }
+  const plan = await planWithEvidence({ text: 'tranquil' }, state, signal, evidence)
+  assert.deepEqual(plan.near.map(option => option.ids), [['calm']])
 })

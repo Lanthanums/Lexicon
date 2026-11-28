@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lookupWord, retryDefinition, WordNotFoundError } from '../src/lib/dictionary'
+import { lookupWord, retryDefinition, WordNotFoundError } from '../src/platform/dictionary'
 
 const youdaoOnly = [{ id: 'youdao-web', label: 'Youdao', enabled: true }]
 

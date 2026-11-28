@@ -23,7 +23,7 @@ export default defineConfig([
   {
     files: ['src/lib/**/*.ts', 'src/types/**/*.ts'],
     rules: {
-      'no-restricted-globals': ['error', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage'],
+      'no-restricted-globals': ['error', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'fetch'],
     },
   },
   {

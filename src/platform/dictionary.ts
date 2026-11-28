@@ -1,6 +1,6 @@
 import type { DictProviderConfig, Word, WordMeaning } from '@/types'
 import { md5 } from 'js-md5'
-import { WIKTIONARY, YOUDAO_WEB } from './dictionaryProviders'
+import { WIKTIONARY, YOUDAO_WEB } from '../lib/dictionaryProviders'
 
 /**
  * Layered word lookup over configurable providers, tried in order:

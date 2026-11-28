@@ -6,7 +6,7 @@ import {reconcileRelations,undoPatch} from '../src/lib/relations'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
 import {editableWord,saveManagementEdits} from '../src/lib/managementEdits'
-import {hasCachedSynonymEvidence,lookupSynonyms} from '../src/lib/synonyms'
+import {hasCachedSynonymEvidence,lookupSynonyms} from '../src/platform/synonyms'
 
 function fixture():LibraryState {
  const words=Object.fromEntries('abcdefxy'.split('').map((id,i)=>[id,{id,text:id,gloss:'含义'+id,meanings:[],groupId:id,addedAt:i,source:'manual' as const}]))

@@ -1,16 +1,10 @@
-export interface SynonymSense {
-  id: string
-  pos: string
-  definition: string
-  terms: string[]
-  related?: true
-}
+import type { EntryEvidence, SynonymSense } from '../lib/entryPlan'
+import { normalizeLemma } from '../lib/entryText'
+
 export interface SynonymShard {
   lookup: Record<string, string[]>
   senses: Record<string, SynonymSense>
 }
-
-export const normalizeLemma = (word: string) => word.trim().toLowerCase().replaceAll('_', ' ').replace(/\s+/g, ' ')
 
 export function sensesFor(word: string, shard: SynonymShard): SynonymSense[] {
   const lemma = normalizeLemma(word)
@@ -61,11 +55,6 @@ export async function verifySynonyms(word: string, key: string, signal: AbortSig
   return new Set(data.map(row => normalizeLemma(row.word)))
 }
 
-export interface SynonymVerifier {
-  /** Shared, cached request per lemma. The caller's signal only stops waiting. */
-  verify(word: string, signal?: AbortSignal): Promise<Set<string>>
-}
-
 const VERIFY_TIMEOUT = 8000
 
 function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -83,10 +72,11 @@ function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
  * run in parallel, and are reused when planning restarts. After the service fails
  * once, the remaining words fail fast instead of each waiting for a timeout.
  */
-export function createSynonymVerifier(key: string, batch: AbortSignal, request: typeof fetch = fetch): SynonymVerifier {
+export function createEntryEvidence(key: string, batch: AbortSignal, request: typeof fetch = fetch): EntryEvidence {
   const results = new Map<string, Promise<Set<string>>>()
   let failure: Error | undefined
   return {
+    lookup: lookupSynonyms,
     verify(word, signal) {
       const lemma = normalizeLemma(word)
       let pending = results.get(lemma)

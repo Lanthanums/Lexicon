@@ -1,6 +1,24 @@
 import type { LibraryState, Word } from '../types/index'
 import { canMatchShape, normalizePhonetic, wordSimilarity } from './similarity'
-import { createSynonymVerifier, lookupSynonyms, normalizeLemma, type SynonymSense, type SynonymVerifier } from './synonyms'
+import { normalizeLemma } from './entryText'
+
+export interface SynonymSense {
+  id: string
+  pos: string
+  definition: string
+  terms: string[]
+  related?: true
+}
+
+export interface EntryEvidence {
+  lookup(word: string): Promise<readonly SynonymSense[]>
+  verify(word: string, signal?: AbortSignal): Promise<ReadonlySet<string>>
+}
+
+function matchingTerms(sense: SynonymSense, lemma: string, known: { has(term: string): boolean }) {
+  return sense.terms.filter(term => term !== lemma && known.has(term))
+}
+
 export interface ShapeOption { id: string; score: number; label: string; memberIds: string[] }
 export interface NearOption {
   ids: string[]
@@ -20,8 +38,8 @@ export async function planEntry(
   input: Pick<Word, 'text' | 'phonetic'>,
   state: LibraryState,
   signal: AbortSignal,
+  evidence: EntryEvidence,
   excludedShape?: ReadonlySet<string>,
-  verifier?: SynonymVerifier,
 ): Promise<EntryPlan> {
   const shapeMap = new Map<string, number>()
   const pronunciation = normalizePhonetic(input.phonetic)
@@ -40,18 +58,18 @@ export async function planEntry(
   }).sort((a,b) => b.score - a.score)
   const plan: EntryPlan = { shape, near: [], nearStatus: '未找到近义关系' }
   try {
-    const senses = await lookupSynonyms(input.text)
+    const senses = await evidence.lookup(input.text)
     if (signal.aborted) throw new DOMException('Aborted','AbortError')
     if (!senses.length) return plan
     const lemma = normalizeLemma(input.text)
     const byLemma = new Map(Object.values(state.words).map(word => [normalizeLemma(word.text), word.id]))
     const candidates = senses.map(sense => ({
-      sense, terms: sense.terms.filter(term => term !== lemma && byLemma.has(term)),
+      sense, terms: matchingTerms(sense, lemma, byLemma),
     })).filter(candidate => candidate.terms.length)
     // Verification can only remove offline candidates, so skip the network when none exist.
     if (!candidates.length) return plan
     const supported = state.settings.synonymMode === 'verified'
-      ? await (verifier ?? createSynonymVerifier(state.settings.synonymApiKey ?? '', signal)).verify(input.text, signal)
+      ? await evidence.verify(input.text, signal)
       : undefined
     if (signal.aborted) throw new DOMException('Aborted','AbortError')
     const groupsByWord = new Map<string, string[]>()
@@ -99,13 +117,13 @@ export async function planEntry(
  * Start the slow parts of planning early: load the offline shard and, in verified
  * mode, request verification only when the library (or this batch) has a candidate.
  */
-export async function prefetchEntry(text: string, state: LibraryState, verifier: SynonymVerifier, batchTexts: Iterable<string> = []): Promise<void> {
+export async function prefetchEntry(text: string, state: LibraryState, evidence: EntryEvidence, batchTexts: Iterable<string> = []): Promise<void> {
   try {
-    const senses = await lookupSynonyms(text)
+    const senses = await evidence.lookup(text)
     if (state.settings.synonymMode !== 'verified' || !senses.length) return
     const lemma = normalizeLemma(text)
     const known = new Set([...Object.values(state.words).map(word => normalizeLemma(word.text)), ...[...batchTexts].map(normalizeLemma)])
-    if (senses.some(sense => sense.terms.some(term => term !== lemma && known.has(term)))) await verifier.verify(text)
+    if (senses.some(sense => matchingTerms(sense, lemma, known).length > 0)) await evidence.verify(text)
   } catch { /* planning reports the failure when it needs the result */ }
 }
 

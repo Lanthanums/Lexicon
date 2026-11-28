@@ -1,9 +1,9 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
 import {dayKey} from '@/lib/localCalendar'
-import {lookupWord} from '@/lib/dictionary'
-import {planEntry,prefetchEntry,isTie,type EntryPlan} from '@/lib/entryPlan'
-import {createSynonymVerifier,type SynonymVerifier} from '@/lib/synonyms'
+import {lookupWord} from '@/platform/dictionary'
+import {planEntry,prefetchEntry,isTie,type EntryEvidence,type EntryPlan} from '@/lib/entryPlan'
+import {createEntryEvidence} from '@/platform/synonyms'
 import {indexEntryWords,insertPlanned,type EntryInput} from '@/lib/batchEntry'
 import {parseEntries} from '@/lib/entryText'
 import {groupTitle} from '@/lib/groupNames'
@@ -23,7 +23,7 @@ interface Batch {
   startedAt: number
   date: string
   remaining: string[]
-  verifier: SynonymVerifier
+  evidence: EntryEvidence
   resolveReview?: (answer: EntryReviewAnswer | undefined) => void
 }
 const KEEP_BATCH = 100
@@ -135,7 +135,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
         const slow = draft.settings.synonymMode === 'verified' ? window.setTimeout(() => {
           if (alive(controller)) setProgress(`正在联网校验近义词 ${index + 1}/${batch.items.length}：${item.text}…`)
         }, 700) : 0
-        const plan = await planEntry(input, draft, controller.signal, excludedShape, batch.verifier).finally(() => window.clearTimeout(slow))
+        const plan = await planEntry(input, draft, controller.signal, batch.evidence, excludedShape).finally(() => window.clearTimeout(slow))
         if (!alive(controller)) return
         const shape = await chooseShape(batch, item, input, plan, draft)
         if (!alive(controller) || shape === undefined) return
@@ -214,7 +214,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     const baseline = getCurrentState()
     const texts = parsed.words.slice(0, KEEP_BATCH)
     const batch:Batch={items:texts.map(text=>({id:crypto.randomUUID(),text})),invalid:parsed.invalid,repeated:parsed.repeated.length,startedAt:Date.now(),date:dayKey(),remaining:parsed.words.slice(KEEP_BATCH),
-      verifier:createSynonymVerifier(baseline.settings.synonymApiKey ?? '',controller.signal)}
+      evidence:createEntryEvidence(baseline.settings.synonymApiKey ?? '',controller.signal)}
     active.current={controller,batch}
     const words = indexEntryWords(baseline)
     try{
@@ -241,7 +241,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
           finished++
           report()
           // Synonym verification for this word can run while the next lookups wait.
-          void prefetchEntry(item.text, baseline, batch.verifier, texts)
+          void prefetchEntry(item.text, baseline, batch.evidence, texts)
         }
       }
       await Promise.all(Array.from({length: Math.min(LOOKUP_CONCURRENCY, batch.items.length)}, worker))

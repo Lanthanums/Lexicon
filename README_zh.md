@@ -92,6 +92,8 @@ npm run test:e2e
 npm run test:extreme
 ```
 
+浏览器专项测试在构建后运行。先执行 `npm exec -- playwright install chromium` 安装 Chromium，再运行 `npm run test:browser`。测试使用临时浏览器会话，覆盖旧备份导入、外观持久化和损坏快照恢复。
+
 测试使用合成词库与隔离配置，覆盖拖词与整卡合并、103 词粘贴录入、一万词词库、浏览器存储不足时的桌面快照恢复，以及桌面和窄窗口的深浅主题。
 
 可用 `LEXICON_EXE` 指定打包程序，用 `LEXICON_ARTIFACT_DIR` 指定报告目录。`npm run test:guide` 和 `npm run test:motion` 分别执行教学与动画专项检查。desktop/unified/synonyms 兼容入口执行词库管理回归。

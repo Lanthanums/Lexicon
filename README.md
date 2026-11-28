@@ -92,6 +92,8 @@ npm run test:e2e
 npm run test:extreme
 ```
 
+For the browser-only suite, run `npm exec -- playwright install chromium` after building, then run `npm run test:browser`. The suite uses a temporary browser context and checks legacy import, appearance persistence and damaged snapshot recovery.
+
 Tests use synthetic libraries and isolated profiles. Coverage includes word and card drags, a 103-entry paste, a 10,000-word library, snapshot recovery after browser storage runs out, and light and dark layouts at desktop and narrow widths.
 
 Set `LEXICON_EXE` to test a packaged executable and `LEXICON_ARTIFACT_DIR` to choose a report directory. `npm run test:guide` and `npm run test:motion` run the focused suites. The desktop/unified/synonyms compatibility test entry points run the management regression suite.

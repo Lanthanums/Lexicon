@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { deriveManagementView, filterManagementCards, managementWords, searchManagement } from '../src/lib/managementView'
+import { deriveManagementView, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -39,8 +39,9 @@ test('card timestamp uses newest member and list A-Z is one row per word', () =>
 })
 
 test('search matches group name, English and Chinese gloss', () => {
-  assert.deepEqual(searchManagement(state, '改变').map(w => w.id), ['a', 'b'])
-  assert.deepEqual(searchManagement(state, 'ADO').map(w => w.id), ['a', 'b'])
-  assert.deepEqual(searchManagement(state, '独自').map(w => w.id), ['c'])
-  assert.deepEqual(searchManagement(state, ' '), [])
+  const search = createManagementSearch(state)
+  assert.deepEqual(search('改变').map(w => w.id), ['a', 'b'])
+  assert.deepEqual(search('ADO').map(w => w.id), ['a', 'b'])
+  assert.deepEqual(search('独自').map(w => w.id), ['c'])
+  assert.deepEqual(search(' '), [])
 })

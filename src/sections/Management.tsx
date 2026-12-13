@@ -6,7 +6,7 @@ import {toast} from 'sonner'
 import {useLibrary} from '@/store/libraryContext'
 import type {GuideTask} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
-import {deriveManagementView,filterManagementCards,managementWords,searchManagement,sortManagementCards,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
+import {deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
 import {needsDefinitionRetry,retryDefinition} from '@/platform/dictionary'
 import {RELATION_LABELS,groupTitle} from '@/lib/groupNames'
@@ -68,28 +68,24 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  const surfaceRef=useRef<HTMLDivElement>(null)
  const toolbarRef=useRef<HTMLDivElement>(null)
  const stickySentinel=useRef<HTMLDivElement>(null)
- const [stuck,setStuck]=useState(false)
- useEffect(()=>{
-  const sentinel=stickySentinel.current
-  if(!sentinel)return
-  // Once the toolbar pins to the top, it condenses so the cards keep most of the window.
-  const observer=new IntersectionObserver(([entry])=>setStuck(!entry.isIntersecting&&entry.boundingClientRect.top<0))
-  observer.observe(sentinel)
-  return()=>observer.disconnect()
- },[])
  const stickyFrame=useRef<HTMLDivElement>(null)
  useEffect(()=>{
-  const frame=stickyFrame.current,controls=toolbarRef.current
-  if(!frame||!controls||stuck)return
-  // The pinned frame keeps its resting height while the controls inside condense, so the
-  // document never changes height at the pinning point. A changing height there made scroll
-  // anchoring push smooth wheel scrolling back up.
-  const measure=()=>{const height=controls.getBoundingClientRect().height;if(height)frame.style.minHeight=height+'px'}
-  measure()
-  const observer=new ResizeObserver(measure)
-  observer.observe(controls)
-  return()=>observer.disconnect()
- },[stuck])
+  const sentinel=stickySentinel.current,frame=stickyFrame.current,controls=toolbarRef.current
+  if(!sentinel||!frame||!controls)return
+  // Pinning only changes presentation. Preserve the resting frame height so
+  // the scroll anchor never follows the smaller pinned toolbar.
+  const pin=new IntersectionObserver(([entry])=>{
+   if(!entry.isIntersecting&&entry.boundingClientRect.top<0)frame.dataset.stuck='true'
+   else delete frame.dataset.stuck
+  })
+  const size=new ResizeObserver(([entry])=>{
+   const height=entry.borderBoxSize[0].blockSize
+   if(height&&!frame.hasAttribute('data-stuck'))frame.style.minHeight=height+'px'
+  })
+  size.observe(controls,{box:'border-box'})
+  pin.observe(sentinel)
+  return()=>{pin.disconnect();size.disconnect()}
+ },[])
  const entryInput=useRef<HTMLInputElement>(null)
  const resumeInput=useCallback(()=>{
   requestAnimationFrame(()=>{
@@ -111,7 +107,6 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  const [filters,setFilters]=useState<ManagementFilters>(allFilters)
  const [view,setView]=useState<'cards'|'list'>('cards')
  const [pageIndex, setPageIndex] = useState(0)
- const [resultPage, setResultPage] = useState(0)
  const [sort,setSort]=useState<ManagementSort>('newest')
  const [editor,setEditor]=useState<ManagementEditorTarget|null>(null)
  useEffect(()=>{
@@ -120,10 +115,8 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   return()=>cancelAnimationFrame(frame)
  },[guideTask])
  const [focusWord,setFocusWord]=useState<string|undefined>()
- const [searchOpen,setSearchOpen]=useState(false),[query,setQuery]=useState('')
- // Results stay rendered until the close animation ends, so the dialog never flashes "no match".
- const [searchClosing,setSearchClosing]=useState(false)
- const closeSearch=useCallback(()=>{setSearchClosing(true);setSearchOpen(false)},[])
+ const [searchOpen,setSearchOpen]=useState(false)
+ const closeSearch=useCallback(()=>setSearchOpen(false),[])
  const [locate,setLocate]=useState<string|null>(null)
  const [drag,setDrag]=useState<DragItem|null>(null)
  const [hover,setHover]=useState<DropHover|null>(null)
@@ -131,8 +124,6 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  const dragRef=useRef<DragItem|null>(null)
  const hoverRef=useRef<DropHover|null>(null)
  const detachHint=useRef<HTMLDivElement>(null)
- const searchInput=useRef<HTMLInputElement>(null)
- const searchList=useRef<HTMLDivElement>(null)
  const updateHover=useCallback((next:DropHover|null)=>{
   if(hoverRef.current===next)return
   hoverRef.current=next
@@ -176,13 +167,11 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  const model=useMemo(()=>deriveManagementView(state),[state])
  const cards=useMemo(()=>sortManagementCards(filterManagementCards(model.cards,filters),sort),[model.cards,filters,sort])
  const words=useMemo(()=>view === 'list' ? managementWords(cards,sort) : [],[view,cards,sort])
- const results=useMemo(()=>searchOpen||searchClosing ? searchManagement(state,query,model) : [],[state,query,model,searchOpen,searchClosing])
  const itemCount = view === 'cards' ? cards.length : words.length
  const page = Math.min(pageIndex, Math.max(0, Math.ceil(itemCount / PAGE_SIZE) - 1))
  const start = page * PAGE_SIZE
  const visibleCards = useMemo(() => cards.slice(start, start + PAGE_SIZE), [cards, start])
  const visibleWords = words.slice(start, start + PAGE_SIZE)
- const visibleResults = results.slice(resultPage * PAGE_SIZE, (resultPage + 1) * PAGE_SIZE)
  const checked=Object.values(filters).filter(Boolean).length
  const allChecked=checked===4?true:checked===0?false:'indeterminate' as const
  const handledLocate = useRef<typeof locateRequest>(null)
@@ -426,17 +415,6 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
     ? <DropZoneOverlay active={hover.kind} plans={hover.plans} recommended={hover.recommended} toolbar={toolbarRef}/>
     : null
  }
- function searchKeys(event:ReactKeyboardEvent){
-  if(event.nativeEvent.isComposing)return
-  const items=[...(searchList.current?.querySelectorAll<HTMLButtonElement>('[data-search-result]')??[])]
-  if(!items.length)return
-  const index=items.indexOf(document.activeElement as HTMLButtonElement)
-  if(event.key==='Enter'&&index<0){event.preventDefault();items[0].click();return}
-  if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return
-  event.preventDefault()
-  if(event.key==='ArrowUp'&&index<=0){searchInput.current?.focus();return}
-  items[Math.min(items.length-1,index+(event.key==='ArrowDown'?1:-1))].focus()
- }
  function relationRefs(word:Word):GroupRef[]{
   const relation=model.relations[word.id]
   const refs:GroupRef[]=[]
@@ -481,7 +459,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
     !target.closest('input, textarea, [contenteditable]') && window.getSelection()?.isCollapsed!==false)resumeInput()
  }}>
   <div ref={stickySentinel} aria-hidden="true" className="h-px -mb-5"/>
-  <div ref={stickyFrame} className="management-sticky" data-stuck={stuck||undefined}><div ref={toolbarRef} className="management-sticky-inner"><UnifiedEntry visible={active} onLocateWord={locateWord} inputRef={entryInput} onResumeInput={resumeInput}/>
+  <div ref={stickyFrame} className="management-sticky"><div ref={toolbarRef} className="management-sticky-inner"><UnifiedEntry visible={active} onLocateWord={locateWord} inputRef={entryInput} onResumeInput={resumeInput}/>
   <section className="management-toolbar" aria-label="词汇管理工具" data-tutor="management">
    <div className="flex flex-wrap items-center gap-3"><div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{Object.keys(state.words).length} 词</span></div><div className="ml-auto flex flex-wrap items-center gap-2">{RELATION_KINDS.map(kind=><Button key={kind} data-guide={`new-${kind}`} variant="outline" size="sm" onClick={()=>setEditor({kind})}><Plus size={15}/>{RELATION_LABELS[kind]}</Button>)}<Button variant="outline" size="icon-sm" aria-label="搜索词库" onClick={()=>setSearchOpen(true)}><Search size={16}/></Button></div></div>
    <div className="management-filters mt-6 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3"><label className="flex items-center gap-2 text-sm"><Checkbox aria-label="全部关系" checked={allChecked} onCheckedChange={value=>{setPageIndex(0);setFilters({shape:!!value,synonym:!!value,custom:!!value,isolated:!!value})}}/>全部</label>{(Object.keys(RELATION_LABELS) as RelationFilter[]).map(kind=><label key={kind} className="flex items-center gap-2 text-sm"><Checkbox aria-label={'筛选'+RELATION_LABELS[kind]} checked={filters[kind]} onCheckedChange={value=>{setPageIndex(0);setFilters(current=>({...current,[kind]:!!value}))}}/><RelationTag kind={kind}/></label>)}
@@ -508,10 +486,48 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
     setPageIndex(next)
     document.querySelector('.management-toolbar')?.scrollIntoView({ block: 'start' })
   }} />}
-  <Dialog open={searchOpen} onOpenChange={open=>{if(open)setSearchOpen(true);else closeSearch()}}><DialogContent onCloseAutoFocus={event=>{setSearchClosing(false);restoreFocus(event)}} onOpenAutoFocus={event=>{event.preventDefault();const field=searchInput.current;field?.focus();field?.select()}} className="top-[12vh] max-h-[80vh] min-w-0 translate-y-0 overflow-hidden sm:max-w-xl"><DialogHeader><DialogTitle>搜索词库</DialogTitle><DialogDescription className="sr-only">搜索组名、英文单词或释义。↑↓ 选择，回车定位。</DialogDescription></DialogHeader><Input ref={searchInput} aria-label="搜索关键词" placeholder="单词、释义或组名" value={query} onKeyDown={searchKeys} onChange={event=>{setQuery(event.target.value);setResultPage(0)}}/>{query.trim()&&results.length>0&&<p className="-mt-2 text-xs text-muted-foreground" role="status">找到 {results.length} 个单词</p>}<div ref={searchList} className="max-h-[55vh] min-h-0 overflow-y-auto" onKeyDown={searchKeys}>{query.trim()&&!results.length?<p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p>:<ul className="space-y-3">{visibleResults.map(word=>{
+  <LibrarySearch open={searchOpen} onClose={closeSearch} resumeInput={resumeInput}
+    model={model} relationRefs={relationRefs} locateWord={locateWord}/>
+  {editor&&<ManagementEditor key={editor.kind+':'+(editor.id??'new')} target={editor} relations={model.relations} focusWordId={focusWord} onCloseAutoFocus={restoreFocus} onClose={()=>setEditor(null)}/>}
+ </div>
+}
+
+// Keep keystrokes and result pagination local to the dialog. The library
+// behind it can contain hundreds of measured cards and stays mounted.
+function LibrarySearch({open,onClose,resumeInput,model,relationRefs,locateWord}:{
+ open:boolean
+ onClose:()=>void
+ resumeInput:()=>void
+ model:ManagementView
+ relationRefs:(word:Word)=>GroupRef[]
+ locateWord:(id:string,group?:GroupRef)=>void
+}){
+ const {state}=useLibrary()
+ const [query,setQuery]=useState('')
+ const [resultPage,setResultPage]=useState(0)
+ const searchInput=useRef<HTMLInputElement>(null)
+ const searchList=useRef<HTMLDivElement>(null)
+ // Release the index after the exit fade, keeping the last query for reopening.
+ const [exited,setExited]=useState(true)
+ const hasQuery=(open||!exited)&&!!query.trim()
+ const search=useMemo(()=>hasQuery?createManagementSearch(state,model):null,[state,model,hasQuery])
+ const results=useMemo(()=>search?.(query)??[],[search,query])
+ const visibleResults=results.slice(resultPage*PAGE_SIZE,(resultPage+1)*PAGE_SIZE)
+ function searchKeys(event:ReactKeyboardEvent){
+  if(event.nativeEvent.isComposing)return
+  const items=[...(searchList.current?.querySelectorAll<HTMLButtonElement>('[data-search-result]')??[])]
+  if(!items.length)return
+  const index=items.indexOf(document.activeElement as HTMLButtonElement)
+  if(event.key==='Enter'&&index<0){event.preventDefault();items[0].click();return}
+  if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return
+  event.preventDefault()
+  if(event.key==='ArrowUp'&&index<=0){searchInput.current?.focus();return}
+  items[Math.min(items.length-1,index+(event.key==='ArrowDown'?1:-1))].focus()
+ }
+ return (
+  <Dialog open={open} onOpenChange={next=>{if(!next)onClose()}}><DialogContent onCloseAutoFocus={event=>{event.preventDefault();setExited(true);resumeInput()}} onOpenAutoFocus={event=>{event.preventDefault();setExited(false);const field=searchInput.current;field?.focus();field?.select()}} className="top-[12vh] max-h-[80vh] min-w-0 translate-y-0 overflow-hidden sm:max-w-xl"><DialogHeader><DialogTitle>搜索词库</DialogTitle><DialogDescription className="sr-only">搜索组名、英文单词或释义。↑↓ 选择，回车定位。</DialogDescription></DialogHeader><Input ref={searchInput} aria-label="搜索关键词" placeholder="单词、释义或组名" value={query} onKeyDown={searchKeys} onChange={event=>{setQuery(event.target.value);setResultPage(0)}}/>{query.trim()&&results.length>0&&<p className="-mt-2 text-xs text-muted-foreground" role="status">找到 {results.length} 个单词</p>}<div ref={searchList} className="max-h-[55vh] min-h-0 overflow-y-auto" onKeyDown={searchKeys}>{query.trim()&&!results.length?<p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p>:<ul className="space-y-3">{visibleResults.map(word=>{
    const groups=relationRefs(word).map(ref=>({ref,title:groupTitle(state,ref)}))
    const matching=groups.find(group=>group.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
    return <li key={word.id}><button data-search-result className="w-full min-w-0 rounded-md px-2 py-3 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30" onClick={()=>locateWord(word.id,matching?.ref)}><span className="font-word text-lg"><Highlight text={word.text} query={query}/></span><span className="mt-1 block break-words text-sm text-muted-foreground"><Highlight text={excerpt(word.gloss,query)} query={query}/></span><span className="mt-1 block break-words text-xs text-muted-foreground"><Highlight text={groups.map(group=>group.title).join(' · ')} query={query}/></span></button></li>})}</ul>}</div>{results.length > PAGE_SIZE && <PageControls page={resultPage} count={results.length} onChange={setResultPage}/>}</DialogContent></Dialog>
-  {editor&&<ManagementEditor key={editor.kind+':'+(editor.id??'new')} target={editor} relations={model.relations} focusWordId={focusWord} onCloseAutoFocus={restoreFocus} onClose={()=>setEditor(null)}/>}
- </div>
+ )
 }

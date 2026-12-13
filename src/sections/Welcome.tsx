@@ -58,9 +58,9 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
           {local && words.length > 1 && <button className="context-tool" type="button" title="换一个"
             aria-label="换一个推荐词" onClick={daily.shuffle}><Refresh /></button>}
         </div>
-        <div className="headword font-word">{daily.word}</div>
+        <div key={`headword-${daily.word}`} className="headword font-word">{daily.word}</div>
         {phonetic && <p className="font-word text-muted-foreground">{phonetic}</p>}
-        <div ref={definitions} className="definitions font-word" data-expanded={expanded}>
+        <div key={`senses-${daily.word}`} ref={definitions} className="definitions font-word" data-expanded={expanded}>
           {lead && <p>{pos && <em>{pos}</em>}{lead}</p>}
           {daily.wotd?.example && <p className="italic text-muted-foreground">{daily.wotd.example}</p>}
           {other.map(({text,pos},i) =>

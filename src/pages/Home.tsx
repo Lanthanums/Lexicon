@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from '@/components/ui/icons'
 import { LibraryProvider } from '@/store/library'
 import { DialogBackgroundFocusContext } from '@/components/ui/dialogInteraction'
+import { useReducedMotion } from '@/hooks/useReducedMotion'
 import QuickMenu from '@/sections/QuickMenu'
 import LearningNotice from '@/sections/LearningNotice'
 import { createEntrySession, EntrySessionContext } from '@/sections/entrySession'
@@ -21,6 +22,34 @@ const TABS = [
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
+function Navigation({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => void }) {
+  const marker = useRef<HTMLSpanElement>(null)
+  const previous = useRef<HTMLElement | null>(null)
+  const reduced = useReducedMotion()
+  useLayoutEffect(() => {
+    const line = marker.current
+    const from = previous.current
+    if (!line || !line.parentElement) return
+    const to = line.parentElement
+    previous.current = to
+    if (reduced || !from || from === to) return
+    // Measure only the two nav buttons. The marker remains anchored to the
+    // selected button when the window resizes or labels change width.
+    const distance = from.offsetLeft - to.offsetLeft + (from.offsetWidth - to.offsetWidth) / 2
+    const slide = line.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }],
+      { duration: 230, easing: 'cubic-bezier(.22,.8,.28,1)' })
+    return () => slide.cancel()
+  }, [tab, reduced])
+
+  return <nav aria-label="主导航">
+    {TABS.map(t => <button key={t.id} data-guide={`nav-${t.id}`} onClick={() => onSelect(t.id)}
+      aria-label={t.label} aria-current={tab === t.id ? 'page' : undefined}>
+      <t.icon />{({today:'今日学习',manage:'词库',quiz:'综合抽查',settings:'设置'})[t.id]}
+      {tab === t.id && <span aria-hidden="true" ref={marker} className="nav-marker" />}
+    </button>)}
+  </nav>
+}
+
 export default function Home() {
   const [tab, setTab] = useState<TabId>('today')
   const [visited, setVisited] = useState<Set<TabId>>(new Set(['today']))
@@ -32,7 +61,7 @@ export default function Home() {
   const [entrySession] = useState(createEntrySession)
   const [guideEntrySession] = useState(createEntrySession)
   const [destination, setDestination] = useState<{ id: string } | null>(null)
-  function navigate(id: TabId) { setVisited(prev => new Set([...prev, id])); setTab(id); if(id!==tab)window.scrollTo({top:0,behavior:'instant'}) }
+  function navigate(id: TabId) { setVisited(prev => prev.has(id) ? prev : new Set([...prev, id])); setTab(id); if(id!==tab)window.scrollTo({top:0,behavior:'instant'}) }
   function startQuiz() { setAutoStartKey(Date.now()); navigate('quiz') }
   function locate(id: string) { setLocateRequest({ id }); navigate('manage') }
   return (
@@ -41,12 +70,7 @@ export default function Home() {
       <header className="masthead">
         <div className="shell topbar">
           <h1 title={APP_VERSION_LABEL} data-app-version={APP_VERSION}><BookOpen />Lexicon</h1>
-          <nav aria-label="主导航">
-            {TABS.map(t => <button key={t.id} data-guide={`nav-${t.id}`} onClick={() => {setDestination(null); navigate(t.id)}}
-              aria-label={t.label} aria-current={tab === t.id ? 'page' : undefined}>
-              <t.icon />{({today:'今日学习',manage:'词库',quiz:'综合抽查',settings:'设置'})[t.id]}
-            </button>)}
-          </nav>
+          <Navigation tab={tab} onSelect={id => {setDestination(null); navigate(id)}} />
           <QuickMenu onSettings={id => {setDestination({id});navigate('settings')}}
             onGuide={() => {setGuideTask('overview'); setTourOpen(true)}} />
         </div>

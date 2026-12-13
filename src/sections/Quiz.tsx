@@ -720,7 +720,7 @@ export default function Quiz({
     const countSuffix = synonymMode ? '组' : '题'
     return (
       <div className="space-y-6">
-        <div className="stagger-in quiz-setup">
+        <div className="quiz-setup">
           <div className="quiz-setup-layout">
             <h2 id="quiz-mode-label" className="quiz-mode-label">考查方式</h2>
             <div role="group" aria-labelledby="quiz-mode-label" className="quiz-modes grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3">
@@ -839,7 +839,7 @@ export default function Quiz({
     const pct = answered.length ? Math.round((correct / answered.length) * 100) : 0
     const wrong = retryQueue
     return (
-      <div className="stagger-in space-y-6">
+      <div className="space-y-6">
         <div className="py-6 text-center">
           <p className="text-sm text-muted-foreground">本轮成绩</p>
           <p className="font-word mt-2 text-5xl tracking-tight">
@@ -903,8 +903,7 @@ export default function Quiz({
               return (
                 <div
                   key={`${answer.q.key}-${i}`}
-                  className="stagger-in mb-4 break-inside-avoid rounded-xl bg-muted p-6"
-                  style={{ transitionDelay: `${Math.min(i, 10) * 40}ms` }}
+                  className="mb-4 break-inside-avoid rounded-xl bg-muted p-6"
                 >
                   <div className="flex items-center gap-3">
                     <span
@@ -1058,9 +1057,7 @@ export default function Quiz({
 
       <div
         key={index}
-        className={`stagger-in quiz-question ${
-          feedback === 'correct' ? 'flash-correct' : feedback === 'wrong' ? 'flash-wrong' : ''
-        }`}
+        className="quiz-question"
       >
         <div className="quiz-prompt">
           <div className="quiz-prompt-meta sr-only">
@@ -1255,7 +1252,7 @@ export default function Quiz({
                       onClick={() => answerChoice(option.id, option.label)}
                       data-state={optionState}
                       className="quiz-option pressable option-in"
-                      style={{ transitionDelay: `${i * 55}ms` }}
+                      style={{ animationDelay: `${i * 20}ms` }}
                     >
                       <span className="quiz-option-key">{optionState === 'answer' ? <Check /> : optionState === 'chosen' ? <X /> : String.fromCharCode(65 + i)}</span>
                       {q.mode === 'en2zh' ? (

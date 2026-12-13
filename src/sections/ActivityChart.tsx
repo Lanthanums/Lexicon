@@ -2,10 +2,9 @@ import {useEffect,useMemo,useState} from 'react'
 import {Bar,BarChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
 import type {LibraryState} from '@/types'
 import {dayKey} from '@/lib/localCalendar'
-import {useReducedMotion} from '@/hooks/useReducedMotion'
 
 export default function ActivityChart({state}:{state:LibraryState}){
-  const [range,setRange]=useState(14),reduced=useReducedMotion()
+  const [range,setRange]=useState(14)
   const [now,setNow]=useState(()=>Date.now())
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(timer)},[])
   const today=dayKey(new Date(now))
@@ -39,8 +38,8 @@ export default function ActivityChart({state}:{state:LibraryState}){
         <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{fontSize:14,fill:'hsl(var(--muted-foreground))'}} ticks={ticks} minTickGap={8} interval="preserveEnd" tickMargin={8}/>
         <YAxis interval={0} tickCount={4} allowDecimals={false} axisLine={false} tickLine={false} width={48} tick={{fontSize:14,fill:'hsl(var(--muted-foreground))'}}/>
         <Tooltip cursor={{fill:'hsl(var(--muted))',opacity:.5}} content={({active,payload,label})=>active&&payload?.length?<div className="rounded-xl border bg-card px-4 py-3 shadow-lg text-xs"><p className="mb-2 font-medium">{label}</p>{payload.map(p=><p key={p.dataKey} className="my-1 flex gap-5"><span style={{color:p.color}}>{p.name}</span><span className="ml-auto tabular-nums">{p.value} {p.dataKey==='added'?'词':'次'}</span></p>)}</div>:null}/>
-        {showAdded&&<Bar dataKey="added" name="录入" fill="hsl(var(--primary))" radius={[3,3,0,0]} maxBarSize={16} isAnimationActive={!reduced} animationDuration={500}/>}
-        {showReviewed&&<Bar dataKey="reviewed" name="复习" fill="hsl(var(--muted-foreground))" radius={[3,3,0,0]} maxBarSize={16} isAnimationActive={!reduced} animationDuration={500}/>}
+        {showAdded&&<Bar key={`added-${range}`} dataKey="added" name="录入" fill="hsl(var(--primary))" radius={[3,3,0,0]} maxBarSize={16} isAnimationActive={false}/>}
+        {showReviewed&&<Bar key={`reviewed-${range}`} dataKey="reviewed" name="复习" fill="hsl(var(--muted-foreground))" radius={[3,3,0,0]} maxBarSize={16} isAnimationActive={false}/>}
       </BarChart></ResponsiveContainer>
     </div>
   </section>

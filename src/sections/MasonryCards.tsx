@@ -12,6 +12,8 @@ export default function MasonryCards({ cards, renderCard }: {
     if (!container) return
     const items = Array.from(container.children) as HTMLElement[]
 
+    const heights = items.map(item => item.getBoundingClientRect().height)
+    const indices = new Map(items.map((item, index) => [item, index]))
     function pack() {
       if (!container || !container.clientWidth) return
       const style = getComputedStyle(container)
@@ -19,15 +21,17 @@ export default function MasonryCards({ cards, renderCard }: {
       const gap = parseFloat(style.rowGap)
       // The CSS applies the final column width before measuring, including at
       // breakpoints and on the initial mount.
-      const heights = items.map(item => item.getBoundingClientRect().height)
       const bottoms = Array<number>(columns).fill(0)
 
       items.forEach((item, index) => {
         const shortest = Math.min(...bottoms)
         // Treat subpixel differences between columns as ties and fill from the left.
         const column = bottoms.findIndex(bottom => bottom <= shortest + 0.5)
-        item.style.setProperty('--masonry-column', String(column))
-        item.style.setProperty('--masonry-top', `${bottoms[column]}px`)
+        const top = `${bottoms[column]}px`
+        if (item.style.getPropertyValue('--masonry-column') !== String(column))
+          item.style.setProperty('--masonry-column', String(column))
+        if (item.style.getPropertyValue('--masonry-top') !== top)
+          item.style.setProperty('--masonry-top', top)
         bottoms[column] += heights[index] + gap
       })
 
@@ -39,8 +43,20 @@ export default function MasonryCards({ cards, renderCard }: {
     let width = container.clientWidth
     const observer = new ResizeObserver(entries => {
       const nextWidth = container.clientWidth
-      if (nextWidth !== width || entries.some(entry => entry.target !== container)) pack()
+      let changed = nextWidth !== width
       width = nextWidth
+      // The observer already has the new border boxes. A single expanded
+      // definition should not synchronously read every other card's layout.
+      for (const entry of entries) {
+        const index = indices.get(entry.target as HTMLElement)
+        if (index === undefined) continue
+        const height = entry.borderBoxSize[0].blockSize
+        if (height && heights[index] !== height) {
+          heights[index] = height
+          changed = true
+        }
+      }
+      if (changed) pack()
     })
     observer.observe(container)
     items.forEach(item => observer.observe(item, { box: 'border-box' }))

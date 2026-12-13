@@ -126,7 +126,6 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
   .metrics { gap:4px; }
 }
 
-.view-toggle button[aria-pressed="true"] { background:hsl(var(--background)); color:hsl(var(--primary)); }
 .activity h2, .today-actions .entry-panel h2 { line-height:44px; }
 .today-actions .entry-panel h2 { margin-bottom:12px; }
 .management-kind-option > span:first-child { justify-content:center; }
@@ -179,3 +178,46 @@ body:not(:has(.guided-tour)) :is(.management-editor-dialog, .entry-review-dialog
   .management-editor-dialog [role="radiogroup"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .management-kind-option { padding-inline:4px; }
 }
+
+/* The marker is attached to the current button, even during a resize. */
+.topbar nav button { position:relative; }
+.nav-marker {
+  position:absolute; bottom:0; left:calc(50% - 12px); width:24px; height:2px;
+  border-radius:8px; background:currentColor; pointer-events:none;
+}
+.activity .segment, .view-toggle { position:relative; isolation:isolate; }
+.activity .segment { display:grid; grid-template-columns:1fr 1fr; }
+.activity .segment::before, .view-toggle::before {
+  content:""; position:absolute; inset:4px auto 4px 4px; width:calc(50% - 4px);
+  z-index:-1; border-radius:8px; background:hsl(var(--background)); pointer-events:none;
+}
+:is(.activity .segment,.view-toggle):has(> button:last-child[aria-pressed="true"])::before { transform:translateX(100%); }
+.activity .segment button[aria-pressed="true"], .view-toggle button[data-slot="button"] { background:transparent; }
+.view-toggle button[aria-pressed="true"] { color:hsl(var(--primary)); }
+
+/* Keep the hit areas of nested menus and draggable cards stationary. */
+@media (prefers-reduced-motion:no-preference) {
+  .topbar button, .segment button { transition:background-color 120ms ease, color 120ms ease; }
+  .activity .segment::before, .view-toggle::before { transition:transform 200ms var(--ease-out-strong); }
+  .menu-sheet { animation:veil-enter 120ms ease-out; }
+  .menu-sheet > button > .reicon:first-child { animation:menu-icon-in 160ms var(--ease-out-strong); }
+  .daily .headword, .quiz-prompt, .quiz-feedback { animation:read-in 200ms var(--ease-out-strong); }
+  .daily .definitions { animation:read-in 220ms var(--ease-out-strong) 32ms backwards; }
+  .daily .context-tool:active svg { transform:rotate(40deg); }
+  .daily .context-tool svg { transition:transform 180ms var(--ease-out-strong); }
+  .activity .recharts-bar-rectangles {
+    transform-box:fill-box; transform-origin:center bottom;
+    animation:bars-in 300ms var(--ease-out-strong);
+  }
+  .option-in[data-state="idle"] { animation:read-in 160ms var(--ease-out-strong) backwards; }
+  .quiz-option-key svg { animation:answer-in 180ms var(--ease-out-strong); }
+  .management-filters .relation-tag { transition:color 140ms ease; }
+  .management-card:focus-within .row-tools svg, .management-card:hover .row-tools svg {
+    animation:tools-in 160ms var(--ease-out-strong);
+  }
+}
+@keyframes read-in { from { opacity:.35; translate:0 6px; } }
+@keyframes bars-in { from { opacity:.55; transform:scaleY(.72); } }
+@keyframes tools-in { from { translate:4px 0; } }
+@keyframes menu-icon-in { from { translate:0 -4px; } }
+@keyframes answer-in { from { opacity:.4; scale:.8; } }

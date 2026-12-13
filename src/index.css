@@ -188,59 +188,10 @@
     transform: scale(0.97);
   }
 
-  /* Staggered list entry — @starting-style so the resting state is always
-     fully visible; if entry animation is unsupported, content just appears. */
-  .stagger-in {
-    transition:
-      opacity 300ms var(--ease-out-strong),
-      transform 300ms var(--ease-out-strong);
-
-    @starting-style {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-
-  /* Quiz option reveal */
-  .option-in {
-    transition:
-      opacity 240ms var(--ease-out-strong),
-      transform 240ms var(--ease-out-strong);
-
-    @starting-style {
-      opacity: 0;
-      transform: translateY(6px) scale(0.98);
-    }
-  }
-
-  /* Feedback flash on the quiz card — box-shadow only, never touches opacity */
-  .flash-correct {
-    animation: flash-correct 450ms ease;
-  }
-  .flash-wrong {
-    animation: flash-wrong 450ms ease;
+  .quiz-option {
+    transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 120ms ease;
   }
 }
-
-@keyframes flash-correct {
-  0% {
-    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.45);
-  }
-  100% {
-    box-shadow: 0 0 0 18px hsl(var(--primary) / 0);
-  }
-}
-
-@keyframes flash-wrong {
-  0% {
-    box-shadow: 0 0 0 0 hsl(var(--foreground) / 0.45);
-  }
-  100% {
-    box-shadow: 0 0 0 18px hsl(var(--foreground) / 0);
-  }
-}
-
-/* Hover states only on devices that really hover. */
 
 /* Optical vertical centering for toasts: CJK glyph ink sits high in the
    line box, so geometric centering reads as "text floats upward".
@@ -270,30 +221,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stagger-in,
-  .option-in {
-    transition-duration: 120ms;
-
-    @starting-style {
-      transform: none;
-    }
-  }
-  .flash-correct,
-  .flash-wrong {
-    animation: none;
-  }
-  .pressable:active {
-    transform: none;
-  }
-}
-
-/* Long libraries render visible cards first; keep natural scrolling bounds. */
-[data-group-id] {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 230px;
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .pressable:active { transform:none; }
 }
 
 @layer components {
@@ -455,9 +383,9 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 .backup-primary-actions > button { min-width:120px; }
 .backup-maintenance { display:flex; align-items:center; flex-wrap:wrap; gap:16px 24px; }
 .backup-delete { padding-left:0; }
-[data-page]:not([hidden]) { animation:page-arrive 230ms var(--ease-out-strong); }
+[data-page]:not([hidden]) { animation:page-arrive 160ms var(--ease-out-strong); }
 .entry-progress { animation:entry-progress-in 180ms ease; }
-@keyframes page-arrive { from {opacity:.55} to {opacity:1} }
+@keyframes page-arrive { from {opacity:.76} to {opacity:1} }
 @keyframes entry-progress-in { from {opacity:0} to {opacity:1} }
 @media (max-width:640px) {
   .management-sticky-inner { gap:8px; padding-top:8px; }
@@ -467,7 +395,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   .backup-delete { padding-left:0; border-left:0; }
 }
 @media (prefers-reduced-motion:reduce) {
-  *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+  *,*::before,*::after { animation-duration:.01ms !important; animation-delay:0s !important; transition-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
 }
 
 /* Shared motion never replaces positioning transforms on portalled surfaces. */
@@ -483,8 +411,6 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 @keyframes surface-exit { from {opacity:1;scale:1} to {opacity:0;scale:.985} }
 @keyframes veil-enter { from {opacity:0} to {opacity:1} }
 @keyframes veil-exit { from {opacity:1} to {opacity:0} }
-/* One page fade; nested cards do not multiply opacity or create containing blocks. */
-[data-page] .stagger-in { transition:none; transform:none; @starting-style {opacity:1;transform:none;} }
 .guided-tour { position:fixed; inset:0; z-index:1000; pointer-events:none; }
 .guide-mask { position:fixed;inset:0;pointer-events:none; }
 .guide-spotlight { position:fixed;border:2px solid hsl(var(--primary));border-radius:12px;box-shadow:0 0 0 4px hsl(var(--primary) / .18);pointer-events:none; }

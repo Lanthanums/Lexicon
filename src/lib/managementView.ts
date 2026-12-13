@@ -85,15 +85,22 @@ export function managementWords(cards: ManagementCard[], sort: ManagementSort): 
   })
 }
 
-export function searchManagement(state: LibraryState, query: string, view?: ManagementView): Word[] {
-  const q = query.trim().toLocaleLowerCase()
-  if (!q) return []
+// Build only while a query is active. Normalise group names and glosses once
+// per library snapshot, preserving the original substring and sort semantics.
+export function createManagementSearch(state: LibraryState, view = deriveManagementView(state)) {
   const namesByWord = new Map<string, string>()
-  for (const card of (view ?? deriveManagementView(state)).cards) {
+  for (const card of view.cards) {
     if (card.kind === 'isolated') continue
     for (const word of card.words) namesByWord.set(word.id, (namesByWord.get(word.id) ?? '') + ' ' + card.name)
   }
-  return Object.values(state.words).filter(word =>
-    `${word.text} ${word.gloss} ${word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')} ${namesByWord.get(word.id) ?? ''}`.toLocaleLowerCase().includes(q),
-  ).sort((a, b) => a.text.localeCompare(b.text))
+  const rows = Object.values(state.words).map(word => ({
+    word,
+    text: `${word.text} ${word.gloss} ${word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')} ${namesByWord.get(word.id) ?? ''}`.toLocaleLowerCase(),
+  }))
+  return (query: string): Word[] => {
+    const q = query.trim().toLocaleLowerCase()
+    if (!q) return []
+    return rows.filter(row => row.text.includes(q)).map(row => row.word)
+      .sort((a, b) => a.text.localeCompare(b.text))
+  }
 }

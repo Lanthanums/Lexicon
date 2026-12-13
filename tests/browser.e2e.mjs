@@ -30,8 +30,36 @@ try {
   }
   await importBrowserFixture(page, 'old-browser-profile.json', legacy)
   await page.reload()
+  // Sample the real marker at insertion so a slow runner cannot miss its slide.
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.locator('nav').waitFor()
+  await page.evaluate(() => {
+    window.markerSlides = []
+    new MutationObserver(() => {
+      const line = document.querySelector('.nav-marker')
+      if (line && !line.dataset.sampled) {
+        line.dataset.sampled = 'true'
+        window.markerSlides.push(line.getAnimations().some(a => a.effect.getTiming().duration > 0))
+      }
+    }).observe(document.querySelector('nav'), {subtree:true,childList:true})
+  })
   await nav.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.getByRole('article').getByText('sample', { exact: true }).waitFor({ state: 'visible' })
+  await nav.getByRole('button', { name: '设置与备份' }).click()
+  assert.equal(await page.evaluate(() => window.markerSlides.at(-1)), true)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await nav.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.getByRole('article').getByText('sample', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => window.markerSlides.at(-1)), false)
+  for (const query of ['sam','样例']) {
+    await page.getByRole('button', { name: '搜索词库' }).click()
+    const input = page.getByRole('textbox', { name: '搜索关键词' })
+    if (query === '样例') assert.equal(await input.inputValue(), 'sam')
+    await input.fill(query)
+    await page.locator('[data-search-result]').waitFor()
+    await input.press('Escape')
+    await page.getByRole('dialog').waitFor({state:'detached'})
+  }
   await nav.getByRole('button', { name: '设置与备份' }).click()
   await page.getByRole('button', { name: /^深色 / }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
@@ -47,7 +75,7 @@ try {
     localStorage.getItem('lexicon-unreadable-original'),
   ]), ['{corrupt', '{corrupt'])
   assert.deepEqual(pageErrors, [])
-  console.log('Browser-only startup, legacy JSON import, theme persistence and unreadable mirror recovery passed.')
+  console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, theme persistence and unreadable mirror recovery passed.')
 } finally {
   try {
     await browser?.close()

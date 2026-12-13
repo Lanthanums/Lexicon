@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/components/ui/classNames'
+
+// All visible glosses share one observer and one font event. Avoid queuing
+// a separate frame and fonts.ready callback per word on every view switch.
+const measurements = new Map<Element, () => void>()
+let observer: ResizeObserver | undefined
+function measureAll() {
+  measurements.forEach(measure => measure())
+}
 
 export interface CollapsibleGlossProps {
   /** Gloss text. An empty value shows a quiet placeholder. */
@@ -19,45 +27,27 @@ export default function CollapsibleGloss({ text, className }: CollapsibleGlossPr
   const [overflows, setOverflows] = useState(false)
   const display = text.trim() || '（暂无释义）'
 
-  const measure = useCallback(() => {
-    const element = ref.current
-    if (!element) return
-    // While expanded there is no collapsed line to measure; keep the last
-    // known state so the collapse affordance does not vanish mid-read.
-    if (element.dataset.expanded === 'true') return
-    setOverflows(element.scrollWidth > element.clientWidth + 1)
-  }, [])
-
   useLayoutEffect(() => {
     const element = ref.current
-    if (!element) return
-    measure()
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure)
-      return () => window.removeEventListener('resize', measure)
+    // Retain the collapse button until the one-line layout is restored.
+    if (!element || expanded) return
+    const measure = () => {
+      const width = element.clientWidth
+      if (width) setOverflows(element.scrollWidth > width + 1)
     }
-    const observer = new ResizeObserver(measure)
+    if (!measurements.size) document.fonts.addEventListener('loadingdone', measureAll)
+    observer ??= new ResizeObserver(entries => {
+      for (const entry of entries) measurements.get(entry.target)?.()
+    })
+    measurements.set(element, measure)
     observer.observe(element)
-    return () => observer.disconnect()
-  }, [measure, display])
-
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    element.dataset.expanded = expanded ? 'true' : 'false'
-    if (!expanded) {
-      // Re-measure after the one-line layout is restored.
-      const frame = window.requestAnimationFrame(measure)
-      return () => window.cancelAnimationFrame(frame)
+    measure()
+    return () => {
+      observer?.unobserve(element)
+      measurements.delete(element)
+      if (!measurements.size) document.fonts.removeEventListener('loadingdone', measureAll)
     }
-  }, [expanded, measure])
-
-  useEffect(() => {
-    let cancelled = false
-    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts
-    fonts?.ready.then(() => { if (!cancelled) measure() }).catch(() => {})
-    return () => { cancelled = true }
-  }, [measure])
+  }, [display, expanded])
 
   return (
     <span className={cn('block min-w-0 max-w-full', className)}>

@@ -27,7 +27,7 @@ The first-run guide introduces all four areas and offers four short exercises fo
 
 ## Organise words and relationships
 
-Blue cards are spelling groups, green cards are synonym groups, grey cards are custom groups and yellow cards are isolated words. A word can appear in several synonym groups for different senses, alongside up to one spelling group and one custom group. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
+The library uses blue labels for spelling groups, teal for synonym groups, grey for isolated words and amber for custom groups. Each label also names the relationship. A word can appear in several synonym groups for different senses, alongside up to one spelling group and one custom group. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
 
 Hover or focus a card to edit or retry a lookup. Cards show words, phonetics, one-line collapsible definitions and five mastery dots. The pencil opens a unified editor for names, notes, type, members, order and word details. Expand a member to edit definitions, phonetics, usage and examples. The list view shows each word once with its memberships and sorting controls. Both views paginate large libraries. Search by spelling, definition or group name and jump to the result. The input and toolbar stay visible in a compact layout while you scroll.
 

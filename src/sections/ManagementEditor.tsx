@@ -17,7 +17,7 @@ import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/manageme
 import { wordSimilarity } from '@/lib/similarity'
 import { RELATION_LABELS, groupTitle, userNotes } from '@/lib/groupNames'
 import type { WordRelations } from '@/lib/managementView'
-import { RELATION_BADGES } from './relationPresentation'
+import { RelationTag } from './RelationTag'
 import { readRelation, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word, type WordMeaning } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -92,8 +92,6 @@ const KIND_META: Record<GroupKind, { description: string }> = {
     description: '按你自己的主题归在一起',
   },
 }
-
-const ISOLATED_BADGE = 'text-muted-foreground'
 
 function safeGroupTitle(state: LibraryState, ref: GroupRef): string {
   try {
@@ -743,8 +741,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                               {word.phonetic && <span className="min-w-0 truncate text-sm text-muted-foreground">{word.phonetic}</span>}
                               {similar.has(word.id) && <span className="text-sm text-muted-foreground">拼写相近</span>}
                               {memberships.length === 0
-                                ? <span className={cn('rounded px-2 py-1 text-sm font-medium', ISOLATED_BADGE)}>独立单词</span>
-                                : memberships.map(kind => <span key={kind} className={cn('rounded px-2 py-1 text-sm font-medium', RELATION_BADGES[kind])}>{RELATION_LABELS[kind]}</span>)}
+                                ? <RelationTag kind="isolated"/>
+                                : memberships.map(kind => <RelationTag key={kind} kind={kind}/>)}
                             </div>
                             <span className="mt-1 block min-w-0 truncate text-xs text-muted-foreground">{word.gloss || '（暂无释义）'}</span>
                           </div>
@@ -824,7 +822,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="min-w-0 break-words font-word text-lg leading-7">{word.text}</span>
                             {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
-                            {memberships.map(kind => <span key={kind} className={cn('rounded px-2 py-1 text-sm font-medium', RELATION_BADGES[kind])}>也在{RELATION_LABELS[kind]}</span>)}
+                            {memberships.map(kind => <RelationTag key={kind} kind={kind} also/>)}
                           </div>
                           <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-1" />
                           <div className="member-tools mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -68,7 +68,16 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .management-heading-copy { display:flex; gap:12px; align-items:baseline; }
 .management-card .management-word:hover { background:hsl(var(--accent) / .6); }
 .management-card h3 { font-size:18px; line-height:24px; }
-.management-card > div:first-child > div:first-child > span { padding-inline:0; }
+/* Keep category colour on the labels. Selection stays with the checkbox. */
+.relation-tag[data-relation="shape"]    { color:#345b88; background:#dfeaf7; }
+.relation-tag[data-relation="synonym"]  { color:#276556; background:#dcefe7; }
+.relation-tag[data-relation="isolated"] { color:#55575d; background:#e9e9eb; }
+.relation-tag[data-relation="custom"]   { color:#82531e; background:#f7ead6; }
+:where(.dark) .relation-tag[data-relation="shape"]    { color:#abcdf4; background:#26394f; }
+:where(.dark) .relation-tag[data-relation="synonym"]  { color:#9bdcc4; background:#213e35; }
+:where(.dark) .relation-tag[data-relation="isolated"] { color:#cdced3; background:#37373b; }
+:where(.dark) .relation-tag[data-relation="custom"]   { color:#e9c08c; background:#483725; }
+.management-filters .relation-tag { padding:0; background:transparent; }
 .settings-control [role="radiogroup"] { border:0; background:hsl(var(--muted)); padding:4px; }
 .settings-title:focus { outline-offset:4px; }
 .provider-row button:disabled { opacity:1; }
@@ -136,7 +145,11 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 @media (max-width:600px) {
   .guide-overview { padding:24px; }
   .management-toolbar .ml-auto.flex.flex-wrap { gap:4px; margin-left:0; }
-  .management-filters { justify-content:flex-start; }
+}
+@media (max-width:500px) {
+  .management-filters { display:grid; grid-template-columns:auto 1fr 1fr; column-gap:16px; }
+  .management-filters > label:first-child { grid-row:span 2; align-self:start; }
+  .management-filters > div { grid-column:1 / -1; margin-left:0; }
 }
 
 .definitions[data-expanded="false"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; overflow:hidden; }

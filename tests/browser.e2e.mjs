@@ -51,6 +51,31 @@ try {
   await nav.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.getByRole('article').getByText('sample', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => window.markerSlides.at(-1)), false)
+  // Test native selection, including a portal. The editable exceptions must
+  // still support select-all and replacement by keyboard.
+  async function checkStaticText(locator) {
+    await locator.dblclick()
+    assert.equal(await page.evaluate(() => window.getSelection()?.toString()), '')
+  }
+  await checkStaticText(page.locator('h1[data-app-version]'))
+  await checkStaticText(page.getByRole('article').getByText('sample', { exact: true }))
+  const entry = page.getByRole('textbox', {name:'录入英文单词', exact:true})
+  await entry.fill('first')
+  await entry.press('Control+a')
+  await entry.press('z')
+  assert.equal(await entry.inputValue(), 'z')
+  await entry.fill('')
+  await page.locator('[data-guide="new-shape"]').click()
+  const dialog = page.getByRole('dialog')
+  await checkStaticText(dialog.getByRole('heading').first())
+  const notes = dialog.getByPlaceholder('添加笔记')
+  await notes.fill('draft')
+  await notes.press('Control+a')
+  assert.deepEqual(await notes.evaluate(node => [node.selectionStart,node.selectionEnd]), [0,5])
+  await notes.fill('')
+  await dialog.getByRole('button',{name:'取消',exact:true}).click()
+  if (await page.getByRole('alertdialog').count()) await page.getByRole('button',{name:'放弃更改'}).click()
+  await dialog.waitFor({state:'detached'})
   for (const query of ['sam','样例']) {
     await page.getByRole('button', { name: '搜索词库' }).click()
     const input = page.getByRole('textbox', { name: '搜索关键词' })

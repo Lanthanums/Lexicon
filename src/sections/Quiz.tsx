@@ -236,11 +236,11 @@ export default function Quiz({
   const choiceKey = useRef<(event: KeyboardEvent) => void>(() => {})
   useEffect(() => {
     choiceKey.current = (event: KeyboardEvent) => {
-      if (phase !== 'running' || !q?.options || feedback !== 'idle' || event.repeat ||
+      if (phase !== 'running' || !q?.options || feedback !== 'idle' || event.defaultPrevented || event.repeat ||
           event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (!workspaceRef.current?.getClientRects().length || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      if (!workspaceRef.current?.getClientRects().length || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
       const key = event.key.toLowerCase()
       const position = /^[1-9]$/.test(key) ? Number(key) - 1 : /^[a-z]$/.test(key) ? key.charCodeAt(0) - 97 : -1
       const option = q.options[position]
@@ -1108,7 +1108,7 @@ export default function Quiz({
                       })
                     }}
                     onKeyDown={(event) => {
-                      if (event.key !== 'Enter' || feedback !== 'idle') return
+                      if (event.key !== 'Enter' || event.nativeEvent.isComposing || feedback !== 'idle') return
                       event.preventDefault()
                       requestSynonymSubmit()
                     }}

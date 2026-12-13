@@ -189,7 +189,10 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
    const selector=`[data-management-word="${CSS.escape(id)}"]`
    const preferred=group&&document.querySelector(`[data-card-kind="${group.kind}"][data-card-id="${CSS.escape(group.id)}"] ${selector}`)
    const row=preferred||document.querySelector(selector)
-   if(row?.getClientRects().length)row.scrollIntoView({behavior:'smooth',block:'center'})
+   if(row?.getClientRects().length) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    row.scrollIntoView({behavior:reduced?'instant':'smooth',block:'center'})
+   }
    setTimeout(()=>setLocate(current=>current===id?null:current),2200)
   },80)
  },[getCurrentState, state, model.cards, sort, view, resumeInput, closeSearch])

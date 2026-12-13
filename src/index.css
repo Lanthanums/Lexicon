@@ -59,6 +59,10 @@
   * {
     @apply border-border;
   }
+  /* Keep native editing and clipboard shortcuts in fields, including portals. */
+  html { user-select: none; }
+  input, textarea, [contenteditable]:not([contenteditable="false"]) { user-select: text; }
+  [contenteditable="false"] { user-select: none; }
   body {
     @apply bg-background text-foreground antialiased;
     font-family:

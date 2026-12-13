@@ -45,7 +45,7 @@ let app
   await page.waitForTimeout(250)
   await app.evaluate(()=>{globalThis.fetch=async input=>new Response(JSON.stringify({input:new URL(String(input),'https://app.invalid').searchParams.get('q'),ec:{word:{trs:[{pos:'n.',tran:'黄油'}]}}}),{headers:{'content-type':'application/json'}})})
   await page.getByRole('navigation').getByRole('button',{name:'录入与管理词汇',exact:true}).click()
-  await page.locator('input[placeholder="输入单词以添加"]:visible').fill('butter')
+  await page.getByRole('textbox',{name:'录入英文单词'}).fill('butter')
   await page.locator('section:not([hidden])').getByRole('button',{name:'查询并加入',exact:true}).click()
   await page.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('lexicon-state-v1'));return s.learning.addCount===50&&s.learning.traces.length===1},null,{timeout:15000})
   const learned = await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))

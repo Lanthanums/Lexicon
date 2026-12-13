@@ -12,9 +12,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { CalendarClock, ChartPie as PieChartIcon, Info, TrendingUp } from 'lucide-react'
+import { CalendarClock, ChartPie as PieChartIcon } from '@/components/ui/icons'
 import { useLibrary } from '@/store/libraryContext'
-import { Badge } from '@/components/ui/badge'
 import {
   buildReviewForecast,
   summarizeMastery,
@@ -22,15 +21,11 @@ import {
   type MasteryBand,
 } from '@/lib/reviewForecast'
 
-/**
- * Warm, theme-agnostic mid tones: readable on both the cream light card and
- * the charcoal dark card without reading CSS variables from SVG attributes.
- */
 const COLOR: Record<MasteryBand, string> = {
-  unfamiliar: '#9b9186',
-  vague: '#d3a03e',
-  mastered: '#c26632',
-  familiar: '#4c8d6c',
+  unfamiliar: 'hsl(var(--border))',
+  vague: 'hsl(var(--muted-foreground) / .64)',
+  mastered: 'hsl(var(--muted-foreground))',
+  familiar: 'hsl(var(--primary))',
 }
 
 const BAND_META: Array<{ key: MasteryBand; name: string; hint: string }> = [
@@ -40,7 +35,7 @@ const BAND_META: Array<{ key: MasteryBand; name: string; hint: string }> = [
   { key: 'familiar', name: '已熟识', hint: '等级 5' },
 ]
 
-const AXIS_TICK = { fill: '#8d8378', fontSize: 11 }
+const AXIS_TICK = { fill: 'hsl(var(--muted-foreground))', fontSize: 14 }
 
 function ForecastTooltip({
   active,
@@ -57,9 +52,9 @@ function ForecastTooltip({
         {day.label}
         <span className="ml-2 font-normal text-muted-foreground">{day.key}</span>
       </p>
-      <div className="mt-2 space-y-1.5">
+      <div className="mt-2 space-y-2">
         <div className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-2">
             <span
               className="size-2 rounded-full"
               style={{ backgroundColor: COLOR.familiar }}
@@ -69,7 +64,7 @@ function ForecastTooltip({
           <span className="tabular-nums">{day.familiar}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-2">
             <span
               className="size-2 rounded-full"
               style={{ backgroundColor: COLOR.mastered }}
@@ -82,7 +77,7 @@ function ForecastTooltip({
           <span>陌生 / 未学</span>
           <span className="tabular-nums">{day.unfamiliar}</span>
         </div>
-        <div className="flex items-center justify-between gap-4 border-t pt-1.5 font-medium">
+        <div className="flex items-center justify-between gap-4 border-t pt-2 font-medium">
           <span>当日合计</span>
           <span className="tabular-nums">{day.total} 词</span>
         </div>
@@ -115,14 +110,14 @@ function PieTooltip({
   const percent = total > 0 ? Math.round((item.value / total) * 100) : 0
   return (
     <div className="rounded-lg border bg-background/95 px-3 py-2 text-xs shadow-xl backdrop-blur">
-      <p className="flex items-center gap-1.5 font-medium">
+      <p className="flex items-center gap-2 font-medium">
         <span
           className="size-2 rounded-full"
           style={{ backgroundColor: item.color }}
         />
         {item.name}
       </p>
-      <p className="mt-1.5 tabular-nums text-muted-foreground">
+      <p className="mt-2 tabular-nums text-muted-foreground">
         {item.value} 词 · {percent}%
       </p>
     </div>
@@ -131,7 +126,7 @@ function PieTooltip({
 
 function LegendDot({ color, label, hint }: { color: string; label: string; hint: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5" title={hint}>
+    <span className="inline-flex items-center gap-2" title={hint}>
       <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
       <span>{label}</span>
     </span>
@@ -143,15 +138,15 @@ function ChartEmpty({
   title,
   text,
 }: {
-  icon: typeof Info
+  icon: typeof CalendarClock
   title: string
   text: string
 }) {
   return (
-    <div className="flex min-h-56 flex-1 flex-col items-center justify-center rounded-xl border border-dashed bg-background/40 px-6 text-center">
+    <div className="flex min-h-56 flex-1 flex-col items-center justify-center  px-6 text-center">
       <Icon className="size-7 text-primary/50" strokeWidth={1.5} />
-      <p className="mt-3 text-sm font-medium">{title}</p>
-      <p className="mt-1.5 max-w-xs text-xs leading-5 text-muted-foreground">{text}</p>
+      <p className="mt-3 text-sm text-muted-foreground" title={text}>{title}</p>
+
     </div>
   )
 }
@@ -184,31 +179,12 @@ export default function ReviewCharts() {
   const hasForecast = forecast.hasWords && forecast.hasPlan
 
   return (
-    <section aria-labelledby="review-charts-title" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h3 id="review-charts-title" className="flex items-center gap-2 text-sm font-medium">
-            <TrendingUp className="size-4 text-primary" strokeWidth={1.7} />
-            掌握构成与未来 7 天
-          </h3>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            看看你的积累，以及未来一周的复习趋势。
-          </p>
-        </div>
-        <Badge variant="outline" className="shrink-0 font-normal">
-          预计趋势
-        </Badge>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <section aria-label="学习统计" className="grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* forecast */}
-        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-medium">已熟识与需巩固词数</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                按日终统计，单位：词。
-              </p>
+              <h3>未来 7 天</h3>
             </div>
             <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
               <LegendDot
@@ -252,13 +228,13 @@ export default function ReviewCharts() {
                     <CartesianGrid
                       strokeDasharray="3 3"
                       vertical={false}
-                      stroke="rgba(141, 131, 120, 0.28)"
+                      stroke="hsl(var(--border))"
                     />
                     <XAxis
                       dataKey="label"
                       tick={AXIS_TICK}
                       tickLine={false}
-                      axisLine={{ stroke: 'rgba(141, 131, 120, 0.35)' }}
+                      axisLine={{ stroke: 'hsl(var(--border))' }}
                       dy={6}
                     />
                     <YAxis
@@ -270,7 +246,7 @@ export default function ReviewCharts() {
                       domain={[0, Math.max(1, forecast.totalWords)]}
                     />
                     <Tooltip
-                      cursor={{ stroke: 'rgba(141, 131, 120, 0.45)', strokeDasharray: '3 3' }}
+                      cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeDasharray: '3 3' }}
                       content={<ForecastTooltip />}
                     />
                     <Line
@@ -296,23 +272,17 @@ export default function ReviewCharts() {
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <p className="border-t pt-3 text-xs text-muted-foreground">未来一周有 {forecast.dueWithinHorizon} 个词待复习。</p>
+              <p className="pt-3 text-xs text-muted-foreground">未来一周有 {forecast.dueWithinHorizon} 个词待复习。</p>
             </>
           )}
         </div>
 
         {/* pie */}
-        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-medium">当前掌握构成</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                你已经记住了多少？
-              </p>
+              <h3>掌握构成</h3>
             </div>
-            <Badge variant="secondary" className="shrink-0 tabular-nums font-normal">
-              {distribution.total} 词
-            </Badge>
           </div>
 
           {!hasPie ? (
@@ -346,13 +316,13 @@ export default function ReviewCharts() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="font-word text-3xl leading-none tabular-nums">
+                  <span className="text-2xl font-medium leading-none tabular-nums">
                     {distribution.total}
                   </span>
-                  <span className="mt-1 text-[11px] text-muted-foreground">个单词</span>
+                  <span className="mt-1 text-sm text-muted-foreground">个单词</span>
                 </div>
               </div>
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3 text-xs">
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-2 pt-3 text-xs">
                 {pieData.map((item) => {
                   const percent =
                     distribution.total > 0
@@ -364,7 +334,7 @@ export default function ReviewCharts() {
                       className="flex min-w-0 items-center justify-between gap-2"
                       title={BAND_META.find((band) => band.key === item.key)?.hint}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
                         <span
                           className="size-2 shrink-0 rounded-full"
                           style={{ backgroundColor: item.color }}
@@ -379,15 +349,9 @@ export default function ReviewCharts() {
                   )
                 })}
               </ul>
-              <p className="flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">
-                <Info className="mt-0.5 size-3 shrink-0" />
-                0 陌生（含未学）· 1–2 有印象 · 3–4 已掌握 · 5 已熟识
-              </p>
             </>
           )}
         </div>
-      </div>
-
     </section>
   )
 }

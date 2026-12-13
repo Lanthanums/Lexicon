@@ -259,11 +259,11 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     }
   }
 
-  return <div data-tutor="entry" className={renderTrigger?'contents':`${compact?'rounded-xl':'rounded-2xl'} border bg-card p-5 shadow-sm entry-panel`}>
+  return <div data-tutor="entry" className={renderTrigger?'contents':'entry-panel'}>
     {renderTrigger?renderTrigger(()=>void submit(knownInput),busy):<>
-      {compact&&<h2 className="mb-3 text-sm font-medium text-muted-foreground">录入新词</h2>}
+      {compact&&<h2 className="mb-5">录入新词</h2>}
       <form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(!busy)void submit()}}>
-        <Input ref={inputRef} aria-label="录入英文单词" placeholder="输入单词以添加" value={value} readOnly={busy||!!review} onChange={e=>setValue(e.target.value)} onPaste={event => {
+        <Input ref={inputRef} aria-label="录入英文单词" placeholder="输入英文单词" title="用分号或换行分隔，每批最多 100 词" value={value} readOnly={busy||!!review} onChange={e=>setValue(e.target.value)} onPaste={event => {
           if (busy || review) return
           const clipboard = event.clipboardData.getData('text')
           if (!/[\r\n]/.test(clipboard)) return
@@ -277,7 +277,6 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
         }} className="h-11 min-w-0 font-word text-base"/>
         <Button type="button" className="h-11 shrink-0" disabled={!busy&&(!value.trim()||!!review)} onClick={e=>{e.preventDefault();if(busy)cancel();else void submit()}}>{busy?'取消查询':'查询并加入'}</Button>
       </form>
-      <p className="entry-hint mt-3 text-xs leading-5 text-muted-foreground">{compact ? '分号或换行分隔，每批最多 100 词。' : '用分号或换行分隔，每批查询最多 100 个单词。'}</p>
       {busy&&!review&&<p role="status" className="entry-progress mt-2 text-xs leading-5 text-primary">{progress}</p>}
     </>}
     <EntryReview task={review} busy={busy} progress={progress} onCancel={cancel} onCloseAutoFocus={onResumeInput}

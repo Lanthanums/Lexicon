@@ -88,7 +88,7 @@ export default function MasteryControl({ value, onChange, label, className }: Ma
           aria-valuetext={`${level} 级，${LEVEL_NAMES[level]}`}
           onValueChange={next => onChange?.(clampMasteryLevel(next[0] ?? 0))}
         />
-        <div className="mt-3 flex justify-between text-[10px] text-muted-foreground" aria-hidden="true">
+        <div className="mt-3 flex justify-between text-sm text-muted-foreground" aria-hidden="true">
           <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
         </div>
         <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">

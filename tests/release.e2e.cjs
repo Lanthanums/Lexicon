@@ -29,13 +29,13 @@ async function about() {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     const label = await about()
-    if (width === 1440) assert.equal(await page.locator('aside [data-app-version]').textContent(), versionLabel)
+    if (width === 1440) assert.equal(await page.locator('header [data-app-version]').getAttribute('title'), versionLabel)
     await label.scrollIntoViewIfNeeded()
     const filename = 'release-about-' + width + '.png'
     await page.locator('.settings-help').screenshot({ path: path.join(out, filename), animations: 'disabled' })
     report.screenshots.push(filename)
   }
-  report.checks.push(`Electron, About and sidebar agree on ${versionLabel} at desktop and narrow widths`)
+  report.checks.push(`Electron, About and header agree on ${versionLabel} at desktop and narrow widths`)
   await app.close(); app = null
   await launch()
   await about()

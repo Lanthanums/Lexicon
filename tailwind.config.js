@@ -4,6 +4,8 @@ module.exports = {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      fontFamily: { sans: ['"Geist Variable"', '"Segoe UI"', '"Microsoft YaHei"', 'sans-serif'] },
+      fontSize: { xs: ['14px', '20px'] },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -40,14 +42,11 @@ module.exports = {
         },
       },
       borderRadius: {
-        xl: "calc(var(--radius) + 4px)",
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-        xs: "calc(var(--radius) - 6px)",
+        DEFAULT: "8px", xs: "8px", sm: "8px", md: "8px",
+        lg: "12px", xl: "16px", "2xl": "20px", "3xl": "24px",
       },
       boxShadow: {
-        xs: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        xs: "none", sm:"none", lg:"0 8px 24px rgb(0 0 0 / 0.08)", "2xl":"none",
       },
     },
   },

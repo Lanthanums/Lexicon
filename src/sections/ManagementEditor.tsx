@@ -8,7 +8,7 @@ import {
   Search,
   ShieldAlert,
   Trash2,
-} from 'lucide-react'
+} from '@/components/ui/icons'
 import { toast } from 'sonner'
 import {GuidedTourContext} from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
@@ -81,22 +81,19 @@ interface EditorDraft {
 
 const CANDIDATE_LIMIT = 80
 
-const KIND_META: Record<GroupKind, { description: string; dot: string }> = {
+const KIND_META: Record<GroupKind, { description: string }> = {
   shape: {
     description: '拼写或读音相近，容易混淆',
-    dot: 'bg-blue-500',
   },
   synonym: {
     description: '意思相近，需要辨析用法',
-    dot: 'bg-emerald-600',
   },
   custom: {
     description: '按你自己的主题归在一起',
-    dot: 'bg-stone-500',
   },
 }
 
-const ISOLATED_BADGE = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
+const ISOLATED_BADGE = 'text-muted-foreground'
 
 function safeGroupTitle(state: LibraryState, ref: GroupRef): string {
   try {
@@ -181,11 +178,11 @@ function WordRowMenu({
           <CircleMinus />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-1.5">
+      <PopoverContent align="end" className="w-72 p-2">
         {pending ? (
-          <div className="p-1.5">
+          <div className="p-2">
             <p className="break-words text-sm font-medium">{title}</p>
-            <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{description}</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p>
             <div className="mt-3 flex justify-end gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => setPending(null)} disabled={busy}>取消</Button>
               <Button type="button" size="sm" variant="destructive" onClick={finish} disabled={busy}>
@@ -195,7 +192,7 @@ function WordRowMenu({
           </div>
         ) : (
           <>
-            <p className="px-2 pb-1.5 pt-1 text-[11px] font-medium text-muted-foreground">「{word.text}」的成员操作</p>
+            <p className="px-2 pb-2 pt-1 text-sm font-medium text-muted-foreground">「{word.text}」的成员操作</p>
             <Button
               type="button"
               variant="ghost"
@@ -626,9 +623,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
           if (!target.id && addSearch.current) addSearch.current.focus()
           else titleRef.current?.focus({ preventScroll: true })
         }} onInteractOutside={event=>{if((event.target as HTMLElement)?.closest?.('[data-sonner-toast]'))event.preventDefault()}} className="management-editor-dialog flex max-h-[92vh] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-          <DialogHeader className="border-b px-5 pb-4 pr-12 pt-5 sm:pl-6 sm:pr-12">
+          <DialogHeader className="px-5 pb-4 pr-12 pt-5 sm:pl-6 sm:pr-12">
             <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 break-words font-word text-2xl font-medium outline-none">{headerTitle}</DialogTitle>
-            <DialogDescription className="leading-6">
+            <DialogDescription className="sr-only">
               编辑词条、熟练度和分组。完成后保存修改。
             </DialogDescription>
           </DialogHeader>
@@ -636,7 +633,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
             {sourceMissing && (
               <div role="alert" className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+                <ShieldAlert className="mt-1 size-4 shrink-0 text-destructive" />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">关系或单词已不存在</p>
                   <p className="mt-1 text-muted-foreground">它可能已在其他位置被删除或解散。请关闭后重新打开。</p>
@@ -662,7 +659,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                   <Textarea
                     value={draft.notes}
                     onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))}
-                    placeholder="只记录你自己的辨析、搭配或记忆提示"
+                    placeholder="添加笔记"
                     className="font-normal"
                     rows={2}
                     disabled={sourceMissing}
@@ -689,10 +686,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                         className={cn('management-kind-option min-w-0', active && 'is-selected')}
                       >
                         <span className="flex items-center gap-2">
-                          <span className={cn('size-2 shrink-0 rounded-full', KIND_META[kind].dot)} aria-hidden="true" />
                           <span className="text-sm font-medium">{RELATION_LABELS[kind]}</span>
                         </span>
-                        <span className="mt-1 block text-left text-[11px] leading-4 text-muted-foreground">{KIND_META[kind].description}</span>
+                        <span className="sr-only">{KIND_META[kind].description}</span>
                       </button>
                     )
                   })}
@@ -701,11 +697,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
               </div>
             </section>
 
-            <section className="management-editor-section min-w-0 overflow-hidden rounded-xl border" aria-label="成员与排序">
-              <div className="flex flex-wrap items-center gap-3 px-3 py-3">
+            <section className="management-editor-section min-w-0 overflow-hidden" aria-label="成员与排序">
+              <div className="flex flex-wrap items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-semibold">成员 · {selectedWords.length} 个单词</h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">拖动左侧手柄排序，也可聚焦手柄后使用上下方向键。</p>
+                  <h3 className="text-base font-semibold">成员 · {selectedWords.length} 个单词</h3>
+
                 </div>
                 <Button type="button" size="sm" variant={addOpen ? 'secondary' : 'outline'} onClick={() => {
                   setAddOpen(open => !open)
@@ -716,9 +712,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
               </div>
 
               {addOpen && !sourceMissing && (
-                <div className="space-y-2 border-t bg-muted/25 p-3">
+                <div className="space-y-2 py-3">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       ref={addSearch}
                       value={query}
@@ -734,23 +730,23 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                       className="min-w-0 pl-8 font-normal"
                     />
                   </div>
-                  <div className="max-h-56 overflow-y-auto rounded-lg border bg-background">
+                  <div className="max-h-56 overflow-y-auto">
                     {candidates.length === 0 ? (
                       <p className="px-3 py-5 text-center text-sm text-muted-foreground">{query.trim() ? '没有匹配的单词' : '所有单词都已在本组中'}</p>
                     ) : candidates.map(word => {
                       const memberships = membershipsOf(relations[word.id])
                       return (
-                        <div key={word.id} className="flex min-w-0 items-center gap-2 border-b px-2.5 py-2 last:border-b-0">
+                        <div key={word.id} className="flex min-w-0 items-center gap-2 py-2">
                           <div className="min-w-0 flex-1">
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <span className="min-w-0 truncate font-word text-base">{word.text}</span>
-                              {word.phonetic && <span className="min-w-0 truncate text-[11px] text-muted-foreground">{word.phonetic}</span>}
-                              {similar.has(word.id) && <span className="rounded border border-blue-300/70 px-1.5 py-0.5 text-[10px] font-medium text-blue-800 dark:border-blue-800 dark:text-blue-200">拼写相近</span>}
+                              {word.phonetic && <span className="min-w-0 truncate text-sm text-muted-foreground">{word.phonetic}</span>}
+                              {similar.has(word.id) && <span className="text-sm text-muted-foreground">拼写相近</span>}
                               {memberships.length === 0
-                                ? <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', ISOLATED_BADGE)}>独立单词</span>
-                                : memberships.map(kind => <span key={kind} className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', RELATION_BADGES[kind])}>{RELATION_LABELS[kind]}</span>)}
+                                ? <span className={cn('rounded px-2 py-1 text-sm font-medium', ISOLATED_BADGE)}>独立单词</span>
+                                : memberships.map(kind => <span key={kind} className={cn('rounded px-2 py-1 text-sm font-medium', RELATION_BADGES[kind])}>{RELATION_LABELS[kind]}</span>)}
                             </div>
-                            <span className="mt-0.5 block min-w-0 truncate text-xs text-muted-foreground">{word.gloss || '（暂无释义）'}</span>
+                            <span className="mt-1 block min-w-0 truncate text-xs text-muted-foreground">{word.gloss || '（暂无释义）'}</span>
                           </div>
                           <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={() => addMember(word)} aria-label={`添加 ${word.text}`}>
                             <Plus />添加
@@ -759,14 +755,14 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                       )
                     })}
                   </div>
-                  {candidateTotal > CANDIDATE_LIMIT && <p className="text-[11px] leading-5 text-muted-foreground">另有 {candidateTotal - CANDIDATE_LIMIT} 个单词未列出，输入关键词可缩小范围。</p>}
-                  <p className="text-[11px] leading-5 text-muted-foreground">{draft.kind === 'synonym'
+                  {candidateTotal > CANDIDATE_LIMIT && <p className="text-sm leading-5 text-muted-foreground">另有 {candidateTotal - CANDIDATE_LIMIT} 个单词未列出，输入关键词可缩小范围。</p>}
+                  <p className="text-sm leading-5 text-muted-foreground">{draft.kind === 'synonym'
                     ? '同一个词可以加入多个近义组。'
                     : `已有${RELATION_LABELS[draft.kind]}的词会在保存后转到这里。`}</p>
                 </div>
               )}
 
-              <ul className="divide-y border-t" aria-label="已选单词，可拖动或使用方向键排序">
+              <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
                 {selectedWords.length === 0 ? (
                   <li className="px-4 py-8 text-center text-sm text-muted-foreground">还没有成员。添加至少两个单词后即可保存。</li>
                 ) : selectedWords.map((word, index) => {
@@ -794,10 +790,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                       }}
                       onDrop={event => dropOn(event, word)}
                     >
-                      <div className="flex min-w-0 items-start gap-2 px-2 py-2.5 sm:gap-2.5 sm:px-3">
+                      <div className="flex min-w-0 items-start gap-2 py-3 sm:gap-3">
                         <button
                           type="button"
-                          className="management-grip mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className="management-grip mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                           draggable
                           data-armed={armedId === word.id ? 'true' : 'false'}
                           aria-label={`拖动「${word.text}」排序，或按上下方向键调整`}
@@ -822,16 +818,16 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                           <Menu className="size-4" />
                         </button>
 
-                        <span className="mt-1 w-5 shrink-0 text-center text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>
+                        <span className="mt-1 w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="min-w-0 break-words font-word text-lg leading-7">{word.text}</span>
                             {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
-                            {memberships.map(kind => <span key={kind} className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', RELATION_BADGES[kind])}>也在{RELATION_LABELS[kind]}</span>)}
+                            {memberships.map(kind => <span key={kind} className={cn('rounded px-2 py-1 text-sm font-medium', RELATION_BADGES[kind])}>也在{RELATION_LABELS[kind]}</span>)}
                           </div>
-                          <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-0.5" />
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-1" />
+                          <div className="member-tools mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <button
                               type="button"
                               className="inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
@@ -842,7 +838,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                               {expanded ? '收起词条编辑' : '编辑词条'}
                               <ChevronDown className={cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')} />
                             </button>
-                            <span className="text-[11px] text-muted-foreground">{draft.edits[word.id] ? '有未保存的词条修改' : '释义、音标、词典释义、用法与例句'}</span>
+                            <span className="text-sm text-muted-foreground">{draft.edits[word.id] && '未保存'}</span>
                           </div>
                         </div>
 
@@ -852,28 +848,28 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                             onChange={level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampMasteryLevel(level) } }))}
                             label={word.text}
                           />
-                          <div className="flex items-center">
+                          <div className="member-tools flex items-center">
                             <WordRowMenu word={word} groupLabel={groupLabel} canRemove={canRemove} onRemove={removeMember} onDelete={deleteWord} />
                           </div>
                         </div>
                       </div>
 
                       {expanded && (
-                        <div id={`word-fields-${word.id}`} className="management-word-fields grid min-w-0 gap-3 border-t bg-muted/20 p-3 sm:grid-cols-2 sm:p-4">
-                          <label className="grid min-w-0 gap-1.5 text-xs font-medium sm:col-span-2">
+                        <div id={`word-fields-${word.id}`} className="management-word-fields grid min-w-0 gap-3 p-3 sm:grid-cols-2 sm:p-4">
+                          <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
                             中文释义
                             <Textarea aria-label={`编辑 ${word.text} 的中文释义`} value={editValue(word, 'gloss')} onChange={event => updateWordEdit(word, 'gloss', event.target.value)} rows={2} />
                           </label>
-                          <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+                          <label className="grid min-w-0 gap-2 text-xs font-medium">
                             音标
                             <Input aria-label={`编辑 ${word.text} 的音标`} value={editValue(word, 'phonetic')} onChange={event => updateWordEdit(word, 'phonetic', event.target.value)} />
                           </label>
-                          <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+                          <label className="grid min-w-0 gap-2 text-xs font-medium">
                             用法笔记
                             <Textarea aria-label={`编辑 ${word.text} 的用法笔记`} value={editValue(word, 'usageNote')} onChange={event => updateWordEdit(word, 'usageNote', event.target.value)} rows={2} />
                           </label>
                           <div className="min-w-0 space-y-2 sm:col-span-2"><p className="text-xs font-medium">词典释义</p>
-                            {editValue(word,'meanings').map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
+                            {editValue(word,'meanings').map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
                               <Input aria-label={`${word.text} 第 ${meaningIndex+1} 条词性`} placeholder="词性" value={meaning.pos} onChange={event=>updateMeaning(word,meaningIndex,{pos:event.target.value})}/>
                               <Textarea aria-label={`${word.text} 第 ${meaningIndex+1} 条英文释义`} placeholder="英文释义" rows={2} value={meaning.en} onChange={event=>updateMeaning(word,meaningIndex,{en:event.target.value})}/>
                               <Textarea className="sm:col-span-2" aria-label={`${word.text} 第 ${meaningIndex+1} 条中文释义`} placeholder="中文释义" rows={2} value={meaning.zh??''} onChange={event=>updateMeaning(word,meaningIndex,{zh:event.target.value})}/>
@@ -881,11 +877,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                             </div>)}
                             <Button size="sm" variant="outline" onClick={()=>updateWordEdit(word,'meanings',[...editValue(word,'meanings'),{pos:'',en:'',zh:''}])}><Plus/>添加词典释义</Button>
                           </div>
-                          <label className="grid min-w-0 gap-1.5 text-xs font-medium sm:col-span-2">
+                          <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
                             英文例句
                             <Textarea className="font-word" aria-label={`编辑 ${word.text} 的例句`} value={editValue(word, 'example')} onChange={event => updateWordEdit(word, 'example', event.target.value)} rows={2} />
                           </label>
-                          <p className="text-[11px] leading-5 text-muted-foreground sm:col-span-2">词条修改和熟练度会随保存按钮一起保存。</p>
+
                         </div>
                       )}
                     </li>
@@ -896,8 +892,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             <p className="sr-only" role="status" aria-live="polite">{announce}</p>
           </div>
 
-          <DialogFooter className="gap-3 border-t bg-background px-5 py-3 sm:justify-between sm:px-6">
-            <div className="min-w-0">
+          <DialogFooter className="gap-3 bg-card px-5 py-5 sm:justify-between sm:px-6">
+            <div className="min-w-0 empty:hidden">
               {target.kind !== 'isolated' && target.id && sourceGroup && sourceGroup.wordIds.length>1 ? (
                 <ConfirmManagement
                   title={`解散${groupLabel}？`}
@@ -911,7 +907,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                   </Button>
                 </ConfirmManagement>
               ) : (
-                <span className="text-xs text-muted-foreground">选择成员后保存即可成组</span>
+                null
               )}
             </div>
             <div className="flex flex-wrap justify-end gap-2">

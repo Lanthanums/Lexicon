@@ -4,7 +4,7 @@
 
 [简体中文](README_zh.md) · [Downloads](https://github.com/Lanthanums/Lexicon/releases) · [Release guide](docs/RELEASE_NOTES.md)
 
-The current version is **v3.1** (`3.1.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
+The current version is **v4.0** (`4.0.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
 
 ## Your word space
 
@@ -29,7 +29,7 @@ The first-run guide introduces all four areas and offers four short exercises fo
 
 Blue cards are spelling groups, green cards are synonym groups, grey cards are custom groups and yellow cards are isolated words. A word can appear in several synonym groups for different senses, alongside up to one spelling group and one custom group. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
 
-Cards show words, phonetics, one-line collapsible definitions and five mastery dots. The pencil opens a unified editor for names, notes, type, members, order and word details. Expand a member to edit definitions, phonetics, usage and examples. The list view shows each word once with its memberships and sorting controls. Both views paginate large libraries. Search by spelling, definition or group name and jump to the result. The input and toolbar stay visible over a softly blurred background while you scroll.
+Hover or focus a card to edit or retry a lookup. Cards show words, phonetics, one-line collapsible definitions and five mastery dots. The pencil opens a unified editor for names, notes, type, members, order and word details. Expand a member to edit definitions, phonetics, usage and examples. The list view shows each word once with its memberships and sorting controls. Both views paginate large libraries. Search by spelling, definition or group name and jump to the result. The input and toolbar stay visible in a compact layout while you scroll.
 
 | Less obvious interaction | Result |
 | --- | --- |

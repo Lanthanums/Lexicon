@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -27,7 +27,7 @@ interface EntryReviewProps {
 }
 
 function CandidateMembers({ ids, draft }: { ids: string[]; draft: LibraryState }) {
-  return <span className="grid gap-1.5">
+  return <span className="grid gap-2">
     {ids.map(id => {
       const word = draft.words[id]
       return <span key={id} className="flex flex-wrap items-baseline gap-x-2">
@@ -42,9 +42,9 @@ function CandidateCard({ name, value, selected, onSelect, onConfirm, children, s
   name: string; value: string; selected: boolean; onSelect: (id: string) => void
   onConfirm?: (id: string) => void; children: ReactNode; standalone?: boolean
 }) {
-  return <label onDoubleClick={() => onConfirm?.(value)} className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors hover:border-primary/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${selected ? 'border-primary bg-primary/5' : 'bg-card'} ${standalone ? 'sm:col-span-2' : ''}`}>
+  return <label onDoubleClick={() => onConfirm?.(value)} className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-xl p-4 transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${selected ? 'bg-primary/10' : 'bg-muted'} ${standalone ? 'sm:col-span-2' : ''}`}>
     <input type="radio" name={name} value={value} checked={selected} onChange={() => onSelect(value)}
-      className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary" />
+      className="mt-1 size-4 shrink-0 cursor-pointer accent-primary" />
     <span className="min-w-0 flex-1 space-y-2 [overflow-wrap:anywhere]">{children}</span>
   </label>
 }
@@ -95,11 +95,11 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
   }
 
   return <>
-    <DialogHeader className="shrink-0 border-b px-5 pb-4 pt-5 sm:px-6">
+    <DialogHeader className="shrink-0 px-5 pb-4 pt-5 sm:px-6">
       <DialogTitle ref={heading} tabIndex={-1} className="pr-6 text-sm leading-5 outline-none">{title}</DialogTitle>
       {word && <p className="break-words font-word text-2xl leading-tight">{word}</p>}
       {task.kind !== 'gloss' && <p className="line-clamp-2 break-words text-sm text-muted-foreground" title={task.input.gloss}>{task.input.gloss}</p>}
-      <DialogDescription>
+      <DialogDescription className={task.kind !== "gloss" && task.changed ? undefined : "sr-only"}>
         {task.kind === 'gloss'
           ? '词典暂未提供可用释义。可以手动填写，留空的词会跳过。'
           : task.changed ? '可选分组有变化，请再选一次。'
@@ -108,8 +108,8 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
     </DialogHeader>
     <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
       {task.kind === 'gloss'
-        ? <div ref={fields} className="grid gap-4">{task.words.map((item, index) => <label key={item.id} className="grid gap-1.5">
-          <span className="text-sm font-medium">{singleMissing ? '中文释义' : item.text}</span>
+        ? <div ref={fields} className="grid gap-4">{task.words.map((item, index) => <label key={item.id} className="grid gap-2">
+          <span className={singleMissing ? "text-sm font-medium" : "font-word text-lg"}>{singleMissing ? '中文释义' : item.text}</span>
           <Input aria-label={singleMissing ? '中文释义' : `${item.text} 的中文释义`} placeholder="输入中文释义"
             value={values[item.id] ?? ''} disabled={busy} className="font-normal" onChange={event => {
               const value = event.target.value
@@ -126,7 +126,7 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
         : <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0"><GroupCandidates task={task} choice={choice} onSelect={setChoice}
           onConfirm={id => { if (!busy) onAnswer({ kind: 'group', id }) }} /></fieldset>}
     </div>
-    <DialogFooter className="shrink-0 items-stretch gap-3 border-t px-5 py-4 sm:items-center sm:px-6">
+    <DialogFooter className="shrink-0 items-stretch gap-3 px-5 py-4 sm:items-center sm:px-6">
       {busy && <p role="status" className="mr-auto text-xs text-muted-foreground">{progress || '正在处理…'}</p>}
       <Button variant="outline" onClick={onCancel}>取消本次录入</Button>
       <Button disabled={busy || (task.kind !== 'gloss' && choice === null)} onClick={confirm}>{submitLabel}<ArrowRight size={15} /></Button>
@@ -136,7 +136,7 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
 
 export default function EntryReview({ task, busy, progress, onAnswer, onCancel, onCloseAutoFocus }: EntryReviewProps) {
   return <Dialog open={task !== null} onOpenChange={open => { if (!open) onCancel() }}>
-    <DialogContent className="flex max-h-[85svh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
+    <DialogContent className="entry-review-dialog flex max-h-[85svh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
       onOpenAutoFocus={event => event.preventDefault()}
       onInteractOutside={event => event.preventDefault()}
       onCloseAutoFocus={onCloseAutoFocus ? event => { event.preventDefault(); onCloseAutoFocus() } : undefined}>

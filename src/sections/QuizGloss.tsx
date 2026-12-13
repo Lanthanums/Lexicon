@@ -68,7 +68,7 @@ export function GlossCompact({ gloss, meanings, className = '' }: { gloss: strin
   const groups = senseGroups(gloss, meanings)
   const senses = groups.flatMap(group => group.senses)
   return <span className={'quiz-gloss-compact ' + className} title={gloss}>
-    {groups[0].pos && <span className="quiz-pos mr-1.5">{groups[0].pos}</span>}
+    {groups[0].pos && <span className="quiz-pos mr-2">{groups[0].pos}</span>}
     <span className="quiz-gloss-compact-head"><Sense text={senses[0] ?? gloss} /></span>
     {senses.length > 1 && <span className="quiz-gloss-compact-rest">；{senses.slice(1).join('；')}</span>}
   </span>

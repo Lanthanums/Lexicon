@@ -1,3 +1,4 @@
+import { Check, X } from '@/components/ui/icons'
 import {pickScheduled} from '@/lib/memorySchedule'
 import {groupTitle} from '@/lib/groupNames'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -719,56 +720,39 @@ export default function Quiz({
     const countSuffix = synonymMode ? '组' : '题'
     return (
       <div className="space-y-6">
-        <div className="stagger-in quiz-setup rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
-          <h2 className="font-word text-2xl tracking-tight">开始抽查</h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            选择练习方式与范围；答错后可查看答案并巩固。
-          </p>
-          {allWords.length === 0 ? (
-            <p className="mt-4 rounded-lg border border-dashed bg-background px-4 py-3 text-sm text-muted-foreground">
-              还没有可考察的单词。请先在「录入与管理词汇」中录入单词；下方的图表也会在你有学习记录后变得有意义。
-            </p>
-          ) : null}
-
-          <div className="quiz-setup-layout mt-6">
-            <p id="quiz-mode-label" className="quiz-mode-label text-sm font-medium">考查方式</p>
+        <div className="stagger-in quiz-setup">
+          <div className="quiz-setup-layout">
+            <h2 id="quiz-mode-label" className="quiz-mode-label">考查方式</h2>
             <div role="group" aria-labelledby="quiz-mode-label" className="quiz-modes grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3">
               {MODES.map((m) => (
                 <button
                   key={m}
-                  data-guide={`mode-${m}`}
+                  aria-label={MODE_LABEL[m]+" "+MODE_SUB[m]} data-guide={`mode-${m}`}
                   aria-pressed={mode === m}
                   onClick={() => {
                     setMode(m)
                     setScope('all')
                     setNotice('')
                   }}
-                  className={`pressable min-w-0 rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 ${
+                  className={`pressable min-w-0 rounded-xl px-4 py-3 text-sm text-center transition-colors duration-150 ${
                     mode === m
-                      ? 'border-primary bg-primary/10 font-medium text-primary'
-                      : 'bg-background hover:bg-accent'
+                      ? 'bg-primary/10 font-medium text-primary'
+                      : 'bg-muted hover:bg-accent'
                   }`}
                 >
-                  <span className="block text-sm">{MODE_LABEL[m]}</span>
-                  <span
-                    className={`mt-0.5 block text-xs ${
-                      mode === m ? 'text-primary/70' : 'text-muted-foreground'
-                    }`}
-                  >
-                    {MODE_SUB[m]}
-                  </span>
+                  {MODE_LABEL[m]}
                 </button>
               ))}
             </div>
             {synonymMode && synonymGroups.length === 0 ? (
-              <p className="quiz-mode-notice text-xs leading-5 text-amber-800 dark:text-amber-300">
-                还没有近义组。到「录入与管理词汇」整理词群后，即可开始回忆。
+              <p className="quiz-mode-notice text-xs leading-5 text-foreground">
+                暂无近义组。
               </p>
             ) : null}
 
-            <div className="quiz-start-panel flex min-w-0 flex-col justify-center gap-4 rounded-xl bg-background p-4 sm:gap-5 sm:p-5">
+            <div className="quiz-start-panel flex min-w-0 flex-col justify-center gap-6">
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)] gap-3 sm:gap-4">
-                <div className="grid min-w-0 gap-2.5">
+                <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-scope">范围</Label>
                   <Select value={scope} onValueChange={setScope}>
                     <SelectTrigger id="quiz-scope" className="w-full min-w-0">
@@ -803,7 +787,7 @@ export default function Quiz({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid min-w-0 gap-2.5">
+                <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-count">题量</Label>
                   <Select value={count} onValueChange={setCount}>
                     <SelectTrigger id="quiz-count" className="w-full min-w-0">
@@ -824,7 +808,7 @@ export default function Quiz({
               {notice ? (
                 <p
                   role="alert"
-                  className="rounded-lg border border-amber-600/30 bg-amber-600/10 px-3 py-2 text-xs leading-5 text-amber-900 dark:text-amber-200"
+                  className="rounded-lg border border-muted-foreground/30 bg-muted-foreground/10 px-3 py-2 text-xs leading-5 text-foreground"
                 >
                   {notice}
                 </p>
@@ -835,14 +819,8 @@ export default function Quiz({
                 onClick={start}
                 disabled={none}
               >
-                开始（{availableCount} {synonymMode ? '组' : '词'}在范围内）
+                {none ? (synonymMode ? '暂无近义组' : '暂无单词') : '开始抽查'}
               </Button>
-              <p className="text-center text-xs leading-5 text-muted-foreground">
-                {synonymMode
-                  ? '每组一道题。成员顺序不限，重复只算一次；提交时才检查拼写。'
-                  : '优先复习到期的词，再学习新词'}
-                {mode === 'progressive' && ' · 渐进模式下每个词出两题（先选择、后拼写）'}
-              </p>
             </div>
           </div>
         </div>
@@ -862,7 +840,7 @@ export default function Quiz({
     const wrong = retryQueue
     return (
       <div className="stagger-in space-y-6">
-        <div className="rounded-2xl border bg-card p-6 text-center shadow-sm sm:p-10">
+        <div className="py-6 text-center">
           <p className="text-sm text-muted-foreground">本轮成绩</p>
           <p className="font-word mt-2 text-5xl tracking-tight">
             {correct}
@@ -894,7 +872,7 @@ export default function Quiz({
           {notice ? (
             <p
               role="alert"
-              className="mx-auto mt-4 max-w-xl rounded-lg border border-amber-600/30 bg-amber-600/10 px-3 py-2 text-left text-xs leading-5 text-amber-900 dark:text-amber-200"
+              className="mx-auto mt-4 max-w-xl rounded-lg border border-muted-foreground/30 bg-muted-foreground/10 px-3 py-2 text-left text-xs leading-5 text-foreground"
             >
               {notice}
             </p>
@@ -925,16 +903,16 @@ export default function Quiz({
               return (
                 <div
                   key={`${answer.q.key}-${i}`}
-                  className="stagger-in mb-4 break-inside-avoid rounded-xl border bg-card p-4 shadow-sm"
+                  className="stagger-in mb-4 break-inside-avoid rounded-xl bg-muted p-6"
                   style={{ transitionDelay: `${Math.min(i, 10) * 40}ms` }}
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-3">
                     <span
                       className={`inline-block size-2 shrink-0 rounded-full ${
                         answer.skipped
-                          ? 'bg-amber-500'
+                          ? 'bg-muted-foreground'
                           : answer.correct
-                            ? 'bg-emerald-600'
+                            ? 'bg-primary'
                             : 'bg-destructive'
                       }`}
                     />
@@ -942,9 +920,9 @@ export default function Quiz({
                     <span
                       className={`shrink-0 text-xs ${
                         answer.skipped
-                          ? 'text-amber-700 dark:text-amber-300'
+                          ? 'text-foreground'
                           : answer.correct
-                            ? 'text-emerald-600'
+                            ? 'text-primary'
                             : 'text-destructive'
                       }`}
                     >
@@ -959,14 +937,14 @@ export default function Quiz({
                       {word ? (
                         <GlossCompact gloss={meaningOf(word)} meanings={word.meanings} className="quiz-review-gloss" />
                       ) : (
-                        <p className="mt-1.5 text-sm text-muted-foreground">（该词已从词库删除）</p>
+                        <p className="mt-2 text-sm text-muted-foreground">（该词已从词库删除）</p>
                       )}
                       {answer.skipped ? (
-                        <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                        <p className="mt-2 pt-2 text-xs text-muted-foreground">
                           题目内容在作答前已变动，本题不计分。
                         </p>
                       ) : !answer.correct ? (
-                        <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-xs">
+                        <div className="mt-2 space-y-1 pt-2 text-xs">
                           <p className="break-words text-muted-foreground">
                             你的答案：
                             <span className="text-destructive line-through decoration-destructive/60">
@@ -1022,8 +1000,8 @@ export default function Quiz({
             {index + 1}/{questions.length}
           </span>
         </div>
-        <div className="rounded-2xl border border-amber-600/30 bg-card p-6 text-center shadow-sm sm:p-10">
-          <Badge variant="outline" className="border-amber-600/40 text-amber-800 dark:text-amber-300">
+        <div className="rounded-2xl border border-muted-foreground/30 bg-card p-6 text-center shadow-sm sm:p-10">
+          <Badge variant="outline" className="border-muted-foreground/40 text-foreground">
             内容已变动
           </Badge>
           <p className="mt-4 text-lg font-medium">这道题引用的内容已被删除或调整</p>
@@ -1085,7 +1063,7 @@ export default function Quiz({
         }`}
       >
         <div className="quiz-prompt">
-          <div className="quiz-prompt-meta">
+          <div className="quiz-prompt-meta sr-only">
             <span className="quiz-number">第 {index + 1} 题</span>
             <Badge variant="outline" className="font-normal">{BADGE_LABEL[q.mode]}</Badge>
             <span className="text-xs text-muted-foreground">{kindLabel}</span>
@@ -1109,17 +1087,17 @@ export default function Quiz({
 
         <div className="quiz-response">
           <div className="quiz-instruction">
-            <span>{instruction}</span>
+            <span className="sr-only">{instruction}</span>
             {q.mode === 'synonym' ? (
               <span className="tabular-nums">已填 {filledSynonym}/{membersForQuestion.length} · 需写对 {synonymRequired}</span>
             ) : q.options && q.options.length <= 4 && feedback === 'idle' ? (
-              <span>可按 A–{String.fromCharCode(64 + q.options.length)} 或 1–{q.options.length} 作答</span>
+              <span className="sr-only">可按 A–{String.fromCharCode(64 + q.options.length)} 或 1–{q.options.length} 作答</span>
             ) : null}
           </div>
 
           {q.mode === 'synonym' ? (
             <div className="space-y-4">
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {Array.from({ length: membersForQuestion.length }, (_, i) => (
                   <Input
                     key={i}
@@ -1159,7 +1137,7 @@ export default function Quiz({
                   >
                     {allSynonymFilled ? '提交答案' : '提交（还有空未填）'}
                   </Button>
-                  <p className="text-xs leading-5 text-muted-foreground">
+                  <p className="sr-only">
                     {allSynonymFilled
                       ? '提交后逐词显示写对、漏写与错写。'
                       : '还有空未填时按钮不高亮，但仍可点击；会先弹窗确认是否提前提交。'}
@@ -1188,7 +1166,7 @@ export default function Quiz({
                   aria-label="拼写答案"
                   className={`font-word h-12 text-xl tracking-wide ${
                     feedback === 'correct'
-                      ? 'border-emerald-600 bg-emerald-600/10'
+                      ? 'border-primary bg-primary/10'
                       : feedback === 'wrong'
                         ? 'border-destructive bg-destructive/10'
                         : ''
@@ -1247,7 +1225,7 @@ export default function Quiz({
                   <div className="min-w-0 space-y-1">
                     <p className="text-sm">
                       <span className="text-muted-foreground">正确拼写：</span>
-                      <span className="font-word ml-1 text-xl font-medium text-emerald-700 dark:text-emerald-300">
+                      <span className="font-word ml-1 text-xl font-medium text-primary">
                         {q.answer}
                       </span>
                     </p>
@@ -1279,7 +1257,7 @@ export default function Quiz({
                       className="quiz-option pressable option-in"
                       style={{ transitionDelay: `${i * 55}ms` }}
                     >
-                      <span className="quiz-option-key">{String.fromCharCode(65 + i)}</span>
+                      <span className="quiz-option-key">{optionState === 'answer' ? <Check /> : optionState === 'chosen' ? <X /> : String.fromCharCode(65 + i)}</span>
                       {q.mode === 'en2zh' ? (
                         <GlossCompact gloss={option.label} meanings={state.words[option.id]?.meanings} className="quiz-option-gloss" />
                       ) : (
@@ -1291,14 +1269,14 @@ export default function Quiz({
               </div>
               {feedback === 'wrong' ? (
                 <div className="quiz-feedback" data-tone="wrong">
-                  <div className="min-w-0 space-y-1.5">
+                  <div className="min-w-0 space-y-2">
                     {q.mode === 'zh2en' ? (
                       <p className="text-sm">
                         <span className="text-muted-foreground">正确答案：</span>
-                        <span className="font-word ml-1 text-xl font-medium text-emerald-700 dark:text-emerald-300">{q.answer}</span>
+                        <span className="font-word ml-1 text-xl font-medium text-primary">{q.answer}</span>
                       </p>
                     ) : (
-                      <p className="text-sm text-muted-foreground">正确释义已用绿色标出。</p>
+                      <p className="text-sm text-muted-foreground">已标出正确释义。</p>
                     )}
                     {chosenNote ? (
                       <p className="quiz-feedback-note text-xs leading-5 text-muted-foreground">
@@ -1370,7 +1348,7 @@ function SynonymFeedback({
       <div className="flex flex-wrap items-center gap-2">
         <span
           className={`text-sm font-medium ${
-            evaluation.passed ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive'
+            evaluation.passed ? 'text-primary' : 'text-destructive'
           }`}
         >
           {evaluation.passed ? '本题通过' : '本题未通过'}
@@ -1379,16 +1357,16 @@ function SynonymFeedback({
           写对 {evaluation.correct}/{evaluation.total} · 需 ≥ {evaluation.required}
         </span>
       </div>
-      <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+      <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
         {evaluation.entries.map((entry) => (
           <li key={entry.wordId} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
             <span
               className={`inline-block min-w-8 ${
                 entry.verdict === 'correct'
-                  ? 'text-emerald-700 dark:text-emerald-300'
+                  ? 'text-primary'
                   : entry.verdict === 'wrong'
                     ? 'text-destructive'
-                    : 'text-amber-700 dark:text-amber-300'
+                    : 'text-foreground'
               }`}
             >
               {entry.verdict === 'correct' ? '写对' : entry.verdict === 'wrong' ? '错写' : '漏写'}
@@ -1429,7 +1407,7 @@ function SynonymReview({ answer }: { answer: AnswerRec }) {
   const evaluation = answer.synonym
   if (answer.skipped || !evaluation) {
     return (
-      <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+      <p className="mt-2 pt-2 text-xs text-muted-foreground">
         {answer.skipped
           ? '题目内容在作答前已变动，本题不计分。'
           : '本题没有可显示的近义组作答详情。'}
@@ -1437,11 +1415,11 @@ function SynonymReview({ answer }: { answer: AnswerRec }) {
     )
   }
   return (
-    <div className="mt-2 space-y-2 border-t border-border/60 pt-2 text-xs">
+    <div className="mt-2 space-y-2 pt-2 text-xs">
       <p
         className={
           evaluation.passed
-            ? 'text-emerald-700 dark:text-emerald-300'
+            ? 'text-primary'
             : 'text-destructive'
         }
       >
@@ -1450,14 +1428,14 @@ function SynonymReview({ answer }: { answer: AnswerRec }) {
       </p>
       <ul className="space-y-1">
         {evaluation.entries.map((entry) => (
-          <li key={entry.wordId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <li key={entry.wordId} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span
               className={`min-w-8 ${
                 entry.verdict === 'correct'
-                  ? 'text-emerald-700 dark:text-emerald-300'
+                  ? 'text-primary'
                   : entry.verdict === 'wrong'
                     ? 'text-destructive'
-                    : 'text-amber-700 dark:text-amber-300'
+                    : 'text-foreground'
               }`}
             >
               {entry.verdict === 'correct' ? '写对' : entry.verdict === 'wrong' ? '错写' : '漏写'}

@@ -1,3 +1,4 @@
+import { Lightbulb, X } from '@/components/ui/icons'
 import { useEffect, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
 
@@ -43,14 +44,7 @@ export default function LearningNotice({
           leavingTrace === trace.id ? '-translate-y-3 opacity-0' : ''
         }`}
       >
-        <svg
-          className="size-3.5 shrink-0 animate-[spin_3s_linear_infinite] text-fuchsia-500"
-          viewBox="0 0 12 12"
-          fill="currentColor"
-          aria-hidden
-        >
-          <path d="M6 0l1.4 4.6L12 6 7.4 7.4 6 12 4.6 7.4 0 6l4.6-1.4z" />
-        </svg>
+        <Lightbulb />
         <p className="whitespace-nowrap text-sm">
           形近词分组建议：阈值{' '}
           <span className="font-word tabular-nums">
@@ -65,7 +59,7 @@ export default function LearningNotice({
             采用
           </button>
           <button
-            className="pressable rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
+            className="pressable rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
             onClick={() => {
               ackTrace(trace.id)
               onOpenSettings()
@@ -78,17 +72,7 @@ export default function LearningNotice({
             className="pressable rounded-full p-1 text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground"
             onClick={() => setLeavingTrace(trace.id)}
           >
-            <svg
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            >
-              <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" />
-            </svg>
+            <X />
           </button>
         </div>
       </div>

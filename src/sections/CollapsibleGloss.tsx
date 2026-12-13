@@ -74,7 +74,7 @@ export default function CollapsibleGloss({ text, className }: CollapsibleGlossPr
       {overflows && (
         <button
           type="button"
-          className="management-gloss-toggle mt-0.5 inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
+          className="management-gloss-toggle mt-1 inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
           aria-expanded={expanded}
           onClick={event => {
             event.stopPropagation()

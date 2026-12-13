@@ -86,7 +86,7 @@ async function mockDictionary(){await page.evaluate(()=>{
  const packedBelow=(upper,lower)=>masonry.evaluate((container,{upper,lower})=>{
   const a=container.querySelector(`[data-card-id="${upper}"]`)?.getBoundingClientRect()
   const b=container.querySelector(`[data-card-id="${lower}"]`)?.getBoundingClientRect()
-  return a&&b&&Math.abs(a.x-b.x)<1&&Math.abs(b.top-a.bottom-16)<1
+  return a&&b&&Math.abs(a.x-b.x)<1&&Math.abs(b.top-a.bottom-24)<1
  },{upper,lower})
  // Fonts and collapsed glosses settle a frame or two after import; judge the settled layout.
  const settled=async(upper,lower)=>{for(let i=0;i<20;i++){if(await packedBelow(upper,lower))return true;await page.waitForTimeout(100)}return false}
@@ -157,9 +157,9 @@ async function mockDictionary(){await page.evaluate(()=>{
  for(const scroll of [resting.y-1,resting.y+1,resting.y-1,1100]){
   await page.evaluate(y=>window.scrollTo(0,y),scroll);await page.waitForTimeout(240)
   const box=await controls.boundingBox();assert.ok(box.y>=0&&box.y<20)
-  // Pinned controls condense: the entry field and heading stay, helper copy folds away.
+  // Pinned controls condense: the entry field and heading stay, the whitespace contracts.
   if(scroll>resting.y){assert.equal(await page.locator('.management-sticky').getAttribute('data-stuck'),'true');assert.ok(box.height<resting.height-40);assert.ok(await controls.getByRole('textbox',{name:'录入英文单词'}).isVisible());assert.ok(await texts[0].isVisible());assert.ok(!(await texts[1].isVisible())&&!(await texts[2].isVisible()))}
-  else{assert.ok(Math.abs(box.height-resting.height)<0.5);for(const label of texts)assert.ok(await label.isVisible())}
+  else{assert.ok(Math.abs(box.height-resting.height)<0.5);assert.ok(await texts[0].isVisible());assert.equal(await texts[1].count()+await texts[2].count(),0)}
  }
  await entryFocused();await shot('44-sticky-entry')
  for(const width of [820,390]){await page.setViewportSize({width,height:900});await page.waitForTimeout(300);const b=await controls.boundingBox();assert.ok(b.height<500);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)}

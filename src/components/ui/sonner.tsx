@@ -5,7 +5,7 @@ import {
   Loader2Icon,
   OctagonXIcon,
   TriangleAlertIcon,
-} from "lucide-react"
+} from "@/components/ui/icons"
 import { getAppearance, subscribeAppearance } from "@/platform/appearance"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 

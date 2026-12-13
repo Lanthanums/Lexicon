@@ -61,7 +61,9 @@ export function useDailyWord(providers: DictProviderConfig[], words: Record<stri
   }, [selection])
 
   return {
-    ...state,
+    ...(state.source === 'freeapi' ? state : localSelection(
+      (state.libWord && words[state.libWord.id]) || selectDailyWord(words, selection.day)
+    )),
     retry: () => setSelection(current => ({ ...current, intent: 'retry' })),
     shuffle: () => setSelection(current => ({ ...current, intent: 'shuffle' })),
   }

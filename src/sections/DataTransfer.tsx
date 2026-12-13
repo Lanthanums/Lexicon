@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { FolderOpen, RotateCcw } from 'lucide-react'
+import { FolderOpen, RotateCcw } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { useLibrary } from '@/store/libraryContext'
 import { librarySnapshots } from '@/platform/librarySnapshots'

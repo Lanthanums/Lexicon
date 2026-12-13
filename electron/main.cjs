@@ -135,8 +135,8 @@ if (gotLock) app.whenReady().then(() => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Unknown appearance')
     nativeTheme.themeSource = theme
   })
-  nativeTheme.on('updated', () => win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1c1a17' : '#f8f5ef'))
-  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1a17' : '#f8f5ef', title: 'Lexicon', icon: path.join(app.getAppPath(), 'assets', 'lexicon.ico'), show: false, autoHideMenuBar: true,
+  nativeTheme.on('updated', () => win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff'))
+  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff', title: 'Lexicon', icon: path.join(app.getAppPath(), 'assets', 'lexicon.ico'), show: false, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } })
   win.setMenu(null)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

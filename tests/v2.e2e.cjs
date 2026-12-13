@@ -35,6 +35,8 @@ async function safeDrag(source,target,sp,kind,inspect){
   await move(kind==='custom' ? .88 : .12)
   if(kind==='synonym')await move(.60)
   await target.locator(`[data-drop-overlay][data-active-kind="${kind}"]`).waitFor({timeout:5000})
+  // Even an expanded undo stack cannot intercept a drop on the bottom row.
+  assert.equal(await page.locator('[data-sonner-toast]:visible').count(),0)
   await inspect?.({move, dest, ty})
  } finally { await page.mouse.up() }
  await page.locator('[data-drop-overlay]').waitFor({state:'detached'})
@@ -64,7 +66,7 @@ async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.lo
  report.checks.push('Direct isolated-word editor adds another isolated word and forms the chosen group without a preliminary empty group')
 
  await reset();await dragWord('adapt','shape-b');s=await state();assert.deepEqual(s.groups['shape-a'].wordIds,['adopt','adept']);assert.equal(s.groups['shape-b'].wordIds.length,4);assert.equal(s.words.adapt.groupId,'shape-b')
- await card('shape-b').getByText('可用右上角的编辑按钮修改类型',{exact:true}).waitFor()
+ await card('shape-b').locator('button[data-edit-hint]').waitFor()
  await undo('已加入形近组');assert.deepEqual((await state()).groups['shape-a'].wordIds,fixture.groups['shape-a'].wordIds)
  await dragCard('shape-a','shape-b');s=await state();assert.ok(!s.groups['shape-a']);assert.equal(s.groups['shape-b'].wordIds.length,6);await undo('已合并为形近组');report.checks.push('Real mouse word drag moves only that member; card-header drag merges whole same-type cards; undo restores original order and memberships')
 
@@ -181,7 +183,7 @@ async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.lo
  const afterSidebar=await state()
  assert.deepEqual(afterSidebar.groups['spelling-example'].wordIds,['heretic'])
  assert.deepEqual(afterSidebar.synonymSets,s.synonymSets)
- report.checks.push('Real mouse drops keep both polysemy examples intact; the overlay is stable, Escape and returning a card or member to its source cancel silently, and sidebar drops detach only the source membership')
+ report.checks.push('Real mouse drops keep both polysemy examples intact; the overlay is stable, Escape and returning a card or member to its source cancel silently, and margin drops detach only the source membership')
 
  const tall=structuredClone(fixture)
  const members=Array.from({length:24},(_,i)=>'member'+i)
@@ -219,8 +221,9 @@ async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.lo
    return {top:Math.max(0,top,bounds.top),bottom:Math.min(innerHeight,bounds.bottom),labels,corners,opacity:getComputedStyle(el).backgroundColor}
   })
   assert.ok(geometry.labels.every(label=>label.top>=geometry.top-1&&label.bottom<=geometry.bottom+1),JSON.stringify(geometry))
-  assert.equal(new Set(geometry.labels.map(label=>label.color)).size,3)
-  assert.deepEqual(geometry.corners,[['5px','10px'],['5px','10px'],['5px','10px']])
+  assert.equal(geometry.labels[0].color,geometry.labels[2].color)
+  assert.notEqual(geometry.labels[1].color,geometry.labels[0].color)
+  assert.deepEqual(geometry.corners,[['4px','12px'],['4px','12px'],['4px','12px']])
   assert.match(geometry.opacity,/0\.61\)$/)
   await page.mouse.move(x,420)
   await page.mouse.move(x+1,420)
@@ -243,7 +246,7 @@ async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.lo
  await nav('设置与备份')
  await page.getByRole('button',{name:/^浅色 /}).click()
  await page.setViewportSize({width:1920,height:1100})
- report.checks.push('Holding a drag still scrolls down or up near the edges; long-card labels and colored icons stay inside the visible area and the selected drop commits')
+ report.checks.push('Holding a drag still scrolls down or up near the edges; long-card labels and selected accent stay inside the visible area and the selected drop commits')
 
  await reset();await card('stories').getByRole('button',{name:'编辑 近义组 · 寓言',exact:true}).click();dialog=page.locator('[data-slot=dialog-content]');await row('fable').getByRole('button',{name:/排序，或按上下方向键调整/}).press('ArrowDown');assert.equal(await dialog.locator('[data-editor-row-id]').first().getAttribute('data-editor-row-id'),'parable')
  await row('parable').getByRole('button',{name:'编辑词条',exact:false}).click();await dialog.getByLabel('编辑 parable 的用法笔记',{exact:true}).fill('比较寓意与使用场景');await shot('04-v2-editor-light');await dialog.getByRole('button',{name:'保存修改',exact:true}).click();await dialog.waitFor({state:'hidden'});s=await state();assert.deepEqual(s.synonymSets.stories.wordIds,['parable','fable','apologue']);assert.equal(s.words.parable.usageNote,'比较寓意与使用场景')
@@ -258,7 +261,13 @@ async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.lo
 
  await nav('综合抽查');await page.getByRole('button',{name:'看中文 · 选英文 再认练习',exact:true}).click();await page.getByRole('button',{name:/^开始/}).click();assert.equal(await page.locator('.quiz-option').count(),4);const bounds=await page.locator('.quiz-option').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}));assert.ok(Math.abs(bounds[0].y-bounds[1].y)<2);assert.ok(Math.abs(bounds[2].y-bounds[3].y)<2);assert.ok(Math.abs(bounds[0].x-bounds[2].x)<2);await shot('06-v2-choice-aligned');await page.getByRole('button',{name:'结束本轮',exact:true}).click();await page.getByRole('button',{name:'近义组回忆 每组一题 · 按词计分',exact:true}).click();await page.getByRole('combobox').first().click();await page.getByRole('option',{name:/近义组 · 寓言/}).click();await page.getByRole('button',{name:/^开始/}).click();assert.equal(await page.locator('.quiz-prompt-text').textContent(),'寓言');assert.equal(await page.locator('.quiz-prompt-meta').getByText('近义组回忆',{exact:true}).count(),1);assert.equal(await page.locator('.study-workspace').getByText(/笔记已隐藏|来源：Open English/).count(),0);await shot('07-v2-synonym-prompt');report.checks.push('Four multiple-choice buttons form aligned 2x2 rows; cleaned synonym prompt has no source or developer defensive copy')
 
- await nav('设置与备份');await page.getByRole('button',{name:/^深色 /}).click();await nav('录入与管理词汇');await shot('08-v2-cards-dark');await card('stories').getByRole('button',{name:'编辑 近义组 · 寓言',exact:true}).click();await page.setViewportSize({width:390,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await shot('09-v2-editor-narrow');await closeEditor()
+ await nav('设置与备份');await page.getByRole('button',{name:/^深色 /}).click();await nav('录入与管理词汇');await shot('08-v2-cards-dark');await card('stories').getByRole('button',{name:'编辑 近义组 · 寓言',exact:true}).click();await page.setViewportSize({width:390,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);const footer = page.locator('.management-editor-dialog [data-slot=dialog-footer]')
+ // Electron can deliver the viewport change a frame after setViewportSize resolves.
+ await page.waitForFunction(() => Math.abs(innerHeight - 900) < 2 && Math.abs(innerWidth - 390) < 2, null, {timeout:5000})
+ await shot('09-v2-editor-narrow')
+ const bottom = await footer.evaluate(el=>el.getBoundingClientRect().bottom)
+ assert.ok(bottom <= page.viewportSize().height - 112 + 1, 'Editor footer leaves room for undo')
+ await closeEditor()
  for(const width of [820,390]){await page.setViewportSize({width,height:900});for(const name of ['录入与管理词汇','设置与备份']){await nav(name);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)}}
  report.checks.push('Cards, unified editor and settings remain within 1920/820/390 widths in light/dark themes')
  assert.deepEqual(report.errors,[]);report.passed=true

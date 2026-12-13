@@ -1,7 +1,7 @@
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
-import { Database, LibraryBig, SlidersHorizontal, BookOpen, CircleHelp, Download, Upload } from 'lucide-react'
+import { Database, LibraryBig, SlidersHorizontal, BookOpen, CircleHelp, Download, Upload } from '@/components/ui/icons'
 import DataTransfer, {OpenDataFolder} from '@/sections/DataTransfer'
 import { notifyLibraryImport } from './backupFeedback'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -61,14 +61,13 @@ const LearningCard = memo(function LearningCard() {
     >
       <div className="settings-row">
         <div><h3 className="settings-title"><SlidersHorizontal size={18} />自动分组建议</h3>
-          <p className="settings-description">每累计 50 次录入，会根据最近录入的词和你的手动形近分组给出建议；采纳后才会调整匹配阈值。</p>
-          {enabled && <p className="mt-2 text-xs text-muted-foreground">已录入 {addCount} 次 · 再录入 {untilNext} 次生成下一条建议</p>}
+          {enabled && <p className="mt-2 text-xs text-muted-foreground">{addCount} 次录入 · 距下次建议 {untilNext} 次</p>}
         </div>
         <Switch checked={enabled} onCheckedChange={on => { setLearningEnabled(on); toast.info(on ? '分组建议已开启' : '分组建议已关闭') }} aria-label="自动分组建议开关" />
       </div>
 
       {traces.length > 0 && (
-        <details className="mt-5 border-t pt-4">
+        <details className="mt-5">
           <summary className="cursor-pointer text-sm font-medium">建议记录（{traces.length}）</summary>
           <Separator className="my-4" />
           <div className="mb-2 flex items-center justify-between">
@@ -89,7 +88,7 @@ const LearningCard = memo(function LearningCard() {
               return (
                 <li
                   key={tr.id}
-                  className="flex items-center gap-3 rounded-lg border px-3 py-2.5"
+                  className="flex items-center gap-3 py-3"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-sm">
@@ -103,7 +102,7 @@ const LearningCard = memo(function LearningCard() {
                         {delta.toFixed(2)}）
                       </span>
                     </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
+                    <div className="mt-1 text-xs text-muted-foreground">
                       {fmtTraceTime(tr.at)} · {tr.wordCount} 词 / {tr.groupCount}{' '}
                       组 · 拟合度 {(tr.f1 * 100).toFixed(0)}%
                     </div>
@@ -251,13 +250,10 @@ const DictProviderCard = memo(function DictProviderCard() {
       data-guide="dictionary" className="settings-card"
       style={{ transitionDelay: '120ms' }}
     >
-      <h3 className="settings-title"><BookOpen size={18} />在线词典</h3>
-      <p className="mt-1 text-sm text-muted-foreground">
-        按列表顺序尝试已启用的词典。点击圆点设为首选，使用开关启用或停用。查询需要联网。
-      </p>
+      <h3 id="dictionary-title" className="settings-title"><BookOpen size={18} />在线词典</h3>
 
       <ul className="mt-4 space-y-2">
-        {providers.map((p, i) => {
+        {providers.map((p) => {
           const name = builtInDictionary(p.id)?.name ?? p.label
           const keyBased = OPTIONAL_PRESETS.some((x) => x.id === p.id)
           const isCustom = p.id.startsWith('custom-')
@@ -265,9 +261,7 @@ const DictProviderCard = memo(function DictProviderCard() {
           return (
             <li
               key={p.id}
-              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors duration-200 ${
-                isPrimary ? 'border-primary/35 bg-primary/[0.03]' : ''
-              }`}
+              className="provider-row flex items-center gap-4 py-2"
             >
               <button
                 type="button"
@@ -298,27 +292,7 @@ const DictProviderCard = memo(function DictProviderCard() {
                   <span className="size-2 rounded-full bg-primary" />
                 )}
               </button>
-              <span className="w-5 shrink-0 text-center font-word text-sm text-muted-foreground tabular-nums">
-                {i + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  {name}
-                  {isPrimary && (
-                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-normal text-primary">
-                      首选
-                    </span>
-                  )}
-                  {!p.enabled && (
-                    <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
-                      已停用
-                    </span>
-                  )}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {providerHint(p)}
-                </div>
-              </div>
+              <span className="min-w-0 flex-1 break-words text-sm" title={providerHint(p)}>{name}</span>
               {keyBased && (
                 <button
                   className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
@@ -383,7 +357,7 @@ const DictProviderCard = memo(function DictProviderCard() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label>{keyTarget?.appIdLabel}</Label>
               <Input
                 value={appId}
@@ -391,7 +365,7 @@ const DictProviderCard = memo(function DictProviderCard() {
                 placeholder="例如 20240101000xxxxxx"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label>{keyTarget?.apiKeyLabel}</Label>
               <Input
                 type="password"
@@ -427,7 +401,7 @@ const DictProviderCard = memo(function DictProviderCard() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label>名称</Label>
               <Input
                 value={cLabel}
@@ -435,7 +409,7 @@ const DictProviderCard = memo(function DictProviderCard() {
                 placeholder="例如 我的词典 API"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label>接口地址模板</Label>
               <Input
                 value={cEndpoint}
@@ -445,16 +419,16 @@ const DictProviderCard = memo(function DictProviderCard() {
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label>App ID（可选）</Label>
                 <Input value={cAppId} onChange={(e) => setCAppId(e.target.value)} />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label>密钥（可选）</Label>
                 <Input type="password" value={cKey} onChange={(e) => setCKey(e.target.value)} />
               </div>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label>释义字段路径（可选）</Label>
               <Input
                 value={cGlossPath}
@@ -483,11 +457,21 @@ const DictProviderCard = memo(function DictProviderCard() {
 })
 
 export default function Settings({
-  onReplayTour,
+  onReplayTour, destination,
 }: {
   onReplayTour?: () => void
+  destination?: { id: string } | null
 }) {
   const { state, setThreshold, recluster, importState, clearAll } = useLibrary()
+  useEffect(() => {
+    if (!destination) return
+    const heading = document.getElementById(destination.id)
+    if (heading) {
+      heading.tabIndex = -1
+      heading.focus({preventScroll:true})
+      heading.scrollIntoView({block:'center'})
+    }
+  }, [destination])
   const t = state.settings.threshold
   const fileRef = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<number | null>(null)
@@ -555,23 +539,20 @@ export default function Settings({
 
   return (
     <div className="settings-layout">
-      <h3 className="settings-category">界面</h3>
       <Appearance />
-      <h3 className="settings-category">形近词</h3>
       <section className="settings-card" aria-labelledby="shape-settings-title">
         <div className="settings-row">
           <div><h3 id="shape-settings-title" className="settings-title"><LibraryBig size={18} />形近词分组</h3>
-            <p className="settings-description">阈值越高，自动匹配越严格。音标标准化后相同的词仍会归组。修改后适用于新录入的形近词。</p>
           </div>
           <div className="settings-control space-y-3">
-            <div className="flex items-baseline justify-between"><Label id="threshold-label">匹配阈值</Label><span className="font-word text-2xl tabular-nums">{shown.toFixed(2)}</span></div>
+            <div className="flex items-baseline justify-between"><Label id="threshold-label" title={fuzzyLabel(shown)}>匹配阈值</Label><span className="text-base font-medium tabular-nums">{shown.toFixed(2)}</span></div>
             <Slider aria-labelledby="threshold-label" value={[shown]} min={SHAPE_THRESHOLD.min} max={SHAPE_THRESHOLD.max} step={SHAPE_THRESHOLD.step}
               onValueChange={([v]) => setDraft(v)} onValueCommit={([v]) => { setThreshold(v); setDraft(null); toast.info(`阈值已调整为 ${v.toFixed(2)}`, { description: '新录入的词将按新阈值归组' }) }} />
-            <p className="text-xs text-muted-foreground">{fuzzyLabel(shown)}</p>
+
           </div>
         </div>
         <div className="settings-detail flex flex-wrap items-center justify-between gap-4">
-          <p className="min-w-0 text-sm text-muted-foreground">{preview ? `分组预览：${preview.multi} 个多词组，包含 ${preview.grouped} 个词；共 ${preview.total} 组。` : wordList.length ? (current ? '分组预览未能完成。' : '正在计算分组预览…') : '录入形近词后，可预览并调整分组。'}</p>
+          <p className="min-w-0 text-sm text-muted-foreground">{preview ? `${preview.multi} 个多词组 · ${preview.grouped} 词` : wordList.length ? (current ? '分组预览未能完成。' : '正在计算分组预览…') : ''}</p>
           <AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={!clusters || shown !== t}>重新分组形近词</Button></AlertDialogTrigger>
             <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>重新分组？</AlertDialogTitle><AlertDialogDescription>将以阈值 {shown.toFixed(2)} 重新计算所有单词的形近关系，保留手动形近组。近义关系与学习记录保持。</AlertDialogDescription></AlertDialogHeader>
               <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction disabled={!clusters || shown !== t} onClick={() => {
@@ -589,23 +570,16 @@ export default function Settings({
 
       {/* threshold learning */}
       <LearningCard />
-      <h3 className="settings-category">近义词</h3>
       <SynonymSettings />
 
       {/* dict providers */}
-      <h3 className="settings-category">单词释义</h3>
       <DictProviderCard />
-
-      <h3 className="settings-category">数据</h3>
       {/* data */}
       <div
         data-guide="backup" className="settings-card"
         style={{ transitionDelay: '180ms' }}
       >
-        <h3 className="settings-title"><Database size={18} />数据与备份</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          词库与学习记录保存在本机。导出 JSON 可用于备份或转移到其他设备；导入将替换当前词库。
-        </p>
+        <h3 id="backup-title" className="settings-title"><Database size={18} />数据与备份</h3>
         <div className="backup-top mt-5"><div className="backup-primary-actions flex flex-wrap gap-2">
           <Button variant="outline" className="pressable" onClick={exportJson}>
             <Download size={16} />导出备份
@@ -641,9 +615,9 @@ export default function Settings({
           </AlertDialogContent>
         </AlertDialog>
 
-        {!!state.relationArchive?.length && <div className="mt-4 rounded-lg border p-4 text-sm"><p>已拆解或迁移的关系及其原成员和笔记保存在归档中（{state.relationArchive.length} 项），可随备份保留。</p><Button variant="outline" size="sm" className="mt-2" onClick={() => { const url=URL.createObjectURL(new Blob([JSON.stringify(state.relationArchive,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lexicon-relation-archive.json';a.click();URL.revokeObjectURL(url) }}>导出关系归档</Button></div>}
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">桌面版另存每日快照。建议定期导出至其他位置；备份文件可能包含你配置的词典凭据。</p>
-        <div className="backup-maintenance mt-6 border-t pt-5"><DataTransfer/><div className="backup-delete">
+        {!!state.relationArchive?.length && <div className="mt-4 py-4 text-sm"><p>已拆解或迁移的关系及其原成员和笔记保存在归档中（{state.relationArchive.length} 项），可随备份保留。</p><Button variant="outline" size="sm" className="mt-2" onClick={() => { const url=URL.createObjectURL(new Blob([JSON.stringify(state.relationArchive,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lexicon-relation-archive.json';a.click();URL.revokeObjectURL(url) }}>导出关系归档</Button></div>}
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">备份文件可能包含词典密钥。</p>
+        <div className="backup-maintenance mt-8"><DataTransfer/><div className="backup-delete">
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button
@@ -675,14 +649,11 @@ export default function Settings({
           </AlertDialogContent>
         </AlertDialog></div></div>
       </div>
-
-      <h3 className="settings-category">关于</h3>
       <section className="settings-card settings-help" aria-labelledby="help-title">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div><h3 id="help-title" className="settings-title"><CircleHelp size={18} />帮助与关于</h3><p className="settings-description" data-app-version={APP_VERSION}>Lexicon {APP_VERSION_LABEL}</p></div>
           <Button variant="outline" onClick={onReplayTour}>互动使用教学</Button>
         </div>
-        <p className="mt-4 text-sm leading-6 text-muted-foreground">查词依赖所选服务的网络与可用性。无法查询时，可手动填写释义；已保存的词库和抽查可离线使用。录入时统一检查形近与近义关系；候选接近时由你确认。</p>
       </section>
     </div>
   )

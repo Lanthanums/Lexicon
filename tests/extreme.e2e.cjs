@@ -119,7 +119,7 @@ async function mockDictionary() {
   await launch()
   await exhaustLocalStorage()
   await nav('录入与管理词汇')
-  await page.getByText('10000 个单词 · 拖词入组，拖卡合组').waitFor()
+  await page.locator('.management-heading-copy').getByText('10000 词',{exact:true}).waitFor()
   await importFixture(fixture(2, '小词库'))
   await persisted(2)
   await page.getByRole('button', { name: '恢复导入前副本' }).click()

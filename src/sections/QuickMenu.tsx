@@ -134,7 +134,7 @@ export default function QuickMenu({ onSettings, onGuide }: {
   }
 
   return <div className="quick" ref={host}>
-    <button aria-label="更多操作" ref={trigger} aria-haspopup="menu" aria-expanded={open} data-state={open ? "open" : "closed"}
+    <button aria-label="更多操作" data-hint="更多操作" ref={trigger} aria-haspopup="menu" aria-expanded={open} data-state={open ? "open" : "closed"}
       onClick={() => {
         if (open) return close()
         setOpen(true)

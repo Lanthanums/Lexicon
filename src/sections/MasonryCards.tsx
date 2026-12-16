@@ -13,6 +13,7 @@ export default function MasonryCards({ cards, renderCard }: {
     const items = Array.from(container.children) as HTMLElement[]
 
     const heights = items.map(item => item.getBoundingClientRect().height)
+    let cardWidth = items[0]?.getBoundingClientRect().width
     const indices = new Map(items.map((item, index) => [item, index]))
     function pack() {
       if (!container || !container.clientWidth) return
@@ -50,6 +51,12 @@ export default function MasonryCards({ cards, renderCard }: {
       for (const entry of entries) {
         const index = indices.get(entry.target as HTMLElement)
         if (index === undefined) continue
+        // The viewport can cross a column breakpoint after the canvas has
+        // reached its max width, even when every card keeps the same height.
+        if (index === 0 && cardWidth !== entry.borderBoxSize[0].inlineSize) {
+          cardWidth = entry.borderBoxSize[0].inlineSize
+          changed = true
+        }
         const height = entry.borderBoxSize[0].blockSize
         if (height && heights[index] !== height) {
           heights[index] = height

@@ -17,7 +17,7 @@ export interface CollapsibleGlossProps {
 }
 
 /**
- * One-line gloss that only offers expand/collapse when the rendered text
+ * Clamped gloss that only offers expand/collapse when the rendered text
  * really overflows its container. Overflow is measured with ResizeObserver
  * (plus a font-load/reflow pass), never inferred from character count.
  */
@@ -30,19 +30,20 @@ export default function CollapsibleGloss({ text, className }: CollapsibleGlossPr
 
   useLayoutEffect(() => {
     const element = ref.current
-    // Retain the collapse button until the one-line layout is restored.
+    // Retain the collapse button until the collapsed layout is restored.
     if (!element || expanded) return
     const measure = () => {
-      const width = element.clientWidth
-      if (width) setOverflows(element.scrollWidth > width + 1)
+      const height = element.clientHeight
+      if (height) setOverflows(element.scrollHeight > height + 1)
     }
     if (!measurements.size) document.fonts.addEventListener('loadingdone', measureAll)
     observer ??= new ResizeObserver(entries => {
       for (const entry of entries) measurements.get(entry.target)?.()
     })
     measurements.set(element, measure)
+    // The first observer notification runs before paint. Avoid forcing a
+    // synchronous layout of every offscreen definition on view changes.
     observer.observe(element)
-    measure()
     return () => {
       observer?.unobserve(element)
       measurements.delete(element)
@@ -56,8 +57,8 @@ export default function CollapsibleGloss({ text, className }: CollapsibleGlossPr
         ref={ref}
         data-expanded={expanded ? 'true' : 'false'}
         className={cn(
-          'gloss-text block min-w-0 max-w-full text-sm leading-6 text-muted-foreground',
-          expanded ? 'whitespace-pre-wrap break-words' : 'truncate',
+          'gloss-text font-word block min-w-0 max-w-full text-sm leading-6 text-muted-foreground',
+          expanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-2 break-words',
         )}
       >
         {display}

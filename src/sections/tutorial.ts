@@ -1,20 +1,22 @@
-import { createContext } from 'react'
 import type { LibraryState } from '@/types'
 
 const KEY = 'lexicon-guide-v3'
-export const GuidedTourContext = createContext(false)
 export function tourDone() { try { return !!localStorage.getItem(KEY) } catch { return true } }
 export function markTourDone(completed = true) { try { localStorage.setItem(KEY, completed ? 'complete' : 'dismissed') } catch { /* optional preference */ } }
-export type GuidePage = 'today' | 'manage' | 'quiz' | 'settings'
-export const GUIDE_STEPS = [
-  { id:'overview', title:'使用教学', text:'以下练习使用临时词库。' },
-  { id:'word', title:'拖动一个词，松手前选择关系', text:'把 scout 拖到 stout / spout 卡片的左侧「形近组」区域，松手加入该组。' },
-  { id:'card', title:'拖动卡片空白处，合并整组', text:'把 adapt / adopt 整张卡片拖到 accept / receive 卡片的右侧「自定义组」区域，松手合并。合并后可撤销。' },
-  { id:'sort', title:'拖动三横线，调整顺序', text:'在编辑器里，按住 stout 左侧的三横线，直接拖到下一行。也可以聚焦手柄，用上下方向键调整。' },
-  { id:'mastery', title:'五个点，也藏着一个滑条', text:'点击 stout 右侧的五个点，再滑动调整熟练度。正常使用时，保存编辑才生效；手动调整不会增加答题次数。' },
-  { id:'finish', title:'练习结束', text:'教学练习会随退出丢弃。以后想重看，从设置里的「互动使用教学」重新打开即可。' },
+export const LESSONS = [
+  { id: 'word', title: '单词分组', goal: '将 scout 加入形近组', instruction: '拖动 scout 至 stout 词卡左侧的「形近组」区域。', hint: '也可点击 scout，再选择「形近组」。' },
+  { id: 'card', title: '合并词组', goal: '将两个词组合并为自定义组', instruction: '按住 adapt 词卡顶部的空白区域，拖动至 accept 词卡右侧的「自定义组」。', hint: '也可以点击 adapt 词卡顶部，然后选择「自定义组」。' },
+  { id: 'sort', title: '成员排序', goal: '将 stout 移动至 spout 下方', instruction: '按住 stout 左侧的排序手柄，拖动至第二行下半部分。', hint: '也可以选中排序手柄，使用方向键 ↓ 调整。' },
+  { id: 'mastery', title: '熟练度', goal: '调整 stout 的熟练度', instruction: '点击 stout 右侧的五个圆点，拖动滑块或使用左右方向键。', hint: '在个人词库中，调整熟练度后需要保存修改。' },
 ] as const
-export type GuideTask = typeof GUIDE_STEPS[number]['id']
+
+export type GuideTask = typeof LESSONS[number]['id']
+export type GuidePractice = {
+  id: GuideTask
+  report: (completed: boolean, feedback: string) => void
+  preview: boolean
+  previewLevel?: number
+}
 
 /** Temporary examples for the real management UI; never saved or imported. */
 export function createGuideLibrary(): LibraryState {

@@ -32,7 +32,7 @@ try {
       state.words[id]={id,text:i<examples.length?text:text+' '+i,gloss,meanings:[],addedAt:2000-i,groupId,source:'manual'}
       state.groups[groupId]??={id:groupId,manual:false,wordIds:[],createdAt:1}
       state.groups[groupId].wordIds.push(id)
-      state.stats[id]={level:i%6,correct:2,wrong:0}
+      state.stats[id]={level:i%6,correct:2,wrong:0,lastSeen:Date.now()-86400000,dueAt:Date.now()}
     }
     state.synonymSets.quiet={id:'quiet',name:'平静',nameSource:'manual',wordIds:['w2','w3'],notes:'',createdAt:1}
     for(let i=0;i<14;i++){
@@ -48,7 +48,24 @@ try {
   })
   await page.goto(origin)
   await page.locator('.activity [role=img]').waitFor()
-  const viewports=[[390,844,1],[780,800,2],[1024,768,3],[1360,900,3],[1440,900,4],[1920,1080,4],[2560,1440,5]]
+  const home = await page.evaluate(()=>{
+    const grid = document.querySelector('.today-grid')
+    const book = document.querySelector('.topbar h1 svg.reicon')
+    const styles = getComputedStyle(grid)
+    return {
+      gap:styles.gap,
+      width:getComputedStyle(document.querySelector('main')).maxWidth,
+      bare:[...grid.children].every(node=>{
+        const s=getComputedStyle(node)
+        return s.borderWidth==='0px' && s.backgroundColor==='rgba(0, 0, 0, 0)' &&
+          s.backgroundImage==='none' && s.boxShadow==='none'
+      }),
+      book:[book.getBoundingClientRect().width,book.getBoundingClientRect().height,
+        book.getAttribute('viewBox'),getComputedStyle(book).backgroundColor],
+    }
+  })
+  assert.deepEqual(home,{gap:'56px 64px',width:'1400px',bare:true,book:[24,24,'-4 -4 32 32','rgba(0, 0, 0, 0)']})
+  const viewports=[[390,844,2],[780,800,2],[1024,768,2],[1119,800,2],[1120,800,3],[1360,900,3],[1440,900,3],[1839,1080,3],[1840,1080,4],[1920,1080,4],[2560,1440,4]]
   for(const mode of ['today','manage']){
     await page.locator('[data-guide=nav-'+mode+']').click()
     if(mode==='manage')await page.locator('.management-masonry[data-packed]').waitFor()
@@ -60,7 +77,9 @@ try {
         const rects = [...document.querySelectorAll('[data-card-id]')].map(c=>c.getBoundingClientRect())
         const right = [...document.querySelectorAll('button,[aria-current=date],.management-card')].filter(el=>el.getBoundingClientRect().right>innerWidth+1)
         return {overflow:document.documentElement.scrollWidth-innerWidth, right:right.length, count:rects.length,
-          columns:frame?Number(getComputedStyle(frame).getPropertyValue('--masonry-columns')):null,
+          columns:new Set(rects.map(r=>r.x)).size,
+          gap:frame?getComputedStyle(frame).gap:null,
+          padding:frame?getComputedStyle(frame.firstElementChild).padding:null,
           overlap:rects.some((r,i)=>rects.slice(i+1).some(s=>r.top<s.bottom&&s.top<r.bottom&&r.left<s.right&&s.left<r.right))}
       })
       console.log(mode,width,audit)
@@ -71,9 +90,34 @@ try {
       if(mode==='manage'){
         assert.equal(audit.columns,columns)
         assert.equal(audit.count,60)
+        assert.equal(audit.gap,'24px')
+        assert.equal(audit.padding,'24px')
       }
     }
   }
+  const tags=await page.locator('.management-card .relation-tag').evaluateAll(nodes=>
+    [...new Set(nodes.map(node=>getComputedStyle(node).color))])
+  assert.deepEqual(tags,['rgb(142, 142, 147)'])
+  await page.locator('[data-guide=nav-settings]').click()
+  const radio=page.locator('.provider-row > button:first-child').nth(1)
+  await radio.waitFor()
+  assert.equal(await radio.evaluate(el=>getComputedStyle(el).borderColor),'rgb(142, 142, 147)')
+  await page.locator('[data-guide=nav-quiz]').click()
+  const axis = page.locator('.review-charts .recharts-yAxis text')
+  await axis.first().waitFor()
+  for (const width of [780,1120,1840]) {
+    await page.setViewportSize({width,height:900})
+    await page.waitForTimeout(300)
+    const ticks = await axis.evaluateAll(nodes=>nodes.map(node=>{
+      const bounds = node.getBoundingClientRect()
+      const svg = node.ownerSVGElement.getBoundingClientRect()
+      return {text:node.textContent,inset:bounds.left-svg.left,top:bounds.top-svg.top,bottom:svg.bottom-bounds.bottom}
+    }))
+    assert.ok(ticks.some(t=>t.text==='1500'))
+    assert.ok(ticks.every(t=>t.inset>=8 && t.top>=0 && t.bottom>=0),JSON.stringify(ticks))
+    assert.equal(await page.locator('.quiz-start-panel > button').evaluate(b=>getComputedStyle(b).color),'rgb(24, 24, 24)')
+  }
+  await page.locator('[data-guide=nav-manage]').click()
   assert.equal(await page.locator('.management-filters [aria-pressed=true]').innerText(),'全部')
   assert.equal(await page.locator('[data-card-kind=isolated] .relation-tag,[data-card-kind=shape] h3').count(),0)
   assert.equal(await page.locator('[data-card-kind=synonym] h3').innerText(),'平静')
@@ -84,6 +128,30 @@ try {
   await page.locator('.management-sticky input').press('Enter')
   await page.getByText('「lucid」已在词库中').waitFor()
   await page.setViewportSize({width:1360,height:900})
+  await page.waitForTimeout(320)
+  const motion=await page.evaluate(async()=>{
+    const frame=()=>new Promise(requestAnimationFrame)
+    const bar=document.querySelector('.masthead')
+    const sticky=document.querySelector('.management-sticky-inner')
+    const card=document.querySelector('.management-card')
+    const first=card.getBoundingClientRect().top+scrollY
+    const errors=[]
+    for(const y of [80,16]){
+      scrollTo(0,y)
+      let previous=bar.getBoundingClientRect().height
+      const start=performance.now()
+      do {
+        await frame()
+        const {height, bottom}=bar.getBoundingClientRect()
+        if(Math.abs(sticky.getBoundingClientRect().top-bottom)>1 ||
+          Math.abs(card.getBoundingClientRect().top+scrollY-first)>1 ||
+          (y===80 ? height>previous : height<previous)) errors.push({y,height,previous})
+        previous=height
+      } while(performance.now()-start<300)
+    }
+    return errors
+  })
+  assert.deepEqual(motion,[])
   for(const y of [70,75,45,25,20,45,530]){
     await page.evaluate(y=>scrollTo(0,y),y)
     await page.waitForTimeout(300)

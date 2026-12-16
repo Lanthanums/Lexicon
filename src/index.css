@@ -11,8 +11,10 @@
     --card-foreground: 0 0% 9.41%;
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 9.41%;
-    --primary: 178 32% 32%;
-    --primary-foreground: 0 0% 100%;
+    /* #A3C9C2 for surfaces and indicators. Use dark text on light backgrounds. */
+    --primary: 168.9474 26.0274% 71.3725%;
+    --action-text: var(--foreground);
+    --primary-foreground: 0 0% 9.41%;
     --secondary: 0 0% 92%;
     --secondary-foreground: 0 0% 9.41%;
     --muted: 0 0% 96%;
@@ -23,7 +25,7 @@
     --destructive-foreground: 0 0% 100%;
     --border: 0 0% 90%;
     --input: 0 0% 84%;
-    --ring: 178 32% 32%;
+    --ring: var(--primary);
     --radius: 12px;
     /* design-engineering motion tokens */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
@@ -33,24 +35,22 @@
   :root.dark {
     color-scheme: dark;
     --background: 0 0% 9%;
-    --foreground: 0 0% 94%;
+    --foreground: 0 0% 94.90%;
     --card: 0 0% 14%;
-    --card-foreground: 0 0% 94%;
+    --card-foreground: 0 0% 94.90%;
     --popover: 0 0% 14%;
-    --popover-foreground: 0 0% 94%;
-    --primary: 178 30% 68%;
-    --primary-foreground: 0 0% 9%;
+    --popover-foreground: 0 0% 94.90%;
+    --action-text: var(--primary);
     --secondary: 0 0% 22%;
-    --secondary-foreground: 0 0% 94%;
+    --secondary-foreground: 0 0% 94.90%;
     --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 71%;
+    --muted-foreground: 240 2.26% 56.67%;
     --accent: 0 0% 22%;
-    --accent-foreground: 0 0% 94%;
-    --destructive: 0 0% 94%;
+    --accent-foreground: 0 0% 94.90%;
+    --destructive: 0 0% 94.90%;
     --destructive-foreground: 0 0% 9%;
     --border: 0 0% 24%;
     --input: 0 0% 32%;
-    --ring: 178 30% 68%;
     --radius: 12px;
   }
 }
@@ -81,13 +81,13 @@
   }
   button:focus-visible, a:focus-visible, summary:focus-visible {
     outline: 2px solid hsl(var(--ring));
-    outline-offset: 3px;
+    outline-offset: 4px;
   }
   ::selection { background: hsl(var(--primary) / 0.23); }
 }
 
 @layer components {
-  .settings-layout { @apply mx-auto flex max-w-4xl flex-col gap-12; }
+  .settings-layout { @apply mx-auto flex max-w-[840px] flex-col gap-14; }
   .settings-card { @apply min-w-0; }
   .settings-title { @apply flex items-center gap-3; }
   .settings-title > svg { @apply shrink-0 text-muted-foreground; }
@@ -133,7 +133,7 @@
   .quiz-gloss-toggle { @apply mt-2 text-xs text-primary underline-offset-2 hover:underline; }
   .quiz-prompt-text[data-with-pos] .quiz-gloss-toggle { margin-left: 3.75rem; }
   .quiz-sense-label { @apply text-[0.85em] text-muted-foreground; }
-  .quiz-pos { @apply inline-flex shrink-0 items-center rounded-md bg-secondary px-2 py-px text-xs font-medium leading-5 text-secondary-foreground; }
+  .quiz-pos { @apply inline-flex shrink-0 items-center text-xs italic leading-5 text-muted-foreground; }
   .quiz-prompt-word > p:first-child { font-size: clamp(2.5rem, 5vw, 3.5rem); line-height: 1.15; letter-spacing: -.01em; }
   .quiz-prompt-phonetic { @apply mt-2 text-sm text-muted-foreground; }
 
@@ -141,11 +141,11 @@
   .quiz-options { display: grid; gap: .75rem; }
   .quiz-option { @apply flex min-h-16 min-w-0 items-center gap-4 rounded-xl bg-muted px-4 py-3 text-left transition-colors duration-150; overflow-wrap: anywhere; }
   .quiz-option[data-state='idle']:hover { @apply border-primary/40 bg-accent; }
-  .quiz-option[data-state='answer'] { @apply border-primary bg-primary/10 text-primary; }
+  .quiz-option[data-state='answer'] { @apply bg-primary/20 text-foreground; }
   .quiz-option[data-state='chosen'] { @apply border-destructive bg-destructive/10 text-destructive; }
   .quiz-option[data-state='muted'] { @apply opacity-50; }
   .quiz-option-key { @apply inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-sm text-muted-foreground; }
-  .quiz-option[data-state='answer'] .quiz-option-key { @apply border-primary/60 text-primary; }
+  .quiz-option[data-state='answer'] .quiz-option-key { @apply font-semibold text-foreground; }
   .quiz-option[data-state='chosen'] .quiz-option-key { @apply border-destructive/60 text-destructive; }
   .quiz-option-gloss { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; line-height: 1.6; }
   .quiz-gloss-compact { min-width: 0; }
@@ -157,9 +157,7 @@
   .quiz-review-gloss { @apply mt-2 text-sm leading-relaxed; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 
   /* One feedback strip under the answer: what was right, and the way on. */
-  .quiz-feedback { @apply mt-4 flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between; }
-  .quiz-feedback[data-tone='wrong'] { @apply border-destructive/25 bg-destructive/5; }
-  .quiz-feedback[data-tone='right'] { @apply border-primary/25 bg-primary/5; }
+  .quiz-feedback { @apply mt-4 flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between; }
   .quiz-feedback.quiz-feedback-stack { @apply items-stretch sm:flex-col sm:items-stretch; }
   .quiz-setup-layout {
     display: grid;
@@ -171,12 +169,14 @@
   .quiz-mode-notice { grid-area: notice; }
   .quiz-start-panel { grid-area: start; }
   .quiz-setup-layout:not(:has(.quiz-mode-notice)) { grid-template-areas: "label" "modes" "start"; }
-  @media (min-width: 1200px) {
-    .quiz-setup-layout {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      grid-template-areas: "label ." "modes start" "notice .";
+  @media (min-width: 1024px) {
+    .quiz-setup-layout, .review-charts {
+      grid-template-columns: minmax(0, 1.55fr) minmax(352px, 1fr);
     }
-    .quiz-setup-layout:not(:has(.quiz-mode-notice)) { grid-template-areas: "label ." "modes start"; }
+    .quiz-setup-layout { grid-template-areas: "label start" "modes start" "notice ."; }
+    .quiz-setup-layout:not(:has(.quiz-mode-notice)) { grid-template-areas: "label start" "modes start"; }
+    .quiz-start-panel > div:first-child > div { gap: 24px; }
+    .quiz-start-panel label { line-height: 28px; }
   }
   @media (min-width: 768px) {
     .quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -197,33 +197,6 @@
   }
 }
 
-/* Optical vertical centering for toasts: CJK glyph ink sits high in the
-   line box, so geometric centering reads as "text floats upward".
-   Shift content down 2px by trading bottom padding for top padding.
-   (element+attribute selector outranks sonner's own [data-sonner-toast]) */
-li[data-sonner-toast][data-styled='true'] {
-  padding-top: 18px;
-  padding-bottom: 14px;
-}
-
-/* The description line ships in a faint muted gray that is hard to read —
-   match the title's foreground color instead. */
-li[data-sonner-toast][data-styled='true'] [data-description] {
-  color: var(--normal-text);
-}
-
-/* Top notification entrance — slides down from above, never touches layout */
-.notice-in {
-  transition:
-    opacity 240ms var(--ease-out-strong),
-    translate 240ms var(--ease-out-strong);
-
-  @starting-style {
-    opacity: 0;
-    translate: 0 -10px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pressable:active { transform:none; }
 }
@@ -236,8 +209,6 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   .management-sort { min-width: 0; width: min(100%, 13rem); max-width: 100%; }
   .management-sort [data-slot=select-value] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .management-card { transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease; }
-  .management-word { transition: background-color 140ms ease, box-shadow 140ms ease; }
-  .management-word:hover { background: hsl(var(--muted) / .65); }
   .management-card.is-dragging, .management-word.is-dragging { opacity: .45; }
   @media (max-width: 900px) { .settings-control-select { width: 100%; justify-content: flex-start; margin-left: 0; } }
 }
@@ -312,7 +283,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   border-radius: 8px;
   background: hsl(var(--card) / .78);
 }
-.drop-zone small { font-size: 14px; font-weight: 500; color: hsl(var(--primary)); }
+.drop-zone small { font-size: 14px; font-weight: 500; color: hsl(var(--action-text)); }
 
 .drop-zone-overlay[data-compact='true'] .drop-zone-label {
   grid-auto-flow: column;
@@ -330,29 +301,21 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   .drop-zone-grid, .drop-zone::before { transition: none; }
 }
 
-/* Undo remains reachable while a modal locks background pointer interaction. */
-[data-sonner-toaster] { pointer-events: auto; }
-[data-sonner-toast][data-visible='true'][data-removed='false'] { pointer-events: auto; }
-
-
 [data-list-drop-target], [data-search-result], .management-card {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 96px;
 }
 .management-masonry {
-  --masonry-columns: 1;
-  --masonry-gap: clamp(14px, 1.1vw, 26px);
+  --masonry-columns: 2;
+  --masonry-gap: 24px;
   display: grid;
   position: relative;
   gap: var(--masonry-gap);
   grid-template-columns: repeat(var(--masonry-columns), minmax(0, 1fr));
   align-items: start;
 }
-@media (min-width:680px) { .management-masonry { --masonry-columns: 2; } }
-@media (min-width:1024px) { .management-masonry { --masonry-columns: 3; } }
-@media (min-width:1440px) { .management-masonry { --masonry-columns: 4; } }
-@media (width > 1920px) { .management-masonry { --masonry-columns: 5; } }
-@media (min-width:1100px) and (max-width:1320px) { .guide-practice .management-masonry { --masonry-columns: 2; } }
+@media (min-width:1120px) { .management-masonry { --masonry-columns: 3; } }
+@media (min-width:1840px) { .management-masonry { --masonry-columns: 4; } }
 .management-masonry[data-packed] > .management-card {
   --masonry-step: calc((100% + var(--masonry-gap)) / var(--masonry-columns));
   position: absolute;
@@ -363,8 +326,9 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 
 .library-surface { overflow-anchor:none; }
 .management-sticky {
-  /* At scrollY=24 the resting edge (56+8) still reaches the 40px bar. */
-  margin-top: calc(8px - var(--space));
+  /* Start at the smallest header height even during a fast scroll to 0.
+     Sticky top tracks the animated header, the card grid stays in flow. */
+  margin-top: calc(-16px - var(--space));
   min-width: 0;
   position: sticky;
   top: var(--nav-height);
@@ -380,8 +344,8 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  padding-block: calc(var(--space) - 4px) 16px;
+  gap: 32px;
+  padding-block: var(--space) 16px;
   transition: padding 200ms ease-out, gap 200ms ease-out;
   pointer-events: auto;
 }
@@ -389,23 +353,14 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 -10px;
+  inset: 0 -8px;
   pointer-events: none;
   background: hsl(var(--background));
 }
-[data-compact] .management-sticky-inner { gap: 6px; padding-block: 6px 8px; }
-[data-compact] .management-sticky-inner::before {
-  box-shadow: 0 1px hsl(var(--foreground) / .07), 0 12px 16px -12px rgb(0 0 0 / .28);
-}
-.management-sticky-inner::after {
-  content:''; position:absolute; top:100%; inset-inline:-10px; height:15px;
-  background:linear-gradient(hsl(var(--background) / .76),transparent);
-  pointer-events:none; opacity:0; transition:opacity 200ms ease-out;
-}
-[data-compact] .management-sticky-inner::after { opacity:1; }
+[data-compact] .management-sticky-inner { gap: 8px; padding-block: 8px; }
 .management-sticky-inner form > :is(button,input) { transition:height 200ms ease-out; }
-[data-compact] .management-sticky-inner form > :is(button,input) { height:34px; padding-block:4px; }
-[data-management-word] { scroll-margin-block-start:calc(var(--nav-height) + 122px); }
+[data-compact] .management-sticky-inner form > :is(button,input) { height:36px; padding-block:4px; }
+[data-management-word] { scroll-margin-block-start:calc(var(--nav-height) + 128px); }
 .backup-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; column-gap:48px; row-gap:20px; }
 .backup-primary-actions > button { min-width:120px; }
 .backup-maintenance { display:flex; align-items:center; flex-wrap:wrap; gap:16px 24px; }
@@ -415,7 +370,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 @keyframes page-arrive { from {opacity:.76} to {opacity:1} }
 @keyframes entry-progress-in { from {opacity:0} to {opacity:1} }
 @media (max-width:640px) {
-  .management-sticky-inner { gap:8px; padding-top:8px; }
+  .management-sticky-inner { gap:24px; padding-top:8px; }
   .backup-top { align-items:flex-start; }
   .backup-folder { padding-left:0; }
   .backup-maintenance { gap:16px; }
@@ -438,24 +393,3 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 @keyframes surface-exit { from {opacity:1;scale:1} to {opacity:0;scale:.985} }
 @keyframes veil-enter { from {opacity:0} to {opacity:1} }
 @keyframes veil-exit { from {opacity:1} to {opacity:0} }
-.guided-tour { position:fixed; inset:0; z-index:1000; pointer-events:none; }
-.guide-mask { position:fixed;inset:0;pointer-events:none; }
-.guide-spotlight { position:fixed;border:2px solid hsl(var(--primary));border-radius:12px;box-shadow:0 0 0 4px hsl(var(--primary) / .18);pointer-events:none; }
-.guide-panel { position:fixed;width:min(368px,calc(100vw - 24px));max-height:calc(100svh - 24px);overflow-y:auto;padding:20px;pointer-events:auto;outline:none;transition:opacity 120ms ease; }
-.guide-panel[data-phase=locating] { visibility:hidden;opacity:0;pointer-events:none; }
-.guide-panel[data-phase=leaving] { opacity:0;pointer-events:none; }
-.guide-panel[data-phase=ready] { visibility:visible;opacity:1; }
-.guide-panel:focus-visible { outline:none; }
-.guide-overview { width:min(640px,calc(100vw - 24px)); }
-.guide-practice .management-sticky { display:none; }
-.guide-practice .columns-1 { columns:2; }
-.guide-practice .management-card { padding:16px; }
-@media(min-width:1100px) { .guide-practice {padding-right:390px;} }
-@media(max-width:600px) { .guide-panel:not(.guide-overview) {max-height:min(46svh,380px);padding:16px;} .guide-practice .management-card {padding:12px;} .guide-practice .management-word {padding-block:8px;} }
-
-/* An expanded undo stack must never receive a drag meant for a word underneath it. */
-body:has(.guided-tour, .is-dragging) [data-sonner-toaster],
-body:has(.is-dragging) [data-sonner-toast] {
-  visibility: hidden;
-  pointer-events: none;
-}

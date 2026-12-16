@@ -4,7 +4,7 @@
 
 [简体中文](README_zh.md) · [Downloads](https://github.com/Lanthanums/Lexicon/releases) · [Release guide](docs/RELEASE_NOTES.md)
 
-The current version is **v4.0** (`4.0.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
+The current version is **v4.1** (`4.1.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
 
 ## Your word space
 
@@ -19,17 +19,17 @@ The current version is **v4.0** (`4.0.0`). The interface is in Chinese, with lig
 
 For a packaged Windows build, download the version you want from [Releases](https://github.com/Lanthanums/Lexicon/releases). Use the installer, or fully extract the portable archive and run `Lexicon.exe` inside its application folder. Close older instances first.
 
-1. Open **录入与管理词汇** and enter a word. To add several, separate them with semicolons, for example `effluent;affluent;effulgent`. Chinese semicolons and pasted lines also work. Each query handles up to 100 words and leaves the rest in the input field. Case, fullwidth characters and curly apostrophes are normalised for duplicate detection.
+1. Open **词库** and enter a word. To add several, separate them with semicolons, for example `effluent;affluent;effulgent`. Chinese semicolons and pasted lines also work. Each query handles up to 100 words and leaves the rest in the input field. Case, fullwidth characters and curly apostrophes are normalised for duplicate detection.
 2. Review missing definitions or ambiguous grouping choices together, then save the batch. If a reviewed grouping candidate changes, the app asks you to choose again. Cancelling keeps your input and adds nothing.
-3. Organise your words, then open **综合抽查** to practise. Export a JSON backup from **设置与备份** when you want a portable copy of your library.
+3. Organise your words, then open **综合抽查** to practise. Export a JSON backup from **设置** when you want a portable copy of your library.
 
-The first-run guide introduces all four areas and offers four short exercises for less obvious interactions. These run in the real management interface with a temporary example library that is discarded on exit. Skip an exercise, press Escape, or replay the guide from Settings at any time.
+The first-run guide introduces all four areas. Choose a lesson to practice grouping words, merging groups, reordering members or adjusting mastery. Each lesson uses the actual controls and a temporary library. Preview a gesture, retry it or skip it. Press Escape to return to your page. Reopen the lesson directory from Settings or the top-right menu.
 
 ## Organise words and relationships
 
-The library uses blue labels for spelling groups, teal for synonym groups, grey for isolated words and amber for custom groups. Each label also names the relationship. A word can appear in several synonym groups for different senses, alongside up to one spelling group and one custom group. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
+Neutral text labels identify spelling, synonym and custom groups. A word can appear in several synonym groups for different senses, alongside up to one spelling group and one custom group. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
 
-Hover or focus a card to edit or retry a lookup. Cards show words, phonetics, one-line collapsible definitions and five mastery dots. The pencil opens a unified editor for names, notes, type, members, order and word details. Expand a member to edit definitions, phonetics, usage and examples. The list view shows each word once with its memberships and sorting controls. Both views paginate large libraries. Search by spelling, definition or group name and jump to the result. The input and toolbar stay visible in a compact layout while you scroll.
+Hover or focus a card to edit or retry a lookup. Cards show words, phonetics, expandable definitions and five mastery dots. The pencil opens a unified editor for names, notes, type, members, order and word details. Expand a member to edit definitions, phonetics, usage and examples. The list view shows each word once with its memberships and sorting controls. Both views paginate large libraries. Search by spelling, definition or group name and jump to the result. The input and toolbar stay visible in a compact layout while you scroll.
 
 | Less obvious interaction | Result |
 | --- | --- |

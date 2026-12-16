@@ -68,7 +68,7 @@ try {
   await page.getByRole('button',{name:'新建词组'}).click()
   const dialog = page.getByRole('dialog')
   await checkStaticText(dialog.getByRole('heading').first())
-  const notes = dialog.getByPlaceholder('添加笔记')
+  const notes = dialog.getByPlaceholder('笔记',{exact:true})
   await notes.fill('draft')
   await notes.press('Control+a')
   assert.deepEqual(await notes.evaluate(node => [node.selectionStart,node.selectionEnd]), [0,5])
@@ -76,15 +76,139 @@ try {
   await dialog.getByRole('button',{name:'取消',exact:true}).click()
   if (await page.getByRole('alertdialog').count()) await page.getByRole('button',{name:'放弃更改'}).click()
   await dialog.waitFor({state:'detached'})
+  const searchButton = page.getByRole('button', { name: '搜索词库' })
+  // Restoring input focus after a notice must not cancel another control's hover.
+  await entry.blur()
+  await searchButton.hover()
+  await entry.focus()
+  const hint = page.getByRole('tooltip', { name: '搜索词库' })
+  await hint.waitFor()
+  await page.keyboard.press('Escape')
+  await hint.waitFor({ state: 'detached' })
   for (const query of ['sam','样例']) {
     await page.getByRole('button', { name: '搜索词库' }).click()
     const input = page.getByRole('textbox', { name: '搜索关键词' })
     if (query === '样例') assert.equal(await input.inputValue(), 'sam')
     await input.fill(query)
-    await page.locator('[data-search-result]').waitFor()
-    await input.press('Escape')
+    const result = page.locator('[data-search-result]')
+    await result.waitFor()
+    assert.equal(await result.locator('mark').textContent(), query)
+    await input.press('ArrowDown')
+    assert.deepEqual(await result.evaluate(n => [
+      n === document.activeElement, getComputedStyle(n).boxShadow, getComputedStyle(n).outlineStyle,
+    ]), [true, 'none', 'none'])
+    await page.keyboard.press(query === 'sam' ? 'Escape' : 'Enter')
     await page.getByRole('dialog').waitFor({state:'detached'})
   }
+  const located = page.locator('[data-located] .word-headword')
+  await located.waitFor()
+  assert.equal(await located.textContent(), 'sample')
+  assert.ok(await located.evaluate(n =>
+    getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+    n.getBoundingClientRect().width < n.closest('[data-management-word]').clientWidth))
+  await located.waitFor({state: 'detached'})
+  await nav.getByRole('button', { name: '设置与备份' }).click()
+  // Use an isolated library so moving a word leaves a real source group behind.
+  const fixture = {words: {}, groups: {}, stats: {}}
+  const samples = ['adapt','adept','adopt','apple','beach','clock','door','entry','floor','grape','home','ice']
+  for (let i = 0; i < 65; i++) samples.push('lookup' + String.fromCharCode(97 + Math.floor(i/26), 97 + i%26))
+  for (const [i, text] of samples.entries()) {
+    const groupId = i < 3 ? 'source' : text
+    fixture.words[text] = { id: text, text, groupId, gloss: text === 'apple' ? '苹果' : text,
+      phonetic: text === 'adapt' ? '/əˈdæpt/' : '', meanings: [], source: 'manual', addedAt: i + 1 }
+    fixture.groups[groupId] ??= { id: groupId, wordIds: [], createdAt: i + 1, manual: false }
+    fixture.groups[groupId].wordIds.push(text)
+  }
+  await importBrowserFixture(page, 'picker.json', fixture)
+  await nav.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.getByRole('button', { name: '新建词组' }).click()
+  const search = dialog.getByPlaceholder('搜索单词、音标或释义')
+  const create = dialog.getByRole('button', { name: '创建关系组' })
+  const candidates = dialog.getByRole('group', { name: '候选词' })
+  await dialog.getByText('成员 · 0 / 2').waitFor()
+  await page.mouse.move(0,0)
+  assert.equal(await create.isDisabled(), true)
+  assert.doesNotMatch(await dialog.innerText(), /收起添加|独立单词|另有|可选|还没有成员/)
+  assert.equal(await dialog.locator('textarea').count(), 0)
+  assert.equal(await search.evaluate(el => el.getBoundingClientRect().left -
+    el.previousElementSibling.getBoundingClientRect().right), 12)
+  await dialog.getByRole('radio', { name: '形近组' }).press('ArrowRight')
+  await dialog.getByText('新建近义组').waitFor()
+  await dialog.getByRole('radio', { name: '自定义组' }).click()
+  await dialog.getByText('新建自定义组').waitFor()
+  await dialog.getByRole('radio', { name: '形近组' }).click()
+  await search.fill('dæpt')
+  assert.equal(await candidates.getByRole('button').count(), 1)
+  await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  assert.equal(await dialog.locator('.member-chip').count(), 0)
+  await search.press('Enter')
+  await dialog.getByText('成员 · 1 / 2').waitFor()
+  assert.equal(await create.isDisabled(), true)
+  await dialog.getByRole('button', { name: '移出「adapt」' }).click()
+  await search.fill('ad')
+  await search.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), '添加 adapt')
+  await page.keyboard.press('Enter')
+  await search.fill('苹果')
+  await candidates.getByRole('button', { name: '添加 apple' }).click()
+  await dialog.getByText('成员 · 2', { exact: true }).waitFor()
+  await search.fill('')
+  assert.equal(await create.isEnabled(), true)
+  await dialog.getByRole('button', { name: '编辑「apple」' }).press('ArrowUp')
+  for (const [width,height] of [[780,620],[1280,900]]) {
+    await page.setViewportSize({width,height})
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.member-candidates')
+      return list.clientHeight > 0 && list.clientHeight % list.firstElementChild.offsetHeight === 0
+    })
+    assert.deepEqual(await dialog.evaluate(d => [d.clientHeight === d.scrollHeight,
+      ...Array.from(d.querySelectorAll('*')).filter(n => n.scrollHeight > n.clientHeight &&
+        ['auto','scroll'].includes(getComputedStyle(n).overflowY)).map(n => n.className)]), [true,'member-candidates'])
+  }
+  await dialog.getByPlaceholder('组名', { exact: true }).fill('新组')
+  await notes.fill('测试笔记')
+  await create.click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.adapt.groupId !== 'source')
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')))
+  const group = saved.groups[saved.words.adapt.groupId]
+  assert.deepEqual(group.wordIds, ['apple','adapt'])
+  assert.deepEqual(saved.groups.source.wordIds, ['adept','adopt'])
+  assert.equal(group.notes, '测试笔记')
+  assert.equal(group.name, '新组')
+
+  const front = page.locator('[data-sonner-toast][data-front=true][data-removed=false]')
+  const undo = front.getByRole('button', { name: '撤销', exact: true })
+  await undo.waitFor()
+  assert.deepEqual(await front.evaluate(n => {
+    const icon = n.querySelector('[data-icon]')
+    return [getComputedStyle(n).gap, getComputedStyle(n).fontSize, icon.offsetWidth, icon.offsetHeight,
+      getComputedStyle(n.querySelector('[data-action]')).backgroundColor]
+  }), ['12px','14px',24,24,'rgb(163, 201, 194)'])
+  await undo.click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.adapt.groupId === 'source')
+
+  // A notice must not block search pagination or close its dialog when dismissed.
+  await page.setViewportSize({width:780,height:620})
+  await entry.fill('apple')
+  await entry.press('Enter')
+  await front.getByText('「apple」已在词库中').waitFor()
+  await page.getByRole('button', { name: '搜索词库' }).click()
+  await dialog.getByRole('textbox', { name: '搜索关键词' }).fill('lookup')
+  const next = dialog.getByRole('button', { name: '下一页' })
+  await next.waitFor()
+  const box = await next.boundingBox()
+  assert.ok(box.y + box.height < (await front.boundingBox()).y)
+  await next.click()
+  await dialog.getByText('2 / 2', { exact: true }).waitFor()
+  await front.hover()
+  await front.locator('[data-close-button]').click()
+  assert.ok(await dialog.isVisible())
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'detached'})
+  await page.setViewportSize({width:1280,height:900})
   await nav.getByRole('button', { name: '设置与备份' }).click()
   await page.getByRole('button', { name: /^深色 / }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
@@ -100,7 +224,7 @@ try {
     localStorage.getItem('lexicon-unreadable-original'),
   ]), ['{corrupt', '{corrupt'])
   assert.deepEqual(pageErrors, [])
-  console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, theme persistence and unreadable mirror recovery passed.')
+  console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, group editing, toast undo, search pagination, theme persistence and unreadable mirror recovery passed.')
 } finally {
   try {
     await browser?.close()

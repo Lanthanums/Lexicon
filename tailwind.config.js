@@ -6,6 +6,7 @@ module.exports = {
     extend: {
       fontFamily: { sans: ['"Geist Variable"', '"Segoe UI"', '"Microsoft YaHei"', 'sans-serif'] },
       fontSize: { xs: ['14px', '20px'] },
+      textColor: { primary: { DEFAULT: "hsl(var(--action-text))", foreground: "hsl(var(--primary-foreground))" } },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -46,7 +47,7 @@ module.exports = {
         lg: "12px", xl: "16px", "2xl": "20px", "3xl": "24px",
       },
       boxShadow: {
-        xs: "none", sm:"none", lg:"0 8px 24px rgb(0 0 0 / 0.08)", "2xl":"none",
+        xs: "none", sm:"none", md:"0 4px 16px rgb(0 0 0 / 0.08)", xl:"0 8px 24px rgb(0 0 0 / 0.08)", lg:"0 8px 24px rgb(0 0 0 / 0.08)", "2xl":"none",
       },
     },
   },

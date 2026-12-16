@@ -34,22 +34,28 @@ async function checkQuizSetup(theme) {
       return {x, y, width, height}
     }))
     assert.equal(buttons.length, 6)
-    for (let row = 0; row < 3; row++) {
-      const [left, right] = buttons.slice(row * 2, row * 2 + 2)
-      assert.equal(left.y, right.y)
-      assert.ok(Math.abs(left.width - right.width) < 1)
-      assert.equal(left.height, right.height)
-      assert.ok(right.x > left.x)
-      if (row > 0) assert.ok(left.y > buttons[(row - 1) * 2].y)
-    }
+    const columns = width >= 640 ? 3 : 2
+    const first = buttons[0]
+    buttons.forEach((button, i) => {
+      assert.ok(Math.abs(button.width - first.width) < 1)
+      assert.equal(button.height, first.height)
+      assert.equal(button.y, buttons[i - i % columns].y)
+      if (i % columns) assert.ok(Math.abs(button.x - buttons[i-1].x - buttons[i-1].width - 16) < 1)
+      if (i >= columns) assert.equal(button.y - buttons[i-columns].y, first.height + 16)
+    })
     const modeBounds = await modes.boundingBox()
     const panelBounds = await panel.boundingBox()
     const label = await page.locator('#quiz-mode-label').boundingBox()
-    assert.ok(modeBounds.y - label.y - label.height >= 12)
-    if (width >= 1200) {
-      assert.ok(Math.abs(modeBounds.y - panelBounds.y) < 1)
-      assert.ok(Math.abs(modeBounds.height - panelBounds.height) < 1)
-      assert.ok(panelBounds.x > modeBounds.x + modeBounds.width)
+    assert.equal(modeBounds.y - label.y - label.height, 24)
+    if (width >= 1024) {
+      const scope = await page.locator('#quiz-scope').boundingBox()
+      const count = await page.locator('#quiz-count').boundingBox()
+      const start = await panel.locator(':scope > button').boundingBox()
+      assert.equal(modeBounds.y, scope.y)
+      assert.equal(scope.x, start.x)
+      assert.ok(Math.abs(count.x + count.width - start.x - start.width) < 1)
+      assert.equal(start.y + start.height, modeBounds.y + modeBounds.height)
+      assert.equal(panelBounds.x - modeBounds.x - modeBounds.width, 64)
     } else {
       assert.ok(panelBounds.y - modeBounds.y - modeBounds.height >= 12)
     }
@@ -200,7 +206,7 @@ async function launch() {
   await importBrowserFixture(page, 'layout-fixture.json', fixture)
   await nav('综合抽查')
   await checkQuizSetup('light')
-  check('Six modes form a 2×3 grid, the start panel aligns on desktop, and forecast empty states have breathing room in both themes')
+  check('Six modes form a responsive 3×2 grid, the start panel aligns on desktop, and forecast empty states have breathing room in both themes')
   await nav('设置与备份')
   for (const width of [820, 390]) {
     await page.setViewportSize({ width, height: 900 }); await noOverflow(); await shot('21-settings-light-' + width)
@@ -220,7 +226,7 @@ async function launch() {
   await page.getByRole('button', { name: /^浅色 / }).click(); await dark(false)
   await nav('录入与管理词汇')
   await checkSticky('light')
-  check('Sticky entry and library toolbar retain their dimensions while a feathered, click-through blur covers the scrolling cards')
+  check('Sticky entry and library toolbar condense inside a stable frame with a click-through background')
   await nav('设置与备份')
   await page.getByRole('button', { name: /^深色 / }).click(); await dark(true)
   for (const name of ['今日学习', '录入与管理词汇', '综合抽查', '设置与备份']) {

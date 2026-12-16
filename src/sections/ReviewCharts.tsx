@@ -47,7 +47,7 @@ function ForecastTooltip({
   const day = payload?.[0]?.payload
   if (!active || !day) return null
   return (
-    <div className="min-w-44 rounded-lg border bg-background/95 p-3 text-xs shadow-xl backdrop-blur">
+    <div className="chart-hint">
       <p className="font-medium">
         {day.label}
         <span className="ml-2 font-normal text-muted-foreground">{day.key}</span>
@@ -109,7 +109,7 @@ function PieTooltip({
   if (!active || !item) return null
   const percent = total > 0 ? Math.round((item.value / total) * 100) : 0
   return (
-    <div className="rounded-lg border bg-background/95 px-3 py-2 text-xs shadow-xl backdrop-blur">
+    <div className="chart-hint">
       <p className="flex items-center gap-2 font-medium">
         <span
           className="size-2 rounded-full"
@@ -126,7 +126,7 @@ function PieTooltip({
 
 function LegendDot({ color, label, hint }: { color: string; label: string; hint: string }) {
   return (
-    <span className="inline-flex items-center gap-2" title={hint}>
+    <span className="inline-flex items-center gap-2" data-hint={hint}>
       <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
       <span>{label}</span>
     </span>
@@ -145,7 +145,7 @@ function ChartEmpty({
   return (
     <div className="flex min-h-56 flex-1 flex-col items-center justify-center  px-6 text-center">
       <Icon className="size-7 text-primary/50" strokeWidth={1.5} />
-      <p className="mt-3 text-sm text-muted-foreground" title={text}>{title}</p>
+      <p className="mt-3 text-sm text-muted-foreground" data-hint={text}>{title}</p>
 
     </div>
   )
@@ -179,7 +179,7 @@ export default function ReviewCharts() {
   const hasForecast = forecast.hasWords && forecast.hasPlan
 
   return (
-    <section aria-label="学习统计" className="grid gap-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <section aria-label="学习统计" className="review-charts grid gap-16">
         {/* forecast */}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -223,7 +223,7 @@ export default function ReviewCharts() {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={forecast.days}
-                    margin={{ top: 8, right: 12, bottom: 0, left: -16 }}
+                    margin={{ top: 12, right: 24, bottom: 4, left: 8 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -235,13 +235,14 @@ export default function ReviewCharts() {
                       tick={AXIS_TICK}
                       tickLine={false}
                       axisLine={{ stroke: 'hsl(var(--border))' }}
-                      dy={6}
+                      tickMargin={8}
                     />
                     <YAxis
                       tick={AXIS_TICK}
                       tickLine={false}
                       axisLine={false}
-                      width={38}
+                      tickMargin={8}
+                      width={16 + 12 * String(forecast.totalWords).length}
                       allowDecimals={false}
                       domain={[0, Math.max(1, forecast.totalWords)]}
                     />
@@ -332,7 +333,7 @@ export default function ReviewCharts() {
                     <li
                       key={item.key}
                       className="flex min-w-0 items-center justify-between gap-2"
-                      title={BAND_META.find((band) => band.key === item.key)?.hint}
+                      data-hint={BAND_META.find((band) => band.key === item.key)?.hint}
                     >
                       <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
                         <span

@@ -61,13 +61,13 @@ const LearningCard = memo(function LearningCard() {
     >
       <div className="settings-row">
         <div><h3 className="settings-title"><SlidersHorizontal size={18} />自动分组建议</h3>
-          {enabled && <p className="mt-2 text-xs text-muted-foreground">{addCount} 次录入 · 距下次建议 {untilNext} 次</p>}
+          {enabled && <p className="mt-2 ml-9 text-xs text-muted-foreground">{addCount} 次录入 · 距下次建议 {untilNext} 次</p>}
         </div>
-        <Switch checked={enabled} onCheckedChange={on => { setLearningEnabled(on); toast.info(on ? '分组建议已开启' : '分组建议已关闭') }} aria-label="自动分组建议开关" />
+        <Switch checked={enabled} onCheckedChange={on => { setLearningEnabled(on); toast.info(on ? '分组建议已开启' : '分组建议已关闭', { id: 'learning-enabled' }) }} aria-label="自动分组建议开关" />
       </div>
 
       {traces.length > 0 && (
-        <details className="mt-5">
+        <details className="mt-5 ml-9">
           <summary className="cursor-pointer text-sm font-medium">建议记录（{traces.length}）</summary>
           <Separator className="my-4" />
           <div className="mb-2 flex items-center justify-between">
@@ -265,7 +265,7 @@ const DictProviderCard = memo(function DictProviderCard() {
             >
               <button
                 type="button"
-                title={
+                data-hint={
                   isPrimary
                     ? '当前首选（默认通道）'
                     : p.enabled
@@ -284,15 +284,15 @@ const DictProviderCard = memo(function DictProviderCard() {
                   isPrimary
                     ? 'border-primary'
                     : p.enabled
-                      ? 'pressable border-muted-foreground/40 hover:border-primary/70'
-                      : 'cursor-not-allowed border-muted-foreground/25 opacity-50'
+                      ? 'pressable border-muted-foreground hover:border-foreground'
+                      : 'cursor-not-allowed border-muted-foreground'
                 }`}
               >
                 {isPrimary && (
                   <span className="size-2 rounded-full bg-primary" />
                 )}
               </button>
-              <span className="min-w-0 flex-1 break-words text-sm" title={providerHint(p)}>{name}</span>
+              <span className="min-w-0 flex-1 break-words text-sm" data-hint={providerHint(p)}>{name}</span>
               {keyBased && (
                 <button
                   className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
@@ -349,17 +349,17 @@ const DictProviderCard = memo(function DictProviderCard() {
         open={keyTarget !== null}
         onOpenChange={(o) => !o && setKeyTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="provider-dialog">
           <DialogHeader>
             <DialogTitle>配置「{keyTarget?.label}」</DialogTitle>
-            <DialogDescription>
-              填入开放平台分配的凭证，保存后自动启用并插入到备选链中。
+            <DialogDescription className="sr-only">
+              保存后启用此词典。
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="provider-fields">
             <div className="space-y-2">
               <Label>{keyTarget?.appIdLabel}</Label>
-              <Input
+              <Input aria-label={keyTarget?.appIdLabel}
                 value={appId}
                 onChange={(e) => setAppId(e.target.value)}
                 placeholder="例如 20240101000xxxxxx"
@@ -367,7 +367,7 @@ const DictProviderCard = memo(function DictProviderCard() {
             </div>
             <div className="space-y-2">
               <Label>{keyTarget?.apiKeyLabel}</Label>
-              <Input
+              <Input aria-label={keyTarget?.apiKeyLabel}
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
@@ -377,7 +377,7 @@ const DictProviderCard = memo(function DictProviderCard() {
           </div>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               className="pressable"
               onClick={() => setKeyTarget(null)}
             >
@@ -392,18 +392,17 @@ const DictProviderCard = memo(function DictProviderCard() {
 
       {/* custom provider dialog */}
       <Dialog open={customOpen} onOpenChange={setCustomOpen}>
-        <DialogContent>
+        <DialogContent className="provider-dialog">
           <DialogHeader>
             <DialogTitle>添加自定义查词 API</DialogTitle>
             <DialogDescription>
-              接口地址中用 {'{word}'} 表示单词，{'{appid}'} 与 {'{key}'}{' '}
-              表示凭证（可选）。自定义接口需使用公共 HTTPS 地址。
+              HTTPS 地址可用 {'{word}'}、{'{appid}'} 和 {'{key}'}。
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="provider-fields">
             <div className="space-y-2">
               <Label>名称</Label>
-              <Input
+              <Input aria-label="名称"
                 value={cLabel}
                 onChange={(e) => setCLabel(e.target.value)}
                 placeholder="例如 我的词典 API"
@@ -411,36 +410,34 @@ const DictProviderCard = memo(function DictProviderCard() {
             </div>
             <div className="space-y-2">
               <Label>接口地址模板</Label>
-              <Input
+              <Input aria-label="接口地址模板"
                 value={cEndpoint}
                 onChange={(e) => setCEndpoint(e.target.value)}
-                placeholder="https://api.example.com/dict?w={word}&appid={appid}&key={key}"
-                className="font-mono text-xs"
+                placeholder="https://api.example.com/dict?w={word}"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label>App ID（可选）</Label>
-                <Input value={cAppId} onChange={(e) => setCAppId(e.target.value)} />
+                <Input aria-label="App ID（可选）" value={cAppId} onChange={(e) => setCAppId(e.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label>密钥（可选）</Label>
-                <Input type="password" value={cKey} onChange={(e) => setCKey(e.target.value)} />
+                <Input aria-label="密钥（可选）" type="password" value={cKey} onChange={(e) => setCKey(e.target.value)} />
               </div>
             </div>
             <div className="space-y-2">
               <Label>释义字段路径（可选）</Label>
-              <Input
+              <Input aria-label="释义字段路径（可选）"
                 value={cGlossPath}
                 onChange={(e) => setCGlossPath(e.target.value)}
-                placeholder="例如 data.translation，留空则自动尝试常见字段"
-                className="font-mono text-xs"
+                placeholder="例如 data.translation"
               />
             </div>
           </div>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               className="pressable"
               onClick={() => setCustomOpen(false)}
             >
@@ -545,13 +542,13 @@ export default function Settings({
           <div><h3 id="shape-settings-title" className="settings-title"><LibraryBig size={18} />形近词分组</h3>
           </div>
           <div className="settings-control space-y-3">
-            <div className="flex items-baseline justify-between"><Label id="threshold-label" title={fuzzyLabel(shown)}>匹配阈值</Label><span className="text-base font-medium tabular-nums">{shown.toFixed(2)}</span></div>
+            <div className="flex items-baseline justify-between"><Label id="threshold-label" data-hint={fuzzyLabel(shown)}>匹配阈值</Label><span className="text-base font-medium tabular-nums">{shown.toFixed(2)}</span></div>
             <Slider aria-labelledby="threshold-label" value={[shown]} min={SHAPE_THRESHOLD.min} max={SHAPE_THRESHOLD.max} step={SHAPE_THRESHOLD.step}
-              onValueChange={([v]) => setDraft(v)} onValueCommit={([v]) => { setThreshold(v); setDraft(null); toast.info(`阈值已调整为 ${v.toFixed(2)}`, { description: '新录入的词将按新阈值归组' }) }} />
+              onValueChange={([v]) => setDraft(v)} onValueCommit={([v]) => { setThreshold(v); setDraft(null); toast.info(`阈值已调整为 ${v.toFixed(2)}`, { id: 'shape-threshold', description: '新录入的词将按新阈值归组' }) }} />
 
           </div>
         </div>
-        <div className="settings-detail flex flex-wrap items-center justify-between gap-4">
+        <div className="settings-detail flex flex-wrap items-center justify-end gap-6">
           <p className="min-w-0 text-sm text-muted-foreground">{preview ? `${preview.multi} 个多词组 · ${preview.grouped} 词` : wordList.length ? (current ? '分组预览未能完成。' : '正在计算分组预览…') : ''}</p>
           <AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={!clusters || shown !== t}>重新分组形近词</Button></AlertDialogTrigger>
             <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>重新分组？</AlertDialogTitle><AlertDialogDescription>将以阈值 {shown.toFixed(2)} 重新计算所有单词的形近关系，保留手动形近组。近义关系与学习记录保持。</AlertDialogDescription></AlertDialogHeader>
@@ -615,7 +612,7 @@ export default function Settings({
           </AlertDialogContent>
         </AlertDialog>
 
-        {!!state.relationArchive?.length && <div className="mt-4 py-4 text-sm"><p>已拆解或迁移的关系及其原成员和笔记保存在归档中（{state.relationArchive.length} 项），可随备份保留。</p><Button variant="outline" size="sm" className="mt-2" onClick={() => { const url=URL.createObjectURL(new Blob([JSON.stringify(state.relationArchive,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lexicon-relation-archive.json';a.click();URL.revokeObjectURL(url) }}>导出关系归档</Button></div>}
+        {!!state.relationArchive?.length && <div className="mt-4 py-4 text-sm"><p>关系归档 · {state.relationArchive.length} 项（含原成员和笔记）</p><Button variant="outline" size="sm" className="mt-2" onClick={() => { const url=URL.createObjectURL(new Blob([JSON.stringify(state.relationArchive,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lexicon-relation-archive.json';a.click();URL.revokeObjectURL(url) }}>导出关系归档</Button></div>}
         <p className="mt-3 text-xs leading-5 text-muted-foreground">备份文件可能包含词典密钥。</p>
         <div className="backup-maintenance mt-8"><DataTransfer/><div className="backup-delete">
         <AlertDialog>

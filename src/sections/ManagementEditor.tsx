@@ -1,16 +1,17 @@
 import { clampMasteryLevel } from '@/lib/memorySchedule'
-import { useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   ChevronDown,
   CircleMinus,
   Menu,
   Plus,
-  Search,
+  Pencil,
+  X,
   ShieldAlert,
   Trash2,
 } from '@/components/ui/icons'
 import { toast } from 'sonner'
-import {GuidedTourContext} from '@/sections/tutorial'
+import type { GuidePractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
 import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
@@ -43,6 +44,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import ConfirmManagement from '@/sections/ConfirmManagement'
+import GroupMemberPicker, { SelectedMembers } from './GroupMemberPicker'
 import MasteryControl from '@/sections/MasteryControl'
 import CollapsibleGloss from '@/sections/CollapsibleGloss'
 import { cn } from '@/components/ui/classNames'
@@ -56,6 +58,7 @@ export interface ManagementEditorProps {
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
   focusWordId?: string
+  practice?: GuidePractice
 }
 
 type WordField = keyof WordEdit
@@ -80,18 +83,6 @@ interface EditorDraft {
 }
 
 const CANDIDATE_LIMIT = 80
-
-const KIND_META: Record<GroupKind, { description: string }> = {
-  shape: {
-    description: '拼写或读音相近，容易混淆',
-  },
-  synonym: {
-    description: '意思相近，需要辨析用法',
-  },
-  custom: {
-    description: '按你自己的主题归在一起',
-  },
-}
 
 function safeGroupTitle(state: LibraryState, ref: GroupRef): string {
   try {
@@ -171,18 +162,18 @@ function WordRowMenu({
           variant="ghost"
           className="shrink-0 text-muted-foreground hover:text-foreground"
           aria-label={`管理「${word.text}」的成员操作`}
-          title="移出或删除"
+          data-hint="移出或删除"
         >
           <CircleMinus />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-2">
+      <PopoverContent align="end" className="member-menu w-72">
         {pending ? (
-          <div className="p-2">
+          <div className="p-3">
             <p className="break-words text-sm font-medium">{title}</p>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p>
-            <div className="mt-3 flex justify-end gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setPending(null)} disabled={busy}>取消</Button>
+            <p className="mt-2 text-sm leading-5 text-muted-foreground">{description}</p>
+            <div className="mt-5 flex justify-end gap-3">
+              <Button type="button" size="sm" variant="ghost" onClick={() => setPending(null)} disabled={busy}>取消</Button>
               <Button type="button" size="sm" variant="destructive" onClick={finish} disabled={busy}>
                 {pending === 'remove' ? '移出本组' : '删除单词'}
               </Button>
@@ -190,7 +181,7 @@ function WordRowMenu({
           </div>
         ) : (
           <>
-            <p className="px-2 pb-2 pt-1 text-sm font-medium text-muted-foreground">「{word.text}」的成员操作</p>
+            <p className="sr-only">「{word.text}」的成员操作</p>
             <Button
               type="button"
               variant="ghost"
@@ -201,7 +192,7 @@ function WordRowMenu({
               <CircleMinus />
               <span className="min-w-0">
                 <span className="block text-sm font-medium">移出本组</span>
-                <span className="block text-xs font-normal text-muted-foreground">保留单词与学习记录</span>
+                <span className="block text-sm font-normal text-muted-foreground">保留单词与学习记录</span>
               </span>
             </Button>
             <Button
@@ -213,7 +204,7 @@ function WordRowMenu({
               <Trash2 />
               <span className="min-w-0">
                 <span className="block text-sm font-medium">删除单词</span>
-                <span className="block text-xs font-normal text-muted-foreground">同时删除学习记录与全部关系</span>
+                <span className="block text-sm font-normal text-muted-foreground">同时删除学习记录与全部关系</span>
               </span>
             </Button>
           </>
@@ -229,8 +220,8 @@ function WordRowMenu({
  * there is no nested word dialog. Destructive membership actions confirm and
  * return an undo snackbar. Top-level Save commits everything in one transaction.
  */
-export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId }: ManagementEditorProps) {
-  const guided = useContext(GuidedTourContext)
+export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId, practice }: ManagementEditorProps) {
+  const guided = !!practice
   const { state, managementTransaction, deleteManaged } = useLibrary()
 
   const [initialGroup] = useState(() => readRelation(state,target))
@@ -248,7 +239,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const [draft, setDraft] = useState<EditorDraft>(initial)
   const [previousWords, setPreviousWords] = useState(state.words)
   const [query, setQuery] = useState('')
-  const [addOpen, setAddOpen] = useState(() => !target.id)
+  const [picking, setPicking] = useState(() => !target.id)
   const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? (target.kind==='isolated'?target.id:null))
   const [discardOpen, setDiscardOpen] = useState(false)
   const [announce, setAnnounce] = useState('')
@@ -270,9 +261,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const anchorMissing = target.kind === 'isolated' && !!target.id && !state.words[target.id]
   const sourceMissing = anchorMissing || (!!initialGroup && target.kind !== 'isolated' && !sourceGroup && !ownMembershipChange)
 
-  const selectedWords = draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word)
+  const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word),
+    [draft.ids, state.words])
   const selectedSet = useMemo(()=>new Set(draft.ids),[draft.ids])
-  const kindChanged = target.kind !== 'isolated' && !!target.id && draft.kind !== target.kind
   const groupLabel = target.kind === 'isolated'
     ? `「${anchorWord?.text ?? '该单词'}」`
     : sourceMissing
@@ -297,7 +288,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     Object.keys(draft.edits).length > 0 ||
     Object.keys(draft.mastery).length > 0
 
-  const { candidates, similar, candidateTotal } = useMemo(() => {
+  const candidates = useMemo(() => {
+    if (!picking) return []
     const needle = query.trim().toLocaleLowerCase()
     const matching = Object.values(state.words)
       .filter(word => !selectedSet.has(word.id))
@@ -305,17 +297,16 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     // For a shape group, spelling neighbours of the current members come first.
     const scores = new Map<string, number>()
     if (draft.kind === 'shape' && draft.ids.length) {
-      const members = draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word)
       const threshold = state.settings.threshold
       for (const word of matching) {
-        const score = Math.max(...members.map(member => wordSimilarity(word.text, member.text, word.phonetic, member.phonetic).score))
+        const score = Math.max(...selectedWords.map(member => wordSimilarity(word.text, member.text, word.phonetic, member.phonetic).score))
         if (score >= threshold - .1) scores.set(word.id, score)
       }
     }
     const sorted = matching.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
       a.text.localeCompare(b.text, undefined, { sensitivity: 'base' }))
-    return { candidates: sorted.slice(0, CANDIDATE_LIMIT), similar: scores, candidateTotal: sorted.length }
-  }, [state.words, state.settings.threshold, query, selectedSet, draft.kind, draft.ids])
+    return sorted.slice(0, CANDIDATE_LIMIT)
+  }, [picking, state.words, state.settings.threshold, query, selectedSet, draft.kind, draft.ids, selectedWords])
 
   // Live deletions and external edits: never leave a ghost row in the draft.
   if (state.words !== previousWords) {
@@ -513,13 +504,13 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     const single = draft.ids.length === 1 && (target.kind === 'isolated' || ownMembershipChange)
     if (draft.ids.length < 2 && !single) {
       toast.error('至少保留两个单词', { description: '关系组需要两个或更多成员；可以继续添加单词。' })
-      setAddOpen(true)
+      setPicking(true)
       return
     }
     const blankGloss = draft.ids.find(id => draft.edits[id] && !draft.edits[id].gloss.trim())
     if (blankGloss) {
       const blankWord = state.words[blankGloss]
-      setExpandedId(blankGloss)
+      inspectMember(blankGloss)
       toast.error('中文释义不能为空', { description: `请补充「${blankWord?.text ?? '该单词'}」的释义，或撤销这次修改。` })
       return
     }
@@ -555,7 +546,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     })
     requestAnimationFrame(() => {
       document.querySelector<HTMLButtonElement>(
-        `[data-editor-row-id="${CSS.escape(wordId)}"] [data-slot="popover-trigger"][title="移出或删除"]`,
+        `[data-editor-row-id="${CSS.escape(wordId)}"] [data-slot="popover-trigger"][data-hint="移出或删除"]`,
       )?.focus({preventScroll:true})
     })
   }
@@ -606,11 +597,199 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     return undo
   }
 
-  const kindHint = kindChanged
-    ? `保存后会把本组转换为${RELATION_LABELS[draft.kind]}。成员、学习记录和你的笔记都会保留。`
-    : target.kind === 'isolated'
-      ? '选择一种关系类型，再添加至少一个单词，保存后即可成组。'
-      : null
+  function inspectMember(id?: string) {
+    setPicking(false)
+    setExpandedId(id ?? null)
+    requestAnimationFrame(() => {
+      const row = id && document.querySelector<HTMLElement>(`[data-editor-row-id="${CSS.escape(id)}"]`)
+      if (row) row.querySelector<HTMLButtonElement>('.management-grip')?.focus()
+      else titleRef.current?.focus({ preventScroll: true })
+    })
+  }
+
+  function showPicker() {
+    setPicking(true)
+    requestAnimationFrame(() => addSearch.current?.focus({ preventScroll: true }))
+  }
+
+  function chip(word: Word) {
+    const anchor = target.kind === 'isolated' && target.id === word.id
+    const persisted = sourceGroup?.wordIds.includes(word.id)
+    const remove = () => {
+      const undo = removeMember(word)
+      addSearch.current?.focus({ preventScroll: true })
+      return undo
+    }
+    const close = <button type="button" className="chip-remove" aria-label={`移出「${word.text}」`}
+      onClick={persisted ? undefined : remove}><X /></button>
+    return <span className="member-chip" key={word.id}>
+      <button type="button" className="font-word truncate" data-hint-overflow="" data-hint={word.text} aria-label={`编辑「${word.text}」`}
+        onClick={() => inspectMember(word.id)}
+        onKeyDown={event => {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault()
+            moveBy(word.id, event.key === 'ArrowUp' ? -1 : 1)
+          }
+        }}>{word.text}</button>
+      {!anchor && !(persisted && draft.ids.length === 1) && (persisted
+        ? <ConfirmManagement title={`从${groupLabel}移出「${word.text}」？`} description="保留单词与学习记录。"
+            successMessage={`已从${groupLabel}移出「${word.text}」`} confirmText="移出本组" onConfirm={remove}>{close}</ConfirmManagement>
+        : close)}
+    </span>
+  }
+
+  const lesson = practice?.id
+  const report = practice?.report
+  const level = draft.mastery['guide-stout']
+  useEffect(() => {
+    if (!report) return
+    if (lesson === 'sort') {
+      const sorted = draft.ids[0] === 'guide-spout'
+      if (announce) report(sorted, sorted ? 'stout 已移动至第二位。' : '请将 stout 移动至 spout 下方。')
+    } else if (lesson === 'mastery' && level !== undefined) {
+      report(level !== 2, level === 2 ? '请选择其他熟练度。' : `熟练度已调整为 ${level} 级。`)
+    }
+  }, [draft.ids, lesson, level, report, announce])
+
+  function renderMembers() {
+    return (
+      <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
+        {selectedWords.map((word, index) => {
+          const expanded = expandedId === word.id
+          const memberships = membershipsOf(relations[word.id]).filter(kind => kind !== draft.kind)
+          const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
+          return (
+            <li
+              key={word.id}
+              data-editor-row-id={word.id}
+              data-dragging={draggingId === word.id ? 'true' : 'false'}
+              data-over={overId === word.id && draggingId !== word.id ? 'true' : 'false'}
+              className="management-editor-row min-w-0"
+              aria-posinset={index + 1}
+              aria-setsize={selectedWords.length}
+              onDragOver={event => {
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'move'
+                setOverId(word.id)
+              }}
+              onDragLeave={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setOverId(current => current === word.id ? null : current)
+                }
+              }}
+              onDrop={event => dropOn(event, word)}
+            >
+              <div className="flex min-w-0 items-start gap-2 py-3 sm:gap-3">
+                <button
+                  type="button"
+                  className="management-grip mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                  disabled={practice?.id === 'mastery'}
+                  draggable={practice?.id !== 'mastery'}
+                  data-armed={armedId === word.id ? 'true' : 'false'}
+                  aria-label={`拖动「${word.text}」排序，或按上下方向键调整`}
+                  data-hint="拖动排序；方向键也可排序"
+                  onPointerDown={event => {
+                    if (event.button !== 0) return
+                    startPress(word, event.pointerType || 'mouse')
+                  }}
+                  onPointerUp={pointerUp}
+                  onPointerMove={pointerMove}
+                  onPointerCancel={() => { touchDragRef.current = null; armedRef.current = null; endPress(); setOverId(null) }}
+                  onPointerLeave={() => { if (!armedRef.current) endPress() }}
+                  onKeyDown={event => {
+                    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                      event.preventDefault()
+                      moveBy(word.id, event.key === 'ArrowUp' ? -1 : 1)
+                    }
+                  }}
+                  onDragStart={event => dragStart(event, word)}
+                  onDragEnd={dragEnd}
+                >
+                  <Menu className="size-4" />
+                </button>
+
+                <span className="mt-1 w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 break-words font-word text-lg leading-7">{word.text}</span>
+                    {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
+                    {memberships.map(kind => <RelationTag key={kind} kind={kind} also/>)}
+                  </div>
+                  <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-1" />
+                  <div hidden={guided} className="member-tools mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
+                      aria-expanded={expanded}
+                      aria-controls={`word-fields-${word.id}`}
+                      onClick={() => setExpandedId(current => current === word.id ? null : word.id)}
+                    >
+                      {expanded ? '收起词条编辑' : '编辑词条'}
+                      <ChevronDown className={cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')} />
+                    </button>
+                    <span className="text-sm text-muted-foreground">{draft.edits[word.id] && '未保存'}</span>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <MasteryControl
+                    previewLevel={word.id === 'guide-stout' ? practice?.previewLevel : undefined}
+                    value={draft.mastery[word.id] ?? clampMasteryLevel(state.stats[word.id]?.level ?? 0)}
+                    onChange={practice && (practice.id !== 'mastery' || word.id !== 'guide-stout') ? undefined : level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampMasteryLevel(level) } }))}
+                    label={word.text}
+                  />
+                  <div hidden={guided} className="member-tools flex items-center">
+                    <WordRowMenu word={word} groupLabel={groupLabel} canRemove={canRemove} onRemove={removeMember} onDelete={deleteWord} />
+                  </div>
+                </div>
+              </div>
+
+              {expanded && (
+                <div id={`word-fields-${word.id}`} className="management-word-fields grid min-w-0 gap-3 p-3 sm:grid-cols-2 sm:p-4">
+                  <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
+                    中文释义
+                    <Textarea aria-label={`编辑 ${word.text} 的中文释义`} value={editValue(word, 'gloss')} onChange={event => updateWordEdit(word, 'gloss', event.target.value)} rows={2} />
+                  </label>
+                  <label className="grid min-w-0 gap-2 text-xs font-medium">
+                    音标
+                    <Input aria-label={`编辑 ${word.text} 的音标`} value={editValue(word, 'phonetic')} onChange={event => updateWordEdit(word, 'phonetic', event.target.value)} />
+                  </label>
+                  <label className="grid min-w-0 gap-2 text-xs font-medium">
+                    用法笔记
+                    <Textarea aria-label={`编辑 ${word.text} 的用法笔记`} value={editValue(word, 'usageNote')} onChange={event => updateWordEdit(word, 'usageNote', event.target.value)} rows={2} />
+                  </label>
+                  <div className="min-w-0 space-y-2 sm:col-span-2"><p className="text-xs font-medium">词典释义</p>
+                    {editValue(word,'meanings').map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
+                      <Input aria-label={`${word.text} 第 ${meaningIndex+1} 条词性`} placeholder="词性" value={meaning.pos} onChange={event=>updateMeaning(word,meaningIndex,{pos:event.target.value})}/>
+                      <Textarea aria-label={`${word.text} 第 ${meaningIndex+1} 条英文释义`} placeholder="英文释义" rows={2} value={meaning.en} onChange={event=>updateMeaning(word,meaningIndex,{en:event.target.value})}/>
+                      <Textarea className="sm:col-span-2" aria-label={`${word.text} 第 ${meaningIndex+1} 条中文释义`} placeholder="中文释义" rows={2} value={meaning.zh??''} onChange={event=>updateMeaning(word,meaningIndex,{zh:event.target.value})}/>
+                      <div className="sm:col-span-2"><ConfirmManagement title="移除这条词典释义？" successMessage="已移除这条释义" description="保存词条后生效，可在提示中撤销。" onConfirm={()=>{const before=editValue(word,'meanings');updateWordEdit(word,'meanings',before.filter((_,index)=>index!==meaningIndex));return ()=>updateWordEdit(word,'meanings',before)}}><Button size="sm" variant="ghost">移除此条释义</Button></ConfirmManagement></div>
+                    </div>)}
+                    <Button size="sm" variant="outline" onClick={()=>updateWordEdit(word,'meanings',[...editValue(word,'meanings'),{pos:'',en:'',zh:''}])}><Plus/>添加词典释义</Button>
+                  </div>
+                  <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
+                    英文例句
+                    <Textarea className="font-word" aria-label={`编辑 ${word.text} 的例句`} value={editValue(word, 'example')} onChange={event => updateWordEdit(word, 'example', event.target.value)} rows={2} />
+                  </label>
+
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    )
+  }
+
+  if (guided) return <section className="guide-members" aria-label="形近组成员">
+    {renderMembers()}
+    <p className="sr-only" role="status">{announce}</p>
+  </section>
+
+  const selecting = picking && !sourceMissing
+  const memberCount = selectedWords.length
+  const memberTitle = <h3>成员 · {memberCount}{memberCount < 2 && !singleWorkspace ? ' / 2' : ''}</h3>
 
   return (
     <>
@@ -620,282 +799,82 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
           event.preventDefault()
           if (!target.id && addSearch.current) addSearch.current.focus()
           else titleRef.current?.focus({ preventScroll: true })
-        }} onInteractOutside={event=>{if((event.target as HTMLElement)?.closest?.('[data-sonner-toast]'))event.preventDefault()}} className="management-editor-dialog flex max-h-[92vh] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-          <DialogHeader className="px-5 pb-4 pr-12 pt-5 sm:pl-6 sm:pr-12">
-            <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 break-words font-word text-2xl font-medium outline-none">{headerTitle}</DialogTitle>
-            <DialogDescription className="sr-only">
-              编辑词条、熟练度和分组。完成后保存修改。
-            </DialogDescription>
+        }} data-picking={selecting || undefined}
+          className="management-editor-dialog flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle ref={titleRef} tabIndex={-1} className="truncate outline-none">{headerTitle}</DialogTitle>
+            <DialogDescription className="sr-only">编辑词条、熟练度和分组</DialogDescription>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
-            {sourceMissing && (
-              <div role="alert" className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                <ShieldAlert className="mt-1 size-4 shrink-0 text-destructive" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">关系或单词已不存在</p>
-                  <p className="mt-1 text-muted-foreground">它可能已在其他位置被删除或解散。请关闭后重新打开。</p>
-                </div>
-                <Button type="button" size="sm" variant="outline" onClick={onClose}>关闭</Button>
-              </div>
-            )}
+          {sourceMissing && <div role="alert" className="flex items-center gap-3 text-sm">
+            <ShieldAlert />关系或单词已不存在
+          </div>}
 
-            <section className="space-y-4" aria-label="关系组信息" hidden={singleWorkspace}>
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-                <label className="block min-w-0 space-y-2 text-sm font-medium">
-                  组名 <span className="font-normal text-muted-foreground">（可选）</span>
-                  <Input
-                    value={draft.name}
-                    onChange={event => setDraft(current => ({ ...current, name: event.target.value }))}
-                    className="font-normal"
-                    placeholder={initialGroup ? safeGroupTitle(state, { kind: target.kind as GroupKind, id: target.id! }).replace(KIND_PREFIX, '') + '（自动）' : '例如：容易混淆的 -ceive 词族'}
-                    disabled={sourceMissing}
-                  />
-                </label>
-                <label className="block min-w-0 space-y-2 text-sm font-medium">
-                  辨析 / 记忆笔记 <span className="font-normal text-muted-foreground">（可选）</span>
-                  <Textarea
-                    value={draft.notes}
-                    onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))}
-                    placeholder="添加笔记"
-                    className="font-normal"
-                    rows={2}
-                    disabled={sourceMissing}
-                  />
-                </label>
-              </div>
+          {!singleWorkspace && <section className="group-meta" aria-label="关系组信息">
+            <div className="group-kinds" role="radiogroup" aria-label="关系类型">
+              {RELATION_KINDS.map((kind, index) =>
+                <button key={kind} type="button" role="radio" aria-checked={draft.kind === kind}
+                  tabIndex={draft.kind === kind ? 0 : -1} disabled={sourceMissing}
+                  className="management-kind-option"
+                  onKeyDown={event => {
+                    if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return
+                    event.preventDefault()
+                    const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1
+                    const next = (index + step + RELATION_KINDS.length) % RELATION_KINDS.length
+                    const button = event.currentTarget.parentElement?.querySelectorAll('button')[next]
+                    button?.click()
+                    button?.focus()
+                  }}
+                  onClick={() => {
+                    setDraft(current => ({ ...current, kind }))
+                    setAnnounce(`类型将保存为${RELATION_LABELS[kind]}`)
+                  }}>{RELATION_LABELS[kind]}</button>
+              )}
+            </div>
+            <div className="group-fields">
+              <input aria-label="组名" placeholder="组名" value={draft.name} disabled={sourceMissing}
+                onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} />
+              {initial.notes.includes('\n') ? (
+                <textarea rows={1} aria-label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
+                  onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} />
+              ) : (
+                <input aria-label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
+                  onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} />
+              )}
+            </div>
+          </section>}
 
-              <div>
-                <p className="mb-2 text-sm font-medium">关系类型</p>
-                <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="关系类型">
-                  {RELATION_KINDS.map(kind => {
-                    const active = draft.kind === kind
-                    return (
-                      <button
-                        key={kind}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        disabled={sourceMissing}
-                        onClick={() => {
-                          setDraft(current => ({ ...current, kind }))
-                          setAnnounce(`类型将保存为${RELATION_LABELS[kind]}`)
-                        }}
-                        className={cn('management-kind-option min-w-0', active && 'is-selected')}
-                      >
-                        <span className="flex items-center gap-2">
-                          <span className="text-sm font-medium">{RELATION_LABELS[kind]}</span>
-                        </span>
-                        <span className="sr-only">{KIND_META[kind].description}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-                {kindHint && <p className="mt-2 text-xs leading-5 text-muted-foreground">{kindHint}</p>}
+          {selecting ? (
+            <section className="group-picker" aria-label="搜索选词">
+              <div className="member-heading">
+                {memberTitle}
+                {(target.id || memberCount > 0) && <button type="button" className="inspect-members"
+                  aria-label="管理成员" data-hint="管理成员" onClick={() => inspectMember()}><Pencil /></button>}
               </div>
+              {memberCount > 0 && <SelectedMembers words={selectedWords} render={chip} onExpand={() => inspectMember()} />}
+              <GroupMemberPicker input={addSearch} candidates={candidates} query={query} onQuery={setQuery}
+                memberships={id => membershipsOf(relations[id])} onAdd={addMember} />
             </section>
-
-            <section className="management-editor-section min-w-0 overflow-hidden" aria-label="成员与排序">
-              <div className="flex flex-wrap items-center gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-semibold">成员 · {selectedWords.length} 个单词</h3>
-
-                </div>
-                <Button type="button" size="sm" variant={addOpen ? 'secondary' : 'outline'} onClick={() => {
-                  setAddOpen(open => !open)
-                  if (!addOpen) requestAnimationFrame(() => addSearch.current?.focus({ preventScroll: true }))
-                }} disabled={sourceMissing} aria-expanded={addOpen}>
-                  <Plus />{addOpen ? '收起添加' : '添加成员'}
+          ) : (
+            <section className="management-editor-section" aria-label="成员与排序">
+              <div className="member-heading">
+                {memberTitle}
+                <Button type="button" size="sm" variant="ghost" onClick={showPicker} disabled={sourceMissing}>
+                  <Plus />{target.id ? '添加成员' : '返回选词'}
                 </Button>
               </div>
-
-              {addOpen && !sourceMissing && (
-                <div className="space-y-2 py-3">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      ref={addSearch}
-                      value={query}
-                      onChange={event => setQuery(event.target.value)}
-                      onKeyDown={event => {
-                        if (event.key === 'Enter' && !event.nativeEvent.isComposing && query.trim() && candidates[0]) {
-                          event.preventDefault()
-                          addMember(candidates[0])
-                        }
-                      }}
-                      placeholder="搜索英文、音标或释义，回车添加第一项…"
-                      aria-label="搜索可添加的单词"
-                      className="min-w-0 pl-8 font-normal"
-                    />
-                  </div>
-                  <div className="max-h-56 overflow-y-auto">
-                    {candidates.length === 0 ? (
-                      <p className="px-3 py-5 text-center text-sm text-muted-foreground">{query.trim() ? '没有匹配的单词' : '所有单词都已在本组中'}</p>
-                    ) : candidates.map(word => {
-                      const memberships = membershipsOf(relations[word.id])
-                      return (
-                        <div key={word.id} className="flex min-w-0 items-center gap-2 py-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                              <span className="min-w-0 truncate font-word text-base">{word.text}</span>
-                              {word.phonetic && <span className="min-w-0 truncate text-sm text-muted-foreground">{word.phonetic}</span>}
-                              {similar.has(word.id) && <span className="text-sm text-muted-foreground">拼写相近</span>}
-                              {memberships.length === 0
-                                ? <RelationTag kind="isolated"/>
-                                : memberships.map(kind => <RelationTag key={kind} kind={kind}/>)}
-                            </div>
-                            <span className="mt-1 block min-w-0 truncate text-xs text-muted-foreground">{word.gloss || '（暂无释义）'}</span>
-                          </div>
-                          <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={() => addMember(word)} aria-label={`添加 ${word.text}`}>
-                            <Plus />添加
-                          </Button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                  {candidateTotal > CANDIDATE_LIMIT && <p className="text-sm leading-5 text-muted-foreground">另有 {candidateTotal - CANDIDATE_LIMIT} 个单词未列出，输入关键词可缩小范围。</p>}
-                  <p className="text-sm leading-5 text-muted-foreground">{draft.kind === 'synonym'
-                    ? '同一个词可以加入多个近义组。'
-                    : `已有${RELATION_LABELS[draft.kind]}的词会在保存后转到这里。`}</p>
-                </div>
-              )}
-
-              <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
-                {selectedWords.length === 0 ? (
-                  <li className="px-4 py-8 text-center text-sm text-muted-foreground">还没有成员。添加至少两个单词后即可保存。</li>
-                ) : selectedWords.map((word, index) => {
-                  const expanded = expandedId === word.id
-                  const memberships = membershipsOf(relations[word.id]).filter(kind => kind !== draft.kind)
-                  const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
-                  return (
-                    <li
-                      key={word.id}
-                      data-editor-row-id={word.id}
-                      data-dragging={draggingId === word.id ? 'true' : 'false'}
-                      data-over={overId === word.id && draggingId !== word.id ? 'true' : 'false'}
-                      className="management-editor-row min-w-0"
-                      aria-posinset={index + 1}
-                      aria-setsize={selectedWords.length}
-                      onDragOver={event => {
-                        event.preventDefault()
-                        event.dataTransfer.dropEffect = 'move'
-                        setOverId(word.id)
-                      }}
-                      onDragLeave={event => {
-                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                          setOverId(current => current === word.id ? null : current)
-                        }
-                      }}
-                      onDrop={event => dropOn(event, word)}
-                    >
-                      <div className="flex min-w-0 items-start gap-2 py-3 sm:gap-3">
-                        <button
-                          type="button"
-                          className="management-grip mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                          draggable
-                          data-armed={armedId === word.id ? 'true' : 'false'}
-                          aria-label={`拖动「${word.text}」排序，或按上下方向键调整`}
-                          title="拖动排序；方向键也可排序"
-                          onPointerDown={event => {
-                            if (event.button !== 0) return
-                            startPress(word, event.pointerType || 'mouse')
-                          }}
-                          onPointerUp={pointerUp}
-                          onPointerMove={pointerMove}
-                          onPointerCancel={() => { touchDragRef.current = null; armedRef.current = null; endPress(); setOverId(null) }}
-                          onPointerLeave={() => { if (!armedRef.current) endPress() }}
-                          onKeyDown={event => {
-                            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                              event.preventDefault()
-                              moveBy(word.id, event.key === 'ArrowUp' ? -1 : 1)
-                            }
-                          }}
-                          onDragStart={event => dragStart(event, word)}
-                          onDragEnd={dragEnd}
-                        >
-                          <Menu className="size-4" />
-                        </button>
-
-                        <span className="mt-1 w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="min-w-0 break-words font-word text-lg leading-7">{word.text}</span>
-                            {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
-                            {memberships.map(kind => <RelationTag key={kind} kind={kind} also/>)}
-                          </div>
-                          <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-1" />
-                          <div className="member-tools mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <button
-                              type="button"
-                              className="inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
-                              aria-expanded={expanded}
-                              aria-controls={`word-fields-${word.id}`}
-                              onClick={() => setExpandedId(current => current === word.id ? null : word.id)}
-                            >
-                              {expanded ? '收起词条编辑' : '编辑词条'}
-                              <ChevronDown className={cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')} />
-                            </button>
-                            <span className="text-sm text-muted-foreground">{draft.edits[word.id] && '未保存'}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 flex-col items-end gap-1">
-                          <MasteryControl
-                            value={draft.mastery[word.id] ?? clampMasteryLevel(state.stats[word.id]?.level ?? 0)}
-                            onChange={level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampMasteryLevel(level) } }))}
-                            label={word.text}
-                          />
-                          <div className="member-tools flex items-center">
-                            <WordRowMenu word={word} groupLabel={groupLabel} canRemove={canRemove} onRemove={removeMember} onDelete={deleteWord} />
-                          </div>
-                        </div>
-                      </div>
-
-                      {expanded && (
-                        <div id={`word-fields-${word.id}`} className="management-word-fields grid min-w-0 gap-3 p-3 sm:grid-cols-2 sm:p-4">
-                          <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
-                            中文释义
-                            <Textarea aria-label={`编辑 ${word.text} 的中文释义`} value={editValue(word, 'gloss')} onChange={event => updateWordEdit(word, 'gloss', event.target.value)} rows={2} />
-                          </label>
-                          <label className="grid min-w-0 gap-2 text-xs font-medium">
-                            音标
-                            <Input aria-label={`编辑 ${word.text} 的音标`} value={editValue(word, 'phonetic')} onChange={event => updateWordEdit(word, 'phonetic', event.target.value)} />
-                          </label>
-                          <label className="grid min-w-0 gap-2 text-xs font-medium">
-                            用法笔记
-                            <Textarea aria-label={`编辑 ${word.text} 的用法笔记`} value={editValue(word, 'usageNote')} onChange={event => updateWordEdit(word, 'usageNote', event.target.value)} rows={2} />
-                          </label>
-                          <div className="min-w-0 space-y-2 sm:col-span-2"><p className="text-xs font-medium">词典释义</p>
-                            {editValue(word,'meanings').map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
-                              <Input aria-label={`${word.text} 第 ${meaningIndex+1} 条词性`} placeholder="词性" value={meaning.pos} onChange={event=>updateMeaning(word,meaningIndex,{pos:event.target.value})}/>
-                              <Textarea aria-label={`${word.text} 第 ${meaningIndex+1} 条英文释义`} placeholder="英文释义" rows={2} value={meaning.en} onChange={event=>updateMeaning(word,meaningIndex,{en:event.target.value})}/>
-                              <Textarea className="sm:col-span-2" aria-label={`${word.text} 第 ${meaningIndex+1} 条中文释义`} placeholder="中文释义" rows={2} value={meaning.zh??''} onChange={event=>updateMeaning(word,meaningIndex,{zh:event.target.value})}/>
-                              <div className="sm:col-span-2"><ConfirmManagement title="移除这条词典释义？" description="保存词条后生效，可在提示中撤销。" onConfirm={()=>{const before=editValue(word,'meanings');updateWordEdit(word,'meanings',before.filter((_,index)=>index!==meaningIndex));return ()=>updateWordEdit(word,'meanings',before)}}><Button size="sm" variant="ghost">移除此条释义</Button></ConfirmManagement></div>
-                            </div>)}
-                            <Button size="sm" variant="outline" onClick={()=>updateWordEdit(word,'meanings',[...editValue(word,'meanings'),{pos:'',en:'',zh:''}])}><Plus/>添加词典释义</Button>
-                          </div>
-                          <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
-                            英文例句
-                            <Textarea className="font-word" aria-label={`编辑 ${word.text} 的例句`} value={editValue(word, 'example')} onChange={event => updateWordEdit(word, 'example', event.target.value)} rows={2} />
-                          </label>
-
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
+              {renderMembers()}
             </section>
-            <p className="sr-only" role="status" aria-live="polite">{announce}</p>
-          </div>
+          )}
+          <p className="sr-only" role="status" aria-live="polite">{announce}</p>
 
-          <DialogFooter className="gap-3 bg-card px-5 py-5 sm:justify-between sm:px-6">
-            <div className="min-w-0 empty:hidden">
+          <DialogFooter>
+            <div className="mr-auto min-w-0 empty:hidden">
               {target.kind !== 'isolated' && target.id && sourceGroup && sourceGroup.wordIds.length>1 ? (
                 <ConfirmManagement
                   title={`解散${groupLabel}？`}
                   description="只解除分组；单词、词条笔记和学习记录保留，分组笔记随本组移除。可在提示中撤销。"
+                  successMessage={`已解散${groupLabel}`}
                   confirmText="解散关系组"
                   disabled={sourceMissing}
                   onConfirm={dissolve}
@@ -908,9 +887,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                 null
               )}
             </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button data-guide="editor-cancel" type="button" variant="outline" onClick={requestClose}>取消</Button>
-              <Button type="button" onClick={save} disabled={sourceMissing || draft.ids.length < 1 || (draft.ids.length===1 && target.kind!=='isolated' && !ownMembershipChange)}>
+            <div className="group-actions">
+              <Button data-guide="editor-cancel" type="button" variant="ghost" onClick={requestClose}>取消</Button>
+              <Button type="button" className="group-save" onClick={save} disabled={sourceMissing || draft.ids.length < 1 || (draft.ids.length===1 && target.kind!=='isolated' && !ownMembershipChange)}>
                 {singleWorkspace?'保存词条':target.kind==='isolated'?'保存并成组':initialGroup?'保存修改':'创建关系组'}
               </Button>
             </div>

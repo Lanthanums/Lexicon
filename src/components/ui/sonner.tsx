@@ -1,39 +1,31 @@
 import { useSyncExternalStore } from 'react'
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-} from "@/components/ui/icons"
-import { getAppearance, subscribeAppearance } from "@/platform/appearance"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { Toaster as Sonner } from 'sonner'
+import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, X } from '@/components/ui/icons'
+import { getAppearance, subscribeAppearance } from '@/platform/appearance'
+import './notifications.css'
 
-const Toaster = ({ ...props }: ToasterProps) => {
+export function Toaster() {
   const { resolved } = useSyncExternalStore(subscribeAppearance, getAppearance)
-
   return (
     <Sonner
       theme={resolved}
-      className="toaster group"
+      containerAriaLabel="通知"
+      className="notifications"
+      position="bottom-center"
+      offset={32}
+      mobileOffset={16}
+      gap={12}
+      duration={2600}
+      closeButton
+      toastOptions={{ unstyled: true, className: 'notification', closeButtonAriaLabel: '关闭提示' }}
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <CircleCheckIcon />,
+        info: <InfoIcon />,
+        warning: <TriangleAlertIcon />,
+        error: <OctagonXIcon />,
+        loading: <Loader2Icon className="animate-spin" />,
+        close: <X />,
       }}
-      style={
-        {
-          "--normal-bg": "hsl(var(--popover))",
-          "--normal-text": "hsl(var(--popover-foreground))",
-          "--normal-border": "hsl(var(--border))",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
-      {...props}
     />
   )
 }
-
-export { Toaster }

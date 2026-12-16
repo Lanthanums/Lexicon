@@ -73,10 +73,10 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
   return <div className="today-grid" data-empty={!daily.word || undefined}>
     {daily.word && <section className="daily" data-guide="daily">
         <div className="flex items-center gap-3">
-          <h2 title={daily.wotd?.source}>每日一词</h2>
-          {saved && <button type="button" title="在词库中查看" aria-label="在词库中查看"
+          <h2 data-hint={daily.wotd?.source}>每日一词</h2>
+          {saved && <button type="button" data-hint="在词库中查看" aria-label="在词库中查看"
             className="text-primary" onClick={() => onLocateGroup(saved.id)}><BookmarkCheck /></button>}
-          {local && words.length > 1 && <button className="context-tool" type="button" title="换一个"
+          {local && words.length > 1 && <button className="context-tool" type="button" data-hint="换一个"
             aria-label="换一个推荐词" onClick={daily.shuffle}><Refresh /></button>}
         </div>
         <div key={`headword-${daily.word}`} className="headword font-word">{daily.word}</div>
@@ -107,7 +107,7 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
           const reviewed = reviewedDays.has(key)
           const label = [added && '当天有录入',reviewed && '当天已复习'].filter(Boolean).join(' · ')
           return <span key={key} style={!i ? {gridColumnStart:(date.getDay()+6)%7+1} : undefined}
-            aria-current={i+1 === now.getDate() ? 'date' : undefined} title={label}>
+            aria-current={i+1 === now.getDate() ? 'date' : undefined} data-hint={label}>
             {i+1}<span className="marks">
               {added && <i aria-label="当天有录入" />}{reviewed && <i aria-label="当天已复习" />}
             </span>

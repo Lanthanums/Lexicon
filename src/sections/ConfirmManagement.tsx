@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
  *
  * Public API (stable for the v2.0 management workspace):
  *   <ConfirmManagement
+ *     successMessage="已移出本组"
  *     title="移出「abandon」？"
  *     description="仅从本组解除关系，单词与学习记录都会保留。"
  *     confirmText="移出"                 // optional, default "确认"
@@ -17,13 +18,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
  *     <Button>…</Button>                  // exactly one focusable trigger
  *   </ConfirmManagement>
  *
- * The snackbar description is always the confirmation title, so it names the
- * action the user just performed. When onConfirm returns a function, the
- * snackbar exposes a single "撤销" action that runs it.
+ * The confirmation asks a question. Its toast reports the completed action.
  */
 export interface ConfirmManagementProps {
   children: ReactNode
   title: string
+  successMessage: string
   description: ReactNode
   confirmText?: string
   onConfirm: () => (() => void) | void
@@ -35,6 +35,7 @@ export interface ConfirmManagementProps {
 export default function ConfirmManagement({
   children,
   title,
+  successMessage,
   description,
   confirmText = '确认',
   onConfirm,
@@ -59,8 +60,7 @@ export default function ConfirmManagement({
     try {
       const undo = onConfirm()
       setOpen(false)
-      toast.success('操作已完成', {
-        description: title,
+      toast.success(successMessage, {
         duration: 10000,
         action: undo
           ? {

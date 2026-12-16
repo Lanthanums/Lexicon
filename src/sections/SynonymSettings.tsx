@@ -33,10 +33,10 @@ export default function SynonymSettings() {
     <div className="settings-detail">
       {mode === 'verified' && <div className="mt-4">
         <Label htmlFor="synonym-api-key">Datamuse API key（可选）</Label>
-        <div className="mt-2 flex flex-wrap gap-2"><Input id="synonym-api-key" type="password" maxLength={256} autoComplete="off" className="min-w-0 flex-1 basis-48" placeholder="服务要求密钥时填写" value={key} onChange={e => setKey(e.target.value)} /><Button variant="outline" onClick={() => { updateSynonymSettings({ synonymApiKey: key.trim() }); toast.success('近义词 API 设置已保存') }}>保存密钥</Button></div>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">联网校验会将候选词发送至 Datamuse。备份包含本机密钥。</p>
+        <div className="mt-2 flex flex-wrap gap-2"><Input id="synonym-api-key" type="password" maxLength={256} autoComplete="off" className="min-w-0 flex-1 basis-48" value={key} onChange={e => setKey(e.target.value)} /><Button variant="outline" onClick={() => { updateSynonymSettings({ synonymApiKey: key.trim() }); toast.success('近义词 API 设置已保存') }}>保存密钥</Button></div>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">候选词会发送至 Datamuse，备份含密钥。</p>
       </div>}
-      <p className="mt-3 text-xs leading-5 text-muted-foreground"><a className="ml-1 text-primary underline underline-offset-2" href="/wordnet/LICENSE-OEWN.txt" download="Open-English-WordNet-LICENSE.txt">Open English WordNet 2025 · CC BY 4.0</a></p>
+      <p className="mt-3 text-xs leading-5 text-muted-foreground"><a className="text-muted-foreground hover:text-foreground underline underline-offset-2" href="/wordnet/LICENSE-OEWN.txt" download="Open-English-WordNet-LICENSE.txt">Open English WordNet 2025 · CC BY 4.0</a></p>
     </div>
   </section>
 }

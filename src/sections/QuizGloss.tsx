@@ -47,12 +47,12 @@ export function GlossPrompt({ gloss, meanings }: { gloss: string; meanings?: Wor
   return <div className="quiz-prompt-text" data-with-pos={withPos || undefined}>
     <div className="quiz-gloss-row quiz-gloss-head">
       {withPos && <span className="quiz-gloss-pos">{groups[0].pos && <span className="quiz-pos">{groups[0].pos}</span>}</span>}
-      <p className={headlineSize(head)}><Sense text={head} /></p>
+      <p className={'font-word ' + headlineSize(head)}><Sense text={head} /></p>
     </div>
     {rows.length > 0 && <div ref={details} className="quiz-gloss-details" data-collapsed={expanded ? undefined : 'true'}>
       {rows.map((row, index) => <div key={index} className="quiz-gloss-row">
         {withPos && <span className="quiz-gloss-pos">{row.pos && <span className="quiz-pos">{row.pos}</span>}</span>}
-        <p className="quiz-gloss-senses">
+        <p className="quiz-gloss-senses font-word">
           {row.senses.map((sense, i) => <span key={i} className="quiz-gloss-sense"><Sense text={sense} /></span>)}
         </p>
       </div>)}
@@ -67,7 +67,7 @@ export function GlossPrompt({ gloss, meanings }: { gloss: string; meanings?: Wor
 export function GlossCompact({ gloss, meanings, className = '' }: { gloss: string; meanings?: WordMeaning[]; className?: string }) {
   const groups = senseGroups(gloss, meanings)
   const senses = groups.flatMap(group => group.senses)
-  return <span className={'quiz-gloss-compact ' + className} title={gloss}>
+  return <span className={'quiz-gloss-compact font-word ' + className} data-hint={gloss}>
     {groups[0].pos && <span className="quiz-pos mr-2">{groups[0].pos}</span>}
     <span className="quiz-gloss-compact-head"><Sense text={senses[0] ?? gloss} /></span>
     {senses.length > 1 && <span className="quiz-gloss-compact-rest">；{senses.slice(1).join('；')}</span>}

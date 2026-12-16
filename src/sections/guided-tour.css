@@ -1,0 +1,190 @@
+/* One dialog, with real controls mounted in a dedicated practice area. */
+.guide-panel[data-slot=dialog-content] {
+  --guide-paper: hsl(var(--card));
+  --guide-quiet: hsl(var(--muted-foreground));
+  --guide-ink: hsl(var(--foreground));
+  --guide-tint: hsl(var(--primary) / .24);
+  display: block;
+  max-width: min(816px, 100vw - 48px);
+  max-height: calc(100dvh - 48px);
+  padding: 40px 48px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--foreground) / .2) transparent;
+  font-size: 14px;
+  line-height: 20px;
+}
+.guide-panel [data-slot=dialog-title]:focus { outline: none; }
+.guide-close {
+  position: absolute;
+  right: 24px;
+  top: 24px;
+  padding: 4px;
+  border-radius: 8px;
+  color: var(--guide-quiet);
+}
+.guide-close:hover { background: hsl(var(--foreground) / .06); color: var(--guide-ink); }
+.guide-intro { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
+.guide-art { display: grid; justify-items: center; gap: 12px; }
+.guide-book { width: 100%; max-width: 288px; }
+.guide-art span { font-size: 48px; line-height: 56px; letter-spacing: -.04em; }
+.guide-summary { padding-top: 8px; }
+.guide-summary :is(.guide-switch,[data-slot=dialog-description]:not(.sr-only)) {
+  margin-top: 20px;
+  line-height: 24px;
+  color: var(--guide-quiet);
+}
+.guide-switch { display: flex; gap: 24px; }
+.guide-switch button { position: relative; padding-bottom: 8px; }
+.guide-switch button[aria-pressed=true] { color: var(--guide-ink); font-weight: 600; }
+.guide-switch button[aria-pressed=true]::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0;
+  height: 2px; border-radius: 8px; background: hsl(var(--primary));
+}
+.guide-directory { margin-block: 28px 32px; display: grid; gap: 16px; }
+.guide-directory > * { display: flex; gap: 16px; align-items: center; min-height: 48px; }
+.guide-directory h3, .guide-directory button { text-align: left; font: inherit; font-size: 16px; font-weight: 500; }
+.guide-directory p { margin-top: 4px; }
+.guide-directory :is(p,small,svg) { color: var(--guide-quiet); font-size: 14px; }
+.guide-directory button :is(svg:last-child,small,svg:nth-of-type(2)) { margin-left: auto; }
+.guide-directory button svg:last-child { opacity: 0; transition: opacity 140ms; }
+.guide-directory button:is(:hover,:focus-visible) svg { opacity: 1; color: var(--guide-ink); }
+.guide-directory button svg:nth-of-type(2):not(:last-child) { color: hsl(var(--action-text)); }
+.guide-actions, .guide-response, .guide-breadcrumb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.guide-actions > button:first-child { margin-left: -12px; padding-inline: 12px; color: var(--guide-quiet); }
+.guide-actions > button:last-child { gap: 12px; }
+[data-lesson=true] .guide-close { top: 36px; }
+.guide-breadcrumb { padding-right: 32px; color: var(--guide-quiet); }
+.guide-breadcrumb button, .guide-response button { display: flex; align-items: center; gap: 8px; }
+.guide-breadcrumb button { margin-left: -8px; gap: 4px; }
+.guide-breadcrumb button:hover, .guide-switch button:hover { color: var(--guide-ink); }
+.guide-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 24px; }
+.guide-steps button {
+  display: flex; align-items: center; justify-content: center; position: relative;
+  gap: 4px; height: 40px; padding-bottom: 12px; color: var(--guide-quiet);
+}
+.guide-steps button::after {
+  position: absolute; content: ''; inset: auto 0 0; height: 4px;
+  background: hsl(var(--foreground) / .08); border-radius: 8px; transition: background-color 180ms;
+}
+.guide-steps button[data-done=true]::after { background: hsl(var(--primary) / .55); }
+.guide-steps button[aria-current]::after { background: hsl(var(--primary)); }
+.guide-steps button[aria-current], .guide-steps button:hover { color: var(--guide-ink); }
+.guide-steps button[aria-current] { font-weight: 600; }
+.guide-instruction { margin-block: 36px 24px; text-align: center; }
+.guide-instruction p { margin-top: 8px; line-height: 24px; }
+.guide-practice {
+  display: grid; align-items: center; min-height: 264px; position: relative;
+}
+.guide-board {
+  display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 80px;
+}
+.guide-board > div { min-width: 0; position: relative; border-radius: 16px; }
+.guide-board [data-guide-source]::after {
+  content: ''; position: absolute; width: 12px; height: 12px; top: calc(50% - 8px);
+  right: -44px; border-right: 2px solid var(--guide-quiet); border-top: 2px solid var(--guide-quiet);
+  transform: rotate(45deg); pointer-events: none;
+}
+.guide-board [data-guide-source] { cursor: grab; }
+.guide-practice:has(.guide-gesture) [data-guide-source]::after,
+.guide-practice:has(.guide-gesture) [data-guide-source] .management-mastery-readonly { visibility: hidden; }
+.guide-board [data-guide-source][aria-pressed=true] article { background: var(--guide-tint); }
+.guide-practice .management-card { cursor: inherit; background: hsl(var(--foreground) / .05); }
+.guide-practice [data-guide-source]:hover article { background: hsl(var(--foreground) / .08); }
+.guide-practice :is(.row-tools, .member-tools, .card-heading:empty, [data-card-kind=isolated] .card-heading) { display: none; }
+.guide-practice [data-card-kind=isolated] .management-word > div:first-child { padding-right: 0; }
+.guide-practice .card-heading { gap: 8px; }
+.guide-practice .management-card h3 { font-size: 14px; }
+.guide-practice .card-words > :not(:first-child) { margin-top: 16px; }
+.guide-practice .drop-zone-label { background: none; padding-inline: 0; }
+.guide-practice .drop-zone-label span { writing-mode: horizontal-tb; }
+.guide-practice .drop-zone::before { border: 0; }
+.guide-practice .drop-zone::after { display: none; }
+.guide-choices {
+  position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3,1fr); gap: 4px;
+  background: hsl(var(--muted)); border-radius: 16px; padding: 8px;
+}
+.guide-choices button { border-radius: 12px; }
+.guide-choices button:is(:hover,:focus-visible,[data-demo]) { background: var(--guide-tint); }
+.guide-result { width: min(100%, 528px); justify-self: center; }
+.guide-result .card-words { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; }
+.guide-result .card-words > :not(:first-child) { margin-top: 0; }
+.guide-members { width: min(100%, 464px); margin-inline: auto; }
+.guide-members .management-editor-row { background: transparent; }
+.guide-members .management-grip:not(:disabled), .guide-members .management-mastery-trigger {
+  background: var(--guide-tint); color: var(--guide-ink);
+}
+.guide-members .management-grip:disabled { cursor: default; opacity: .45; }
+.guide-members .management-mastery-trigger { padding: 8px; }
+.guide-gesture { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.guide-response .font-word, .guide-instruction p .font-word { font-size: 16px; }
+.guide-response { margin-block: 20px 24px; min-height: 32px; color: var(--guide-quiet); }
+.guide-response p { display: block; }
+.guide-response p svg { display: inline-block; margin-right: 8px; vertical-align: middle; }
+.guide-response p[data-success=true], .guide-response button { color: hsl(var(--action-text)); }
+.guide-response button { flex: none; padding-block: 4px; }
+.guide-response button:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .management-mastery-popover[data-preview] [data-slot=slider-range] { transition: right 300ms ease; }
+  .management-mastery-popover[data-preview] [data-slot=slider] span:has(> [role=slider]) { transition: left 300ms ease; }
+  .guide-directory, .guide-practice, .guide-instruction, .guide-result { animation: guide-reveal 220ms var(--ease-out-strong); }
+  .guide-sprig { transform-origin: 156px 149px; animation: guide-unfold 520ms var(--ease-out-strong); }
+  @keyframes guide-reveal { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes guide-unfold { from { opacity: 0; transform: rotate(-8deg); } }
+}
+@media (max-height: 720px), (max-width: 687px) {
+  [data-lesson=true] .guide-close { top: 20px; }
+}
+@media (max-height: 720px) {
+  .guide-panel[data-slot=dialog-content] { padding-block: 24px; }
+  .guide-instruction { margin-block: 20px 16px; }
+  .guide-practice { min-height: 228px; }
+  .guide-response { margin-block: 12px 16px; }
+  .guide-steps { margin-top: 12px; }
+}
+@media (max-width: 819px) {
+  .guide-panel[data-slot=dialog-content] { padding-inline: 32px; }
+  .guide-intro, .guide-board { gap: 48px; }
+  .guide-board [data-guide-source]::after { right: -28px; }
+  .guide-practice .management-card { padding: 16px; }
+}
+@media (max-width: 687px) {
+  .guide-panel[data-slot=dialog-content] { padding: 24px; max-width: min(448px,100vw - 32px); max-height: calc(100dvh - 32px); }
+  .guide-close { right: 16px; top: 20px; }
+  .guide-intro { display: block; }
+  .guide-summary { padding: 0; }
+  .guide-summary > h2 { text-align: center; }
+  .guide-art { margin-bottom: 16px; }
+  .guide-art span { display: none; }
+  .guide-book { width: 136px; }
+  .guide-switch { justify-content: center; }
+  .guide-directory { margin-block: 20px 24px; gap: 12px; }
+  .guide-instruction { margin-block: 24px 20px; }
+  .guide-steps { gap: 8px; }
+  .guide-steps button svg { display: none; }
+  .guide-board { grid-template-columns: 1fr; gap: 36px; }
+  .guide-board [data-guide-source]::after {
+    right: calc(50% - 4px); top: auto; bottom: -20px; transform: rotate(135deg);
+  }
+  .guide-practice .management-word > div:first-child { flex-direction: row; align-items: center; }
+  .guide-practice .management-card .management-mastery-readonly { display: none; }
+  .guide-practice .card-words:not(.guide-result .card-words) > :not(:first-child) { margin-top: 8px; }
+  .guide-practice .card-heading { margin-bottom: 8px; }
+  .guide-practice .gloss { margin-top: 0; }
+  .guide-practice .management-card .management-word > div:first-child > div { flex-direction: row; }
+  .guide-result .card-words { gap: 12px; }
+  .guide-result .word-headword { font-size: 18px; }
+  .guide-response { margin-block: 16px; }
+  .guide-response p { max-width: 68%; text-wrap: pretty; }
+}
+@media (max-height: 660px) and (max-width: 687px) {
+  .guide-art { display: none; }
+  .guide-instruction { margin-block: 12px; }
+  .guide-practice .management-card .gloss { display: none; }
+}

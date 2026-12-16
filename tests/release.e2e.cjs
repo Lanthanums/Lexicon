@@ -29,7 +29,14 @@ async function about() {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     const label = await about()
-    if (width === 1440) assert.equal(await page.locator('header [data-app-version]').getAttribute('title'), versionLabel)
+    if (width === 1440) {
+      await page.locator('header [data-app-version]').hover()
+      const hint = page.getByRole('tooltip')
+      await hint.waitFor()
+      assert.equal(await hint.textContent(), versionLabel)
+      await page.keyboard.press('Escape')
+      await hint.waitFor({ state: 'detached' })
+    }
     await label.scrollIntoViewIfNeeded()
     const filename = 'release-about-' + width + '.png'
     await page.locator('.settings-help').screenshot({ path: path.join(out, filename), animations: 'disabled' })

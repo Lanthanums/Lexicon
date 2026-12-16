@@ -21,6 +21,6 @@ The non-editable HTML shell and native dark surface precede React. Fetching the 
 
 ## Regression checks
 
-- Run `npm run build`, `npm run test:browser` and `npm run test:wide` with Playwright Chromium installed. The wide suite exercises seven sizes from 390 to 2560 pixels, checks overflow and overlaps, and samples animation-frame intervals on a synthetic library. Frame timing is diagnostic.
+- Run `npm run build`, `npm run test:browser` and `npm run test:wide` with Playwright Chromium installed. The wide suite exercises eleven sizes from 390 to 2560 pixels, checks overflow and overlaps, and samples animation-frame intervals on a synthetic library. Frame timing is diagnostic.
 - Run `npm run desktop:dist`, set `$env:LEXICON_EXE = (Resolve-Path release/win-unpacked/Lexicon.exe).Path`, then run `npm run test:e2e` and `npm run test:extreme`. These suites create disposable profiles. Never commit their contents.
 - Regenerate `assets/icon.png`, `assets/lexicon.ico` and `public/favicon.ico` with `npm run icons` after editing `assets/icon.svg`. The application and installer share the seven-size Windows ICO.

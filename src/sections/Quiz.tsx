@@ -19,7 +19,6 @@ import {
 import ReviewCharts from '@/sections/ReviewCharts'
 import { GlossCompact, GlossPrompt } from '@/sections/QuizGloss'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
@@ -723,7 +722,7 @@ export default function Quiz({
         <div className="quiz-setup">
           <div className="quiz-setup-layout">
             <h2 id="quiz-mode-label" className="quiz-mode-label">考查方式</h2>
-            <div role="group" aria-labelledby="quiz-mode-label" className="quiz-modes grid auto-rows-fr grid-cols-2 gap-2 sm:gap-3">
+            <div role="group" aria-labelledby="quiz-mode-label" className="quiz-modes grid auto-rows-fr grid-cols-2 gap-4 sm:grid-cols-3">
               {MODES.map((m) => (
                 <button
                   key={m}
@@ -734,7 +733,7 @@ export default function Quiz({
                     setScope('all')
                     setNotice('')
                   }}
-                  className={`pressable min-w-0 rounded-xl px-4 py-3 text-sm text-center transition-colors duration-150 ${
+                  className={`pressable min-w-0 rounded-xl px-2 py-3 text-sm text-center transition-colors duration-150 ${
                     mode === m
                       ? 'bg-primary/10 font-medium text-primary'
                       : 'bg-muted hover:bg-accent'
@@ -750,7 +749,7 @@ export default function Quiz({
               </p>
             ) : null}
 
-            <div className="quiz-start-panel flex min-w-0 flex-col justify-center gap-6">
+            <div className="quiz-start-panel flex min-w-0 flex-col gap-4">
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)] gap-3 sm:gap-4">
                 <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-scope">范围</Label>
@@ -808,14 +807,14 @@ export default function Quiz({
               {notice ? (
                 <p
                   role="alert"
-                  className="rounded-lg border border-muted-foreground/30 bg-muted-foreground/10 px-3 py-2 text-xs leading-5 text-foreground"
+                  className="text-sm leading-5 text-muted-foreground"
                 >
                   {notice}
                 </p>
               ) : null}
 
               <Button
-                className="pressable h-11 w-full text-base"
+                className="pressable w-full text-base"
                 onClick={start}
                 disabled={none}
               >
@@ -872,7 +871,7 @@ export default function Quiz({
           {notice ? (
             <p
               role="alert"
-              className="mx-auto mt-4 max-w-xl rounded-lg border border-muted-foreground/30 bg-muted-foreground/10 px-3 py-2 text-left text-xs leading-5 text-foreground"
+              className="mx-auto mt-4 max-w-xl text-left text-sm leading-5 text-muted-foreground"
             >
               {notice}
             </p>
@@ -903,7 +902,7 @@ export default function Quiz({
               return (
                 <div
                   key={`${answer.q.key}-${i}`}
-                  className="mb-4 break-inside-avoid rounded-xl bg-muted p-6"
+                  className="mb-8 break-inside-avoid"
                 >
                   <div className="flex items-center gap-3">
                     <span
@@ -974,7 +973,7 @@ export default function Quiz({
 
   if (!q) {
     return (
-      <div className="rounded-2xl border border-dashed bg-card p-10 text-center">
+      <div className="py-12 text-center">
         <p className="font-word text-xl">没有可作答的题目</p>
         <Button className="mt-4" variant="outline" onClick={backToSetup}>
           返回设置
@@ -999,10 +998,10 @@ export default function Quiz({
             {index + 1}/{questions.length}
           </span>
         </div>
-        <div className="rounded-2xl border border-muted-foreground/30 bg-card p-6 text-center shadow-sm sm:p-10">
-          <Badge variant="outline" className="border-muted-foreground/40 text-foreground">
+        <div className="py-12 text-center">
+          <span className="text-sm text-muted-foreground">
             内容已变动
-          </Badge>
+          </span>
           <p className="mt-4 text-lg font-medium">这道题引用的内容已被删除或调整</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
             {q.mode === 'synonym'
@@ -1050,9 +1049,9 @@ export default function Quiz({
         <span className="text-sm tabular-nums text-muted-foreground">
           {index + 1}/{questions.length}
         </span>
-        <Badge variant="secondary" className="tabular-nums">
+        <span className="text-sm font-medium tabular-nums">
           {correctSoFar} 对
-        </Badge>
+        </span>
       </div>
 
       <div
@@ -1062,16 +1061,16 @@ export default function Quiz({
         <div className="quiz-prompt">
           <div className="quiz-prompt-meta sr-only">
             <span className="quiz-number">第 {index + 1} 题</span>
-            <Badge variant="outline" className="font-normal">{BADGE_LABEL[q.mode]}</Badge>
+            <span>{BADGE_LABEL[q.mode]}</span>
             <span className="text-xs text-muted-foreground">{kindLabel}</span>
             {q.mode === 'synonym' ? (
-              <Badge variant="secondary" className="ml-auto font-normal">{membersForQuestion.length} 个成员</Badge>
+              <span>{membersForQuestion.length} 个成员</span>
             ) : null}
           </div>
           {q.mode === 'en2zh' ? (
             <div className="quiz-prompt-text quiz-prompt-word">
               <p className="font-word">{q.prompt}</p>
-              {q.sub ? <p className="quiz-prompt-phonetic">{q.sub}</p> : null}
+              {q.sub ? <p className="quiz-prompt-phonetic font-word">{q.sub}</p> : null}
             </div>
           ) : q.mode === 'synonym' ? (
             <div className="quiz-prompt-text">
@@ -1200,14 +1199,14 @@ export default function Quiz({
                     </Button>
                     <span
                       className="text-xs tabular-nums text-muted-foreground"
-                      title="使用提示后，本题不提升掌握度；查看完整单词后会安排巩固。"
+                      data-hint="使用提示后，本题不提升掌握度；查看完整单词后会安排巩固。"
                     >
                       提示 {hint}/{SPELL_HINT_LIMIT} · 使用提示后本题不提升掌握度
                     </span>
                   </div>
                   {hintView.text ? (
                     <p
-                      className={`rounded-lg border bg-background px-3 py-2 text-sm ${
+                      className={`text-sm ${
                         hintView.revealed ? 'font-word text-base text-foreground' : 'text-muted-foreground'
                       }`}
                     >

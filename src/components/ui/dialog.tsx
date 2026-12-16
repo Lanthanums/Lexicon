@@ -3,13 +3,11 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "@/components/ui/icons"
 
 import { cn } from "@/components/ui/classNames"
-import { DialogBackgroundFocusContext } from './dialogInteraction'
 
 function Dialog({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  const allowBackgroundFocus = React.useContext(DialogBackgroundFocusContext)
-  return <DialogPrimitive.Root data-slot="dialog" {...props} modal={allowBackgroundFocus ? false : props.modal} />
+  return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
 function DialogPortal({
@@ -42,19 +40,18 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
-  const allowBackgroundFocus = React.useContext(DialogBackgroundFocusContext)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-background app-dialog-motion fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 outline-none sm:max-w-lg",
+          "bg-background app-dialog-motion fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-6 p-6 outline-none sm:max-w-lg",
           className
         )}
         {...props}
         onInteractOutside={event => {
-          if (allowBackgroundFocus) event.preventDefault()
+          if (event.target instanceof Element && event.target.closest('[data-sonner-toast]')) event.preventDefault()
           else props.onInteractOutside?.(event)
         }}
       >
@@ -62,7 +59,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 "
+            className="absolute top-6 right-8 size-6 rounded-lg text-muted-foreground transition-colors disabled:pointer-events-none"
           >
             <XIcon />
             <span className="sr-only">关闭</span>
@@ -77,7 +74,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("flex flex-col gap-2 text-left", className)}
       {...props}
     />
   )

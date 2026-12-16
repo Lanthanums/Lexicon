@@ -24,7 +24,7 @@ export default function DataTransfer() {
     return () => { current = false }
   }, [state])
   return <>
-    <Button variant="outline" size="sm" disabled={!available} onClick={() => setRestoring(true)} title={!available?'导入备份后可恢复导入前的词库':undefined}><RotateCcw/>恢复导入前副本</Button>
+    <Button variant="outline" size="sm" disabled={!available} onClick={() => setRestoring(true)} data-hint={!available?'导入备份后可恢复导入前的词库':undefined}><RotateCcw/>恢复导入前副本</Button>
     <AlertDialog open={restoring} onOpenChange={setRestoring}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>恢复导入前的词库？</AlertDialogTitle><AlertDialogDescription>将替换当前单词、分组和学习记录。当前词库会保存为新的导入前副本。</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={async () => {
         const raw = await librarySnapshots.loadBeforeImport()

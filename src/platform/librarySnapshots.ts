@@ -1,7 +1,8 @@
 import type { LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
 import { EMPTY } from '../lib/libraryDefaults'
-import { migrateLibrary, normalizeState } from '../lib/state'
+import { chooseSnapshot } from './decodeSnapshot'
+export { decodeLibrary } from './decodeSnapshot'
 import { getDesktopBridge } from './desktop'
 
 const STORAGE_KEY = 'lexicon-state-v1'
@@ -20,17 +21,23 @@ export interface LibraryBootstrap {
   warnUnreadable: boolean
 }
 
-export function decodeLibrary(raw: string) {
-  const data = JSON.parse(raw) as { snapshotAt?: unknown }
-  const state = migrateLibrary(normalizeState(data, EMPTY))
-  const at = data.snapshotAt
-  const snapshotAt = typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? at : 0
-  return { state, snapshotAt }
-}
-
-function tryDecode(raw: string | null | undefined) {
-  if (!raw) return undefined
-  try { return decodeLibrary(raw) } catch { return undefined }
+async function restore(mirror: string | null | undefined, disk: string | null) {
+  // Keep parsing off the UI thread. The fallback uses the same validation,
+  // migrations and timestamp tie-breaker as the worker.
+  if (typeof Worker !== 'undefined' && (mirror || disk)) {
+    let worker: Worker | undefined
+    try {
+      worker = new Worker(new URL('./snapshot.worker.ts', import.meta.url), { type: 'module' })
+      const decoder = worker
+      return await new Promise<ReturnType<typeof chooseSnapshot>>((resolve, reject) => {
+        decoder.onmessage = event => resolve(event.data)
+        decoder.onerror = decoder.onmessageerror = reject
+        decoder.postMessage({ mirror, disk: mirror === disk ? null : disk })
+      })
+    } catch { /* A browser may block worker creation. Recover locally. */ }
+    finally { worker?.terminate() }
+  }
+  return chooseSnapshot(mirror, disk)
 }
 
 export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: () => SnapshotFiles | undefined) {
@@ -39,13 +46,12 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     try { return storage().getItem(key) } catch { return undefined }
   }
 
-  async function load(): Promise<LibraryBootstrap> {
+  async function load(onRead?: () => void): Promise<LibraryBootstrap> {
+    const pending = desktop()?.loadSnapshot().catch(() => null)
     const mirror = readBrowser(STORAGE_KEY)
-    const disk = await desktop()?.loadSnapshot().catch(() => null) ?? null
-    const browserCopy = tryDecode(mirror)
-    const diskCopy = mirror === disk ? browserCopy : tryDecode(disk)
-    const chosen = diskCopy && (!browserCopy || diskCopy.snapshotAt > browserCopy.snapshotAt)
-      ? diskCopy : browserCopy
+    const disk = await pending ?? null
+    onRead?.()
+    const chosen = await restore(mirror, disk)
     if (chosen) return { ...chosen, preserveUnreadable: false, warnUnreadable: false }
 
     if (mirror) {

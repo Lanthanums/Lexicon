@@ -1,3 +1,8 @@
+const profiling = process.env.LEXICON_PROFILE === '1'
+function phase(name) {
+  if (profiling) console.info('[startup]', name, Date.now(), Math.round(process.uptime() * 1000))
+}
+phase('entry')
 const { app, BrowserWindow, protocol, ipcMain, shell, dialog, nativeTheme } = require('electron')
 const { access, readFile, writeFile, mkdir } = require('node:fs/promises')
 const { replaceSnapshot, createSnapshotWriter } = require('./snapshot.cjs')
@@ -106,6 +111,7 @@ async function handleProtocol(request) {
   } catch (e) { return new Response('Unable to load resource', { status: 502 }) }
 }
 if (gotLock) app.whenReady().then(() => {
+  phase('ready')
   protocol.handle('lexicon', handleProtocol)
   app.setAppUserModelId('local.lexicon.desktop')
   const beforeImportFile = path.join(app.getPath('userData'), 'backups', 'before-import-latest.json')
@@ -136,8 +142,9 @@ if (gotLock) app.whenReady().then(() => {
     nativeTheme.themeSource = theme
   })
   nativeTheme.on('updated', () => win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff'))
-  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff', title: 'Lexicon', icon: path.join(app.getAppPath(), 'assets', 'lexicon.ico'), show: false, autoHideMenuBar: true,
+  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: '#171717', title: 'Lexicon', icon: path.join(app.getAppPath(), 'assets', 'lexicon.ico'), show: true, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } })
+  phase('window')
   win.setMenu(null)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-prevent-unload', event => {
@@ -147,8 +154,8 @@ if (gotLock) app.whenReady().then(() => {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN + '/')) e.preventDefault() })
   win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
   win.webContents.session.setPermissionCheckHandler(() => false)
-  win.once('ready-to-show', () => win.show())
-  win.loadURL(ORIGIN + '/')
+  win.once('ready-to-show', () => phase('first-frame'))
+  win.loadURL(ORIGIN + (profiling ? '/?profile=1' : '/'))
   app.on('second-instance', () => { if (win.isMinimized()) win.restore(); win.show(); win.focus() })
   app.on('window-all-closed', () => { snapshotQueue.finally(() => app.quit()) })
 }).catch(e => { dialog.showErrorBox('Lexicon 无法启动', e.message); app.quit() })

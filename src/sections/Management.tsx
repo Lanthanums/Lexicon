@@ -26,7 +26,7 @@ import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} f
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
 
 const allFilters:ManagementFilters={shape:true,synonym:true,custom:true,isolated:true}
-const PAGE_SIZE = 240
+const PAGE_SIZE = 60
 const MIME='application/x-lexicon-group'
 const key=(ref:GroupRef)=>ref.kind+':'+ref.id
 const dropSurface = '[data-card-id], [data-list-drop-target]'
@@ -487,7 +487,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
    </div>,document.body)}
   {itemCount > PAGE_SIZE && <PageControls page={page} count={itemCount} onChange={next => {
     setPageIndex(next)
-    document.querySelector('.management-toolbar')?.scrollIntoView({ block: 'start' })
+    window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }} />}
   <LibrarySearch open={searchOpen} onClose={closeSearch} resumeInput={resumeInput}
     model={model} relationRefs={relationRefs} locateWord={locateWord}/>
@@ -512,12 +512,23 @@ function LibrarySearch({open,onClose,resumeInput,model,relationRefs,locateWord}:
  const searchList=useRef<HTMLDivElement>(null)
  // Release the index after the exit fade, keeping the last query for reopening.
  const [exited,setExited]=useState(true)
- const hasQuery=(open||!exited)&&!!query.trim()
+ const [settled,setSettled]=useState('')
+ useEffect(()=>{
+  if(!open||query===settled)return
+  const timer=setTimeout(()=>setSettled(query),150)
+  return ()=>clearTimeout(timer)
+ },[open,query,settled])
+ const pending=settled!==query
+ const hasQuery=(open||!exited)&&!!settled.trim()
  const search=useMemo(()=>hasQuery?createManagementSearch(state,model):null,[state,model,hasQuery])
- const results=useMemo(()=>search?.(query)??[],[search,query])
+ const results=useMemo(()=>pending?[]:search?.(settled)??[],[search,settled,pending])
  const visibleResults=results.slice(resultPage*PAGE_SIZE,(resultPage+1)*PAGE_SIZE)
  function searchKeys(event:ReactKeyboardEvent){
   if(event.nativeEvent.isComposing)return
+  if(pending && (event.key==='Enter'||event.key==='ArrowDown')){
+   event.preventDefault()
+   flushSync(()=>setSettled(query))
+  }
   const items=[...(searchList.current?.querySelectorAll<HTMLButtonElement>('[data-search-result]')??[])]
   if(!items.length)return
   const index=items.indexOf(document.activeElement as HTMLButtonElement)
@@ -528,7 +539,7 @@ function LibrarySearch({open,onClose,resumeInput,model,relationRefs,locateWord}:
   items[Math.min(items.length-1,index+(event.key==='ArrowDown'?1:-1))].focus()
  }
  return (
-  <Dialog open={open} onOpenChange={next=>{if(!next)onClose()}}><DialogContent onCloseAutoFocus={event=>{event.preventDefault();setExited(true);resumeInput()}} onOpenAutoFocus={event=>{event.preventDefault();setExited(false);const field=searchInput.current;field?.focus();field?.select()}} className="top-[12vh] max-h-[80vh] min-w-0 translate-y-0 overflow-hidden sm:max-w-xl"><DialogHeader><DialogTitle>搜索词库</DialogTitle><DialogDescription className="sr-only">搜索组名、英文单词或释义。↑↓ 选择，回车定位。</DialogDescription></DialogHeader><Input ref={searchInput} aria-label="搜索关键词" placeholder="单词、释义或组名" value={query} onKeyDown={searchKeys} onChange={event=>{setQuery(event.target.value);setResultPage(0)}}/>{query.trim()&&results.length>0&&<p className="-mt-2 text-xs text-muted-foreground" role="status">找到 {results.length} 个单词</p>}<div ref={searchList} className="max-h-[55vh] min-h-0 overflow-y-auto" onKeyDown={searchKeys}>{query.trim()&&!results.length?<p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p>:<ul className="space-y-3">{visibleResults.map(word=>{
+  <Dialog open={open} onOpenChange={next=>{if(!next)onClose()}}><DialogContent onCloseAutoFocus={event=>{event.preventDefault();setExited(true);resumeInput()}} onOpenAutoFocus={event=>{event.preventDefault();setExited(false);const field=searchInput.current;field?.focus();field?.select()}} className="top-[12vh] max-h-[80vh] min-w-0 translate-y-0 overflow-hidden sm:max-w-xl"><DialogHeader><DialogTitle>搜索词库</DialogTitle><DialogDescription className="sr-only">搜索组名、英文单词或释义。↑↓ 选择，回车定位。</DialogDescription></DialogHeader><Input ref={searchInput} aria-label="搜索关键词" placeholder="单词、释义或组名" value={query} onKeyDown={searchKeys} onChange={event=>{setQuery(event.target.value);setResultPage(0)}}/>{query.trim()&&results.length>0&&<p className="-mt-2 text-xs text-muted-foreground" role="status">找到 {results.length} 个单词</p>}<div ref={searchList} className="max-h-[55vh] min-h-0 overflow-y-auto" onKeyDown={searchKeys}>{!pending&&query.trim()&&!results.length?<p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p>:<ul className="space-y-3">{visibleResults.map(word=>{
    const groups=relationRefs(word).map(ref=>({ref,title:groupTitle(state,ref)}))
    const matching=groups.find(group=>group.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
    return <li key={word.id}><button data-search-result className="w-full min-w-0 rounded-md px-2 py-3 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30" onClick={()=>locateWord(word.id,matching?.ref)}><span className="font-word text-lg"><Highlight text={word.text} query={query}/></span><span className="mt-1 block break-words text-sm text-muted-foreground"><Highlight text={excerpt(word.gloss,query)} query={query}/></span><span className="mt-1 block break-words text-xs text-muted-foreground"><Highlight text={groups.map(group=>group.title).join(' · ')} query={query}/></span></button></li>})}</ul>}</div>{results.length > PAGE_SIZE && <PageControls page={resultPage} count={results.length} onChange={setResultPage}/>}</DialogContent></Dialog>

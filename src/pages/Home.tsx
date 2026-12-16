@@ -7,10 +7,10 @@ import QuickMenu from '@/sections/QuickMenu'
 import LearningNotice from '@/sections/LearningNotice'
 import { createEntrySession, EntrySessionContext } from '@/sections/entrySession'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
-import GuidedTour from '@/sections/GuidedTour'
+import Welcome from '@/sections/Welcome'
 import {createGuideLibrary,GuidedTourContext,markTourDone,tourDone,type GuideTask} from '@/sections/tutorial'
 
-const Welcome = lazy(() => import('@/sections/Welcome'))
+const GuidedTour = lazy(() => import('@/sections/GuidedTour'))
 const Management = lazy(() => import('@/sections/Management'))
 const Quiz = lazy(() => import('@/sections/Quiz'))
 const Settings = lazy(() => import('@/sections/Settings'))
@@ -99,7 +99,7 @@ export default function Home() {
         </Suspense>
       </main>
       <LearningNotice onOpenSettings={() => {setDestination({id:'shape-settings-title'});navigate('settings')}} />
-      <GuidedTour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); guideEntrySession.clearNotice(); setTourOpen(false); navigate('today') }} />
+      {tourOpen && <Suspense fallback={null}><GuidedTour onStepChange={setGuideTask} navigate={navigate} open={tourOpen} onFinish={(completed) => { markTourDone(completed); guideEntrySession.clearNotice(); setTourOpen(false); navigate('today') }} /></Suspense>}
     </div></DialogBackgroundFocusContext.Provider></GuidedTourContext.Provider>
     </EntrySessionContext.Provider>
   )

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, BookmarkCheck, Refresh } from '@/components/ui/icons'
-import ActivityChart from './ActivityChart'
 import UnifiedEntry from './UnifiedEntry'
 import { useLibrary } from '@/store/libraryContext'
 import { dayKey } from '@/lib/localCalendar'
@@ -8,11 +7,32 @@ import { reviewTier } from '@/lib/memorySchedule'
 import { useDailyWord } from './useDailyWord'
 import { Button } from '@/components/ui/button'
 
+import { startup } from '@/platform/startup'
+
+const ActivityChart = lazy(() => import('./ActivityChart'))
+
 export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
   onStartQuiz: () => void
   onLocateGroup: (wordId: string) => void
   active?: boolean
 }) {
+  const [historyReady, setHistoryReady] = useState(false)
+  useEffect(() => {
+    startup('today')
+    let idle: number | undefined
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        startup('painted')
+        const show = () => setHistoryReady(true)
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(show, {timeout: 250})
+        else show()
+      })
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      if (idle !== undefined) cancelIdleCallback(idle)
+    }
+  }, [])
   const { state } = useLibrary()
   const daily = useDailyWord(state.settings.dictProviders, state.words)
   const now = new Date()
@@ -40,10 +60,11 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
     return () => observer.disconnect()
   }, [daily.word, daily.data, local, expanded])
   const reviewedDays = useMemo(() => {
+    if (!historyReady) return new Set<string>()
     const set = new Set(Object.entries(state.activity).filter(([,v]) => v.reviewed).map(([key]) => key))
     for (const s of Object.values(state.stats)) if (s.lastSeen) set.add(dayKey(new Date(s.lastSeen)))
     return set
-  }, [state.activity, state.stats])
+  }, [historyReady, state.activity, state.stats])
   const summary = [
     ['尚未学习',words.filter(w => !state.stats[w.id]?.lastSeen).length],
     ['到期复习',words.filter(w => reviewTier(state.stats[w.id],now.getTime())===0).length],
@@ -94,7 +115,9 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
         })}
       </div>
     </section>
-    <ActivityChart state={state} />
+    <Suspense fallback={<section className="activity" aria-busy="true"><h2>学习足迹</h2></section>}>
+      {historyReady ? <ActivityChart state={state} /> : <section className="activity" aria-busy="true"><h2>学习足迹</h2></section>}
+    </Suspense>
     <div className="today-actions">
       <UnifiedEntry compact visible={active} onLocateWord={onLocateGroup} />
       <section>

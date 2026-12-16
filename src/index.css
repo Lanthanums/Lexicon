@@ -335,6 +335,10 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
 [data-sonner-toast][data-visible='true'][data-removed='false'] { pointer-events: auto; }
 
 
+[data-list-drop-target], [data-search-result], .management-card {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 96px;
+}
 .management-masonry {
   --masonry-columns: 1;
   --masonry-gap: 1.5rem;

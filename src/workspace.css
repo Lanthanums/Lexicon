@@ -1,4 +1,5 @@
 /* Shared visual rhythm, including content mounted through portals. */
+.boot-shell { background:hsl(var(--muted)); font:600 21px/56px Georgia,serif; }
 body { font-size: 16px; line-height: 24px; }
 h1, h2, h3, [data-slot="dialog-title"], [data-slot="alert-dialog-title"] {
   font: 600 18px/28px 'Geist Variable', 'Segoe UI', 'Microsoft YaHei', sans-serif;

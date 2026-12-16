@@ -8,8 +8,7 @@ const AUTO_DISMISS_MS = 15_000
  * Top-center floating notification for threshold-learning suggestions.
  * Lives apart from the bottom toast stack so it never collides with the
  * add-word confirmations, and stays until acted on (or 15s pass).
- * Outer wrapper owns positioning (-translate-x-1/2); the inner pill owns
- * the enter/exit animation so the two transform concerns never mix.
+ * Keep both actions inside the viewport even when the text wraps.
  */
 export default function LearningNotice({
   onOpenSettings,
@@ -37,15 +36,15 @@ export default function LearningNotice({
   if (!trace) return null
 
   return (
-    <div className="pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2">
+    <div className="pointer-events-none fixed inset-x-3 top-16 z-50 flex justify-center">
       <div
         role="status"
-        className={`notice-in pointer-events-auto flex max-w-[92vw] items-center gap-3 rounded-full border bg-card/95 py-2 pl-4 pr-2 shadow-lg backdrop-blur ${
+        className={`notice-in pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-3 rounded-2xl border bg-card/95 py-2 pl-4 pr-2 shadow-lg backdrop-blur ${
           leavingTrace === trace.id ? '-translate-y-3 opacity-0' : ''
         }`}
       >
         <Lightbulb />
-        <p className="whitespace-nowrap text-sm">
+        <p className="min-w-0 break-words text-sm">
           形近词分组建议：阈值{' '}
           <span className="font-word tabular-nums">
             {trace.previous.toFixed(2)} → {trace.suggested.toFixed(2)}

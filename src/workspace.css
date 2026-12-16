@@ -19,7 +19,7 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
   outline: 2px solid hsl(var(--primary)); outline-offset: 0;
 }
 [data-slot="button"]:disabled { background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); opacity: 1; }
-.shell { width: min(100% - 112px, 1120px); margin-inline: auto; }
+.shell { width: min(calc(100% - clamp(48px, 6vw, 176px)), 2360px); margin-inline:auto; }
 .masthead { background: hsl(var(--muted)); }
 .topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items:center; min-height: 72px; }
 .topbar h1, .topbar nav, .topbar button { display: flex; align-items: center; gap: 8px; }
@@ -27,7 +27,7 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .topbar button { font-size: 14px; line-height: 20px; padding: 8px 12px; border-radius: 8px; color: hsl(var(--muted-foreground)); }
 .topbar button:hover, .topbar button[aria-expanded="true"] { color: hsl(var(--foreground)); background: hsl(var(--accent)); }
 .topbar [aria-current] { font-weight: 600; color: hsl(var(--primary)); }
-.workspace { padding-block: 56px 80px; }
+.workspace { --space:clamp(20px,3vh,44px); padding-block:var(--space); }
 .quick { justify-self: end; position: relative; }
 .quick > button { padding: 8px; }
 .menu-sheet {
@@ -43,10 +43,28 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .segment button:hover { color:hsl(var(--foreground)); }
 .segment button[aria-pressed="true"] { background:hsl(var(--background)); color:hsl(var(--foreground)); font-weight:500; }
 
-.today-grid { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:48px 96px; }
-.today-grid > * { min-width:0; }
-.daily { overflow-wrap:anywhere; }
-.daily .headword { font-size:56px; line-height:1.12; margin:28px 0 8px; letter-spacing:-.02em; }
+.today-grid {
+  display:grid; grid-template-columns:minmax(0,1.55fr) minmax(364px,1fr);
+  gap:clamp(16px,1.4vw,32px);
+  min-height:calc(100svh - 56px - 2 * var(--space));
+}
+.today-grid > * {
+  min-width:0; padding:clamp(24px,2.1vw,52px);
+  border:1px solid hsl(var(--foreground) / .09); border-radius:22px;
+  background:hsl(var(--card)); box-shadow:0 4px 20px rgb(0 0 0 / .025);
+}
+.dark .today-grid > * { border-color:rgb(255 255 255 / .06); background:#1e2020; }
+.daily { overflow-wrap:anywhere; display:flex; flex-direction:column; align-items:flex-start; }
+.today-grid .daily { background-image:linear-gradient(130deg,hsl(var(--primary) / .095),transparent 75%); }
+.daily h2 { color:hsl(var(--primary)); }
+.daily .headword { font-size:clamp(54px,4.6vw,106px); line-height:1.12; margin:clamp(24px,4vh,58px) 0 8px; letter-spacing:-.028em; max-width:100%; }
+.daily .definitions { max-width:min(100%,72ch); font-size:clamp(16px,1.12vw,23px); line-height:1.65; }
+.calendar,.activity { display:flex; flex-direction:column; }
+.calendar .month { flex:1; align-content:space-between; font-size:clamp(14px,.96vw,20px); }
+.calendar .month > span { width:clamp(34px,3vw,54px); height:clamp(34px,4.1vh,54px); border-radius:50%; }
+.activity [role=img] { flex:1; min-height:clamp(156px,19vh,336px); }
+.today-actions > section { border-top:1px solid hsl(var(--border)); padding-top:clamp(16px,2.4vh,32px); }
+.today-actions .entry-panel input { background:hsl(var(--background)); border:1px solid hsl(var(--border)); }
 .definitions { margin-top:20px; line-height:28px; }
 .definitions p + p { margin-top:8px; }
 .definitions em:not(:empty) { margin-right:8px; color:hsl(var(--muted-foreground)); }
@@ -57,7 +75,7 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .marks i { width:4px; height:4px; border-radius:8px; background:hsl(var(--primary)); }
 .marks i[aria-label="当天已复习"] { background:hsl(var(--muted-foreground)); }
 [aria-current] .marks i { background:currentColor; }
-.today-actions { display:flex; flex-direction:column; gap:40px; }
+.today-actions { display:flex; flex-direction:column; justify-content:space-between; gap:clamp(18px,2.5vh,40px); }
 .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-block:24px; }
 .metrics dt { display:flex; align-items:center; gap:8px; color:hsl(var(--muted-foreground)); font-size:14px; line-height:20px; }
 .metrics dt i { width:8px; height:8px; border-radius:8px; }
@@ -95,16 +113,16 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 }
 @media (max-width:1100px) {
   .shell { width:calc(100% - 64px); }
-  .today-grid { grid-template-columns:minmax(0,1fr) 320px; gap:40px; }
+  .today-grid { grid-template-columns:minmax(0,1fr) minmax(342px,.9fr); gap:16px; }
   .topbar nav { gap:8px; }
 }
 @media (max-width:840px) {
   .topbar nav button { padding-inline:8px; }
   .topbar nav .reicon { display:none; }
-  .workspace { padding-top:36px; }
+  .today-grid > * { padding:20px; border-radius:18px; }
   .today-grid { grid-template-columns:minmax(0,1fr); }
   .today-actions { grid-row:2; }
-  .month { max-width:448px; }
+  .month { width:min(100%,480px); margin-inline:auto; }
   .daily .headword { font-size:44px; }
 }
 @media (max-width:600px) {
@@ -125,6 +143,8 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
   .menu-sheet.submenu { right:0; top:100% !important; }
   .settings-control.segment svg { display:none; }
   .metrics { gap:4px; }
+  .today-grid > * { padding:14px; }
+  .calendar .month > span { width:30px; height:32px; }
 }
 
 .activity h2, .today-actions .entry-panel h2 { line-height:44px; }
@@ -136,9 +156,8 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
   .management-editor-row:not(:hover,:focus-within,:has([aria-expanded="true"])) .member-tools { opacity:0; }
 }
 @media (min-width:841px) and (max-height:820px) {
-  .workspace { padding-top:32px; }
-  .today-grid { row-gap:32px; }
-  .today-actions { gap:28px; }
+  .today-grid > * { padding-block:18px; }
+  .today-actions { gap:16px; }
   .metrics { margin-block:16px; }
   .month { row-gap:0; }
 }
@@ -157,7 +176,7 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .today-grid[data-empty] .activity { grid-column:1 / -1; }
 .today-grid[data-empty] .calendar { grid-area:1 / 2; }
 .today-grid[data-empty] .today-actions .entry-panel h2 { line-height:28px; margin-bottom:20px; }
-.today-grid[data-empty] .today-actions { max-width:560px; }
+
 @media (max-width:840px) {
   .today-grid[data-empty] .calendar { grid-area:2 / 1; }
 }

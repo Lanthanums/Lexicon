@@ -8,6 +8,7 @@ import {indexEntryWords,insertPlanned,type EntryInput} from '@/lib/batchEntry'
 import {parseEntries} from '@/lib/entryText'
 import {groupTitle} from '@/lib/groupNames'
 import type {LibraryState} from '@/types'
+import {Plus} from '@/components/ui/icons'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {useEntrySession} from './entrySession'
@@ -210,13 +211,23 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       session.notify('info', '请输入英文单词', { duration: 5000, description: '多个单词之间用分号或换行分隔，每批最多查询 100 个。' })
       return
     }
-    const controller=new AbortController();setBusy(true)
     const baseline = getCurrentState()
+    const words = indexEntryWords(baseline)
+    const existing = words.get(parsed.words[0])
+    if (existing && parsed.words.length===1 && !parsed.invalid.length && !parsed.repeated.length) {
+      session.release(owner)
+      session.notify('info', '「'+existing.text+'」已在词库中', {
+        duration: 5000, action: {label:'查看',onClick:()=>onLocateWord(existing.id)},
+      })
+      setValue('')
+      onResumeInput?.()
+      return
+    }
+    const controller=new AbortController();setBusy(true)
     const texts = parsed.words.slice(0, KEEP_BATCH)
     const batch:Batch={items:texts.map(text=>({id:crypto.randomUUID(),text})),invalid:parsed.invalid,repeated:parsed.repeated.length,startedAt:Date.now(),date:dayKey(),remaining:parsed.words.slice(KEEP_BATCH),
       evidence:createEntryEvidence(baseline.settings.synonymApiKey ?? '',controller.signal)}
     active.current={controller,batch}
-    const words = indexEntryWords(baseline)
     try{
       let finished = 0, fallback = false, latest = ''
       const report = () => {
@@ -263,6 +274,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     {renderTrigger?renderTrigger(()=>void submit(knownInput),busy):<>
       {compact&&<h2 className="mb-5">录入新词</h2>}
       <form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(!busy)void submit()}}>
+        <Plus aria-hidden="true" className="entry-plus"/>
         <Input ref={inputRef} aria-label="录入英文单词" placeholder="输入英文单词" title="用分号或换行分隔，每批最多 100 词" value={value} readOnly={busy||!!review} onChange={e=>setValue(e.target.value)} onPaste={event => {
           if (busy || review) return
           const clipboard = event.clipboardData.getData('text')

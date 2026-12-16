@@ -20,7 +20,7 @@ import MasonryCards from '@/sections/MasonryCards'
 import DropZoneOverlay from '@/sections/DropZoneOverlay'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
-import {Checkbox} from '@/components/ui/checkbox'
+import {readRelation} from '@/lib/relations'
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@/components/ui/dialog'
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
@@ -166,7 +166,14 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  const visibleCards = useMemo(() => cards.slice(start, start + PAGE_SIZE), [cards, start])
  const visibleWords = words.slice(start, start + PAGE_SIZE)
  const checked=Object.values(filters).filter(Boolean).length
- const allChecked=checked===4?true:checked===0?false:'indeterminate' as const
+ const allChecked=checked===4
+ function filterBy(kind?:RelationFilter){
+  setPageIndex(0)
+  if(!kind || (checked===1 && filters[kind]))setFilters(allFilters)
+  else if(allChecked)setFilters({shape:false,synonym:false,custom:false,isolated:false,[kind]:true})
+  else setFilters({...filters,[kind]:!filters[kind]})
+  window.scrollTo({top:0,behavior:'instant'})
+ }
  const handledLocate = useRef<typeof locateRequest>(null)
  const locateWord = useCallback((id:string,group?:GroupRef)=>{
   const current = getCurrentState()
@@ -426,7 +433,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   const relation=model.relations[word.id]
   return <div data-management-word={word.id} data-drag-word={word.id} draggable onDragStart={event=>startDrag(event,item)} onDragEnd={endDrag}
     className={'management-word min-w-0 rounded-lg px-2 py-3 '+(locate===word.id?'bg-primary/10 ring-2 ring-primary ':'')+(drag?.wordId===word.id?'is-dragging':'')}>
-   <div className="flex min-w-0 items-center justify-between gap-3"><div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1"><span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl">{word.text}</span>{word.phonetic&&<span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">{word.phonetic}</span>}{!card&&<span className="flex flex-wrap gap-1">{relation?.shapeId&&<RelationTag kind="shape"/>}{!!relation?.synonymIds.length&&<RelationTag kind="synonym"/>}{relation?.customId&&<RelationTag kind="custom"/>}{relation?.isolated&&<RelationTag kind="isolated"/>}</span>}</div><MasteryControl value={state.stats[word.id]?.level??0}/></div>
+   <div className="flex min-w-0 items-center justify-between gap-3"><div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1"><span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl">{word.text}</span>{word.phonetic&&<span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">{word.phonetic}</span>}{!card&&<span className="flex flex-wrap gap-1">{relation?.shapeId&&<RelationTag kind="shape"/>}{!!relation?.synonymIds.length&&<RelationTag kind="synonym"/>}{relation?.customId&&<RelationTag kind="custom"/>}</span>}</div><MasteryControl value={state.stats[word.id]?.level??0}/></div>
    <CollapsibleGloss text={word.gloss} className="mt-1"/>
    {!card&&!relation?.isolated&&<div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
     {relationRefs(word).map(group=><button key={key(group)} type="button" onClick={()=>locateWord(word.id,group)}
@@ -439,27 +446,47 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  function renderCard(card:ManagementCard){
   const ref:GroupRef={kind:card.kind,id:card.id}
   const hint=editHint===key(ref),isSource=drag&&!drag.wordId&&key(drag.ref)===key(ref)
+  const group=card.kind==='isolated'?null:readRelation(state,ref)
+  const title=group?.name?.trim() && !('nameSource' in group && group.nameSource==='auto') &&
+    !/[·•]\s*近义词(?:群|组)?\s*$/.test(group.name) ? cardLabel(card.name) : ''
   return <article key={key(ref)} data-card-id={card.id} data-card-kind={card.kind} draggable
    onDragStart={event=>startDrag(event,{ref})} onDragEnd={endDrag}
    onDragEnter={event=>dragOver(event,ref)} onDragOver={event=>dragOver(event,ref)} onDrop={event=>drop(event,ref)}
-   className={'management-card drop-zone-surface min-w-0 rounded-2xl bg-muted p-6 '+(isSource?'is-dragging':'')}>
-   <div className="flex min-w-0 items-start justify-between gap-3"><div className="min-w-0 flex-1"><RelationTag kind={card.kind}/>{card.kind!=='isolated'&&<h3 className="mt-2 line-clamp-2 break-words text-sm font-medium leading-6" title={cardLabel(card.name)}>{cardLabel(card.name)}</h3>}</div><div className="row-tools flex shrink-0 gap-1">{retryButton(card.words.filter(needsDefinitionRetry))}<Button variant="ghost" size="icon-sm" data-edit-hint={hint||undefined} className={hint?'ring-1 ring-primary/50 text-primary':undefined} aria-label={'编辑 '+card.name} onClick={()=>{setFocusWord(undefined);setEditor(ref)}}><Pencil size={16}/></Button></div></div>
+   className={'management-card drop-zone-surface min-w-0 rounded-2xl bg-muted '+(isSource?'is-dragging':'')}>
+   <div className="card-heading">
+    {card.kind!=='isolated'&&<RelationTag kind={card.kind}/>}
+    {title&&<h3 className="line-clamp-2 break-words" title={title}>{title}</h3>}
+    <div className="row-tools flex shrink-0 gap-1">{retryButton(card.words.filter(needsDefinitionRetry))}<Button variant="ghost" size="icon-sm" data-edit-hint={hint||undefined} className={hint?'ring-1 ring-primary/50 text-primary':undefined} aria-label={'编辑 '+card.name} onClick={()=>{setFocusWord(undefined);setEditor(ref)}}><Pencil size={16}/></Button></div></div>
    <div className="-mx-2 space-y-2">{card.words.map(word=><div key={word.id}>{wordBody(word,card)}</div>)}</div>
    {dropOverlay(ref)}
   </article>
  }
  return <div ref={surfaceRef} className="space-y-5" onClick={event=>{
-  // Portalled editors and text selection keep their own focus.
+  // Delegate row clicks to the real keyboard-accessible control. Keep
+  // editor actions, relation links, drag handles and portal events separate.
   const target=event.target
   if(target instanceof Element && event.currentTarget.contains(target) &&
-    !target.closest('input, textarea, [contenteditable]') && window.getSelection()?.isCollapsed!==false)resumeInput()
+    !target.closest('input, textarea, [contenteditable]') && window.getSelection()?.isCollapsed!==false){
+   if(!target.closest('button')){
+    const row=target.closest('[data-management-word], [data-card-kind="isolated"]')
+    const toggle=row?.querySelector<HTMLButtonElement>('.management-gloss-toggle')
+    if(toggle){toggle.click();return}
+   }
+   resumeInput()
+  }
  }}>
   <div ref={stickyFrame} className="management-sticky"><div ref={toolbarRef} className="management-sticky-inner"><UnifiedEntry visible={active} onLocateWord={locateWord} inputRef={entryInput} onResumeInput={resumeInput}/>
   <section className="management-toolbar" aria-label="词汇管理工具" data-tutor="management">
-   <div className="flex flex-wrap items-center gap-3"><div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{Object.keys(state.words).length} 词</span></div><div className="ml-auto flex flex-wrap items-center gap-2">{RELATION_KINDS.map(kind=><Button key={kind} data-guide={`new-${kind}`} variant="outline" size="sm" onClick={()=>setEditor({kind})}><Plus size={15}/>{RELATION_LABELS[kind]}</Button>)}<Button variant="outline" size="icon-sm" aria-label="搜索词库" onClick={()=>setSearchOpen(true)}><Search size={16}/></Button></div></div>
-   <div className="management-filters mt-6 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3"><label className="flex items-center gap-2 text-sm"><Checkbox aria-label="全部关系" checked={allChecked} onCheckedChange={value=>{setPageIndex(0);setFilters({shape:!!value,synonym:!!value,custom:!!value,isolated:!!value})}}/>全部</label>{(Object.keys(RELATION_LABELS) as RelationFilter[]).map(kind=><label key={kind} className="flex items-center gap-2 text-sm"><Checkbox aria-label={'筛选'+RELATION_LABELS[kind]} checked={filters[kind]} onCheckedChange={value=>{setPageIndex(0);setFilters(current=>({...current,[kind]:!!value}))}}/><RelationTag kind={kind}/></label>)}
-    <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:flex-nowrap"><Select value={sort} onValueChange={value=>{setPageIndex(0);setSort(value as ManagementSort)}}><SelectTrigger size="sm" aria-label="排序方式" className="management-sort" style={{width:'13rem',maxWidth:'100%'}}><SelectValue/></SelectTrigger><SelectContent onCloseAutoFocus={restoreFocus}><SelectItem value="newest">添加时间：晚 → 早</SelectItem><SelectItem value="oldest">添加时间：早 → 晚</SelectItem>{view==='list'&&<><SelectItem value="az">A → Z</SelectItem><SelectItem value="za">Z → A</SelectItem></>}</SelectContent></Select><div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1"><Button size="icon-sm" variant={view==='cards'?'outline':'ghost'} aria-label="瀑布流视图" aria-pressed={view==='cards'} onClick={()=>{setPageIndex(0);setView('cards');if(sort==='az'||sort==='za')setSort('newest')}}><LayoutGrid size={16}/></Button><Button size="icon-sm" variant={view==='list'?'outline':'ghost'} aria-label="列表视图" aria-pressed={view==='list'} onClick={()=>{setPageIndex(0);setView('list')}}><List size={16}/></Button></div></div>
+   <div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{Object.keys(state.words).length} 词</span></div>
+   <div className="management-filters" role="group" aria-label="筛选词库">
+    <button type="button" aria-pressed={allChecked} onClick={()=>filterBy()}>全部</button>
+    {(Object.keys(RELATION_LABELS) as RelationFilter[]).map(kind=>
+     <button key={kind} type="button" aria-pressed={!allChecked&&filters[kind]} onClick={()=>filterBy(kind)}>{RELATION_LABELS[kind]}</button>)}
    </div>
+   <div className="management-actions">
+    <Button variant="outline" size="sm" onClick={()=>setEditor({kind:'shape'})}><Plus/>新建词组</Button>
+    <Button variant="outline" size="icon-sm" aria-label="搜索词库" title="搜索词库" onClick={()=>setSearchOpen(true)}><Search/></Button>
+    <Select value={sort} onValueChange={value=>{setPageIndex(0);setSort(value as ManagementSort)}}><SelectTrigger size="sm" aria-label="排序方式" className="management-sort" ><SelectValue/></SelectTrigger><SelectContent onCloseAutoFocus={restoreFocus}><SelectItem value="newest">添加时间：晚 → 早</SelectItem><SelectItem value="oldest">添加时间：早 → 晚</SelectItem>{view==='list'&&<><SelectItem value="az">A → Z</SelectItem><SelectItem value="za">Z → A</SelectItem></>}</SelectContent></Select><div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1"><Button size="icon-sm" variant={view==='cards'?'outline':'ghost'} aria-label="瀑布流视图" aria-pressed={view==='cards'} onClick={()=>{setPageIndex(0);setView('cards');if(sort==='az'||sort==='za')setSort('newest')}}><LayoutGrid size={16}/></Button><Button size="icon-sm" variant={view==='list'?'outline':'ghost'} aria-label="列表视图" aria-pressed={view==='list'} onClick={()=>{setPageIndex(0);setView('list')}}><List size={16}/></Button></div></div>
   </section></div></div>
   {!cards.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{Object.keys(state.words).length?'无匹配单词':'词库为空'}</p></div>:view==='cards'?<MasonryCards cards={visibleCards} renderCard={renderCard}/>:<div className="space-y-4">
    {visibleWords.map(word=>{

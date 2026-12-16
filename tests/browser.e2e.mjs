@@ -65,7 +65,7 @@ try {
   await entry.press('z')
   assert.equal(await entry.inputValue(), 'z')
   await entry.fill('')
-  await page.locator('[data-guide="new-shape"]').click()
+  await page.getByRole('button',{name:'新建词组'}).click()
   const dialog = page.getByRole('dialog')
   await checkStaticText(dialog.getByRole('heading').first())
   const notes = dialog.getByPlaceholder('添加笔记')

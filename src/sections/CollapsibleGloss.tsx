@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown } from '@/components/ui/icons'
 import { cn } from '@/components/ui/classNames'
 
 // All visible glosses share one observer and one font event. Avoid queuing
@@ -50,12 +51,12 @@ export default function CollapsibleGloss({ text, className }: CollapsibleGlossPr
   }, [display, expanded])
 
   return (
-    <span className={cn('block min-w-0 max-w-full', className)}>
+    <span className={cn('gloss relative block min-w-0 max-w-full', className)}>
       <span
         ref={ref}
         data-expanded={expanded ? 'true' : 'false'}
         className={cn(
-          'block min-w-0 max-w-full text-sm leading-6 text-muted-foreground',
+          'gloss-text block min-w-0 max-w-full text-sm leading-6 text-muted-foreground',
           expanded ? 'whitespace-pre-wrap break-words' : 'truncate',
         )}
       >
@@ -64,14 +65,15 @@ export default function CollapsibleGloss({ text, className }: CollapsibleGlossPr
       {overflows && (
         <button
           type="button"
-          className="management-gloss-toggle mt-1 inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
+          className="management-gloss-toggle"
+          aria-label={expanded ? '收起释义' : '展开释义'}
           aria-expanded={expanded}
           onClick={event => {
             event.stopPropagation()
             setExpandedText(current => current===text?null:text)
           }}
         >
-          {expanded ? '收起释义' : '展开释义'}
+          <ChevronDown aria-hidden="true"/>
         </button>
       )}
     </span>

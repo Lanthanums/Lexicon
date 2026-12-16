@@ -43,14 +43,28 @@ function Navigation({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => vo
 
   return <nav aria-label="主导航">
     {TABS.map(t => <button key={t.id} data-guide={`nav-${t.id}`} onClick={() => onSelect(t.id)}
-      aria-label={t.label} aria-current={tab === t.id ? 'page' : undefined}>
-      <t.icon />{({today:'今日学习',manage:'词库',quiz:'综合抽查',settings:'设置'})[t.id]}
+      title={t.label} aria-label={t.label} aria-current={tab === t.id ? 'page' : undefined}>
+      <t.icon /><span className="nav-label">{({today:'今日学习',manage:'词库',quiz:'综合抽查',settings:'设置'})[t.id]}</span>
       {tab === t.id && <span aria-hidden="true" ref={marker} className="nav-marker" />}
     </button>)}
   </nav>
 }
 
 export default function Home() {
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    function update() {
+      const compact = root.hasAttribute('data-compact')
+      if (!compact && window.scrollY > 72) root.setAttribute('data-compact', '')
+      else if (compact && window.scrollY < 24) root.removeAttribute('data-compact')
+    }
+    update()
+    window.addEventListener('scroll', update, {passive:true})
+    return () => {
+      window.removeEventListener('scroll', update)
+      root.removeAttribute('data-compact')
+    }
+  }, [])
   const [tab, setTab] = useState<TabId>('today')
   const [visited, setVisited] = useState<Set<TabId>>(new Set(['today']))
   const [locateRequest, setLocateRequest] = useState<{ id: string } | null>(null)
@@ -69,7 +83,7 @@ export default function Home() {
     <GuidedTourContext.Provider value={tourOpen}><DialogBackgroundFocusContext.Provider value={tourOpen}><div className="min-h-svh">
       <header className="masthead">
         <div className="shell topbar">
-          <h1 title={APP_VERSION_LABEL} data-app-version={APP_VERSION}><BookOpen />Lexicon</h1>
+          <h1 title={APP_VERSION_LABEL} data-app-version={APP_VERSION}><BookOpen /><span className="nav-label">Lexicon</span></h1>
           <Navigation tab={tab} onSelect={id => {setDestination(null); navigate(id)}} />
           <QuickMenu onSettings={id => {setDestination({id});navigate('settings')}}
             onGuide={() => {setGuideTask('overview'); setTourOpen(true)}} />

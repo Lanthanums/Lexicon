@@ -71,10 +71,12 @@ async function checkSticky(theme) {
   for (const width of [1440, 820, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(() => window.scrollTo(0, 0))
+    await page.waitForTimeout(260)
     const before = await sticky.boundingBox()
     await page.evaluate(() => window.scrollTo(0, 670))
-    await page.waitForFunction(() => Math.abs(document.querySelector('.management-sticky').getBoundingClientRect().top) < 1 &&
-      document.querySelector('.management-sticky').dataset.stuck === 'true')
+    await page.waitForFunction(() => Math.abs(document.querySelector('.management-sticky').getBoundingClientRect().top - 40) < 1 &&
+      document.documentElement.hasAttribute('data-compact'))
+    await page.waitForTimeout(240)
     const after = await sticky.boundingBox()
     const effect = await sticky.evaluate(element => {
       const glow = getComputedStyle(element, '::before')

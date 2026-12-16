@@ -67,24 +67,17 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
  const {state,getCurrentState,managementTransaction}=useLibrary()
  const surfaceRef=useRef<HTMLDivElement>(null)
  const toolbarRef=useRef<HTMLDivElement>(null)
- const stickySentinel=useRef<HTMLDivElement>(null)
  const stickyFrame=useRef<HTMLDivElement>(null)
  useEffect(()=>{
-  const sentinel=stickySentinel.current,frame=stickyFrame.current,controls=toolbarRef.current
-  if(!sentinel||!frame||!controls)return
-  // Pinning only changes presentation. Preserve the resting frame height so
-  // the scroll anchor never follows the smaller pinned toolbar.
-  const pin=new IntersectionObserver(([entry])=>{
-   if(!entry.isIntersecting&&entry.boundingClientRect.top<0)frame.dataset.stuck='true'
-   else delete frame.dataset.stuck
-  })
+  const frame=stickyFrame.current,controls=toolbarRef.current
+  if(!frame||!controls)return
+  // Reserve the expanded height to prevent scroll anchoring feedback.
   const size=new ResizeObserver(([entry])=>{
    const height=entry.borderBoxSize[0].blockSize
-   if(height&&!frame.hasAttribute('data-stuck'))frame.style.minHeight=height+'px'
+   if(height&&!document.documentElement.hasAttribute('data-compact'))frame.style.minHeight=height+'px'
   })
   size.observe(controls,{box:'border-box'})
-  pin.observe(sentinel)
-  return()=>{pin.disconnect();size.disconnect()}
+  return()=>size.disconnect()
  },[])
  const entryInput=useRef<HTMLInputElement>(null)
  const resumeInput=useCallback(()=>{
@@ -461,7 +454,6 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   if(target instanceof Element && event.currentTarget.contains(target) &&
     !target.closest('input, textarea, [contenteditable]') && window.getSelection()?.isCollapsed!==false)resumeInput()
  }}>
-  <div ref={stickySentinel} aria-hidden="true" className="h-px -mb-5"/>
   <div ref={stickyFrame} className="management-sticky"><div ref={toolbarRef} className="management-sticky-inner"><UnifiedEntry visible={active} onLocateWord={locateWord} inputRef={entryInput} onResumeInput={resumeInput}/>
   <section className="management-toolbar" aria-label="词汇管理工具" data-tutor="management">
    <div className="flex flex-wrap items-center gap-3"><div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{Object.keys(state.words).length} 词</span></div><div className="ml-auto flex flex-wrap items-center gap-2">{RELATION_KINDS.map(kind=><Button key={kind} data-guide={`new-${kind}`} variant="outline" size="sm" onClick={()=>setEditor({kind})}><Plus size={15}/>{RELATION_LABELS[kind]}</Button>)}<Button variant="outline" size="icon-sm" aria-label="搜索词库" onClick={()=>setSearchOpen(true)}><Search size={16}/></Button></div></div>

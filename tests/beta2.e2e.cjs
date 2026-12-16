@@ -153,13 +153,15 @@ async function mockDictionary(){await page.evaluate(()=>{
  report.checks.push('Cancel never re-submits the form; even a late provider response cannot add a word or reset a newer query')
 
  await page.evaluate(()=>window.scrollTo(0,0));const controls=page.locator('.management-sticky-inner'),resting=await controls.boundingBox()
- const texts=[controls.getByRole('heading',{name:'词库',exact:true}),controls.getByText(/拖词入组，拖卡合组/),controls.getByText(/用分号或换行分隔/)]
- for(const scroll of [resting.y-1,resting.y+1,resting.y-1,1100]){
-  await page.evaluate(y=>window.scrollTo(0,y),scroll);await page.waitForTimeout(240)
-  const box=await controls.boundingBox();assert.ok(box.y>=0&&box.y<20)
-  // Pinned controls condense: the entry field and heading stay, the whitespace contracts.
-  if(scroll>resting.y){assert.equal(await page.locator('.management-sticky').getAttribute('data-stuck'),'true');assert.ok(box.height<resting.height-40);assert.ok(await controls.getByRole('textbox',{name:'录入英文单词'}).isVisible());assert.ok(await texts[0].isVisible());assert.ok(!(await texts[1].isVisible())&&!(await texts[2].isVisible()))}
-  else{assert.ok(Math.abs(box.height-resting.height)<0.5);assert.ok(await texts[0].isVisible());assert.equal(await texts[1].count()+await texts[2].count(),0)}
+ for(const [scroll,compact] of [[70,false],[75,true],[45,true],[25,true],[20,false],[45,false],[1100,true]]){
+  await page.evaluate(y=>window.scrollTo(0,y),scroll);await page.waitForTimeout(260)
+  const box=await controls.boundingBox(), header=await page.locator('.masthead').boundingBox()
+  assert.equal(header.y,0);assert.equal(header.height,compact?40:56)
+  assert.ok(Math.abs(box.y-(scroll<resting.y-header.height?resting.y-scroll:header.height))<1)
+  assert.equal(await page.locator('html').evaluate(el=>el.hasAttribute('data-compact')),compact)
+  assert.equal(await page.locator('nav .nav-label').first().evaluate(el=>el.offsetWidth===0),compact)
+  assert.ok(compact?box.height<resting.height:Math.abs(box.height-resting.height)<1)
+  assert.ok(await controls.getByRole('textbox',{name:'录入英文单词'}).isVisible())
  }
  await entryFocused();await shot('44-sticky-entry')
  for(const width of [820,390]){await page.setViewportSize({width,height:900});await page.waitForTimeout(300);const b=await controls.boundingBox();assert.ok(b.height<500);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)}

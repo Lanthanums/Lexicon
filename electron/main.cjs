@@ -16,6 +16,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'lexicon', privileges: { standar
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
 let win
+const windowIcon = path.join(app.getAppPath(), 'assets', 'lexicon.ico')
 const ORIGIN = 'lexicon://app'
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' }
 function trusted(event) { if (event.sender !== win?.webContents || !event.senderFrame?.url.startsWith(ORIGIN + '/')) throw new Error('Unknown caller') }
@@ -142,7 +143,7 @@ if (gotLock) app.whenReady().then(() => {
     nativeTheme.themeSource = theme
   })
   nativeTheme.on('updated', () => win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff'))
-  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: '#171717', title: 'Lexicon', icon: path.join(app.getAppPath(), 'assets', 'lexicon.ico'), show: true, autoHideMenuBar: true,
+  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: '#171717', title: 'Lexicon', icon: windowIcon, show: true, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } })
   phase('window')
   win.setMenu(null)

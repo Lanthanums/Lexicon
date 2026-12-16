@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Lexicon</title>
+  <defs>
+    <linearGradient id="cover" x2="0" y2="1">
+      <stop stop-color="#1E2324"/>
+      <stop offset="1" stop-color="#121415"/>
+    </linearGradient>
+    <linearGradient id="leaf" x2=".2" y2="1">
+      <stop stop-color="#A3C9C2"/>
+      <stop offset="1" stop-color="#8EBAB2"/>
+    </linearGradient>
+  </defs>
+  <path d="M256 10C363 10 417 10 459 53S502 149 502 256 502 417 459 459 363 502 256 502 95 502 53 459 10 363 10 256 10 95 53 53 149 10 256 10Z"
+        fill="url(#cover)" stroke="#A7CCC6" stroke-opacity=".18" stroke-width="5"/>
+  <!-- The serif and foot form the near page. -->
+  <path fill="#F2F4F3" d="M87 118H210V136L174 144V310H201Q221 310 229 290L243 255H260L252 349Q176 324 87 334V315L119 307V144L87 136Z"/>
+  <!-- Folded page and the lower edge of the open binding. -->
+  <path fill="url(#leaf)" d="M281 157Q338 111 412 104V313Q338 318 281 349Z"/>
+  <path fill="#182021" d="M338 121L375 110V217L356 202L338 226Z"/>
+  <path fill="#A3C9C2" d="M76 358Q174 343 266 377Q345 342 436 334V365Q344 375 266 410Q179 373 76 389Z"/>
+</svg>

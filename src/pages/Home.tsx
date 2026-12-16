@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from '@/components/ui/icons'
+import { CalendarDays, LibraryBig, Settings2, SquareCheckBig } from '@/components/ui/icons'
 import { LibraryProvider } from '@/store/library'
 import { DialogBackgroundFocusContext } from '@/components/ui/dialogInteraction'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
@@ -10,6 +10,7 @@ import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import Welcome from '@/sections/Welcome'
 import {createGuideLibrary,GuidedTourContext,markTourDone,tourDone,type GuideTask} from '@/sections/tutorial'
 
+const logo = new URL('../../assets/icon.svg', import.meta.url).href
 const GuidedTour = lazy(() => import('@/sections/GuidedTour'))
 const Management = lazy(() => import('@/sections/Management'))
 const Quiz = lazy(() => import('@/sections/Quiz'))
@@ -83,7 +84,7 @@ export default function Home() {
     <GuidedTourContext.Provider value={tourOpen}><DialogBackgroundFocusContext.Provider value={tourOpen}><div className="min-h-svh">
       <header className="masthead">
         <div className="shell topbar">
-          <h1 title={APP_VERSION_LABEL} data-app-version={APP_VERSION}><BookOpen /><span className="nav-label">Lexicon</span></h1>
+          <h1 title={APP_VERSION_LABEL} data-app-version={APP_VERSION}><img className="brand-icon" src={logo} alt=""/><span className="nav-label">Lexicon</span></h1>
           <Navigation tab={tab} onSelect={id => {setDestination(null); navigate(id)}} />
           <QuickMenu onSettings={id => {setDestination({id});navigate('settings')}}
             onGuide={() => {setGuideTask('overview'); setTourOpen(true)}} />

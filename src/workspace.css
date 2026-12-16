@@ -1,5 +1,8 @@
 /* Shared visual rhythm, including content mounted through portals. */
-.boot-shell { background:hsl(var(--muted)); font:600 21px/56px Georgia,serif; }
+.boot-shell { font:600 22px/56px Georgia,serif; }
+.boot-shell .shell { display:flex; gap:8px; align-items:center; }
+.brand-icon { width:32px; height:32px; transition:width 200ms ease-out,height 200ms ease-out; }
+[data-compact] .brand-icon { width:26px; height:26px; }
 body { font-size: 16px; line-height: 24px; }
 h1, h2, h3, [data-slot="dialog-title"], [data-slot="alert-dialog-title"] {
   font: 600 18px/28px 'Geist Variable', 'Segoe UI', 'Microsoft YaHei', sans-serif;

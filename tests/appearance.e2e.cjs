@@ -71,7 +71,14 @@ async function checkSticky(theme) {
   for (const width of [1440, 820, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.waitForTimeout(260)
+    // After resizing a pinned bar, wait for both CSS motion and the
+    // observer's restored reservation before capturing the resting state.
+    await page.waitForFunction(() => {
+      const bar = document.querySelector('.management-sticky-inner')
+      return Math.abs(scrollY)<1 && !document.documentElement.hasAttribute('data-compact') &&
+        Math.abs(bar.parentElement.offsetHeight - bar.offsetHeight)<2 && !bar.getAnimations().length
+    })
+    await page.waitForTimeout(250)
     const before = await sticky.boundingBox()
     await page.evaluate(() => window.scrollTo(0, 670))
     await page.waitForFunction(() => Math.abs(document.querySelector('.management-sticky').getBoundingClientRect().top - 40) < 1 &&
@@ -84,7 +91,7 @@ async function checkSticky(theme) {
     })
     // Pinned controls condense inside a frame that keeps its resting height, so the
     // document height never changes at the pinning point and scrolling stays smooth.
-    assert.ok(after.height < before.height)
+    assert.ok(after.height < before.height, JSON.stringify({width,before,after}))
     assert.ok(Math.abs((await frame.boundingBox()).height - before.height) < 1.5)
     assert.equal(await frame.evaluate(element => getComputedStyle(element).pointerEvents), 'none')
     assert.equal(effect.filter, 'none')

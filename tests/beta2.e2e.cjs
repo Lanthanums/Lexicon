@@ -51,7 +51,7 @@ async function mockDictionary(){await page.evaluate(()=>{
 })}
 ;(async()=>{
  await fs.mkdir(out,{recursive:true});app=await electron.launch({executablePath:process.env.LEXICON_EXE||undefined,args:process.env.LEXICON_EXE?[]:[root],env:{...process.env,LEXICON_TEST_DATA:path.join(out,'beta2-profile-'+Date.now())}})
- page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1440,height:1000})
+ page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1360,height:1000})
  await page.evaluate(()=>localStorage.setItem('lexicon-guide-v3','complete'));await page.reload();let dialog
 
  await importFixture(fixture(4));await nav('录入与管理词汇');await entryFocused()
@@ -64,8 +64,8 @@ async function mockDictionary(){await page.evaluate(()=>{
  await page.getByRole('button',{name:'列表视图',exact:true}).click();await entryFocused()
  await page.getByRole('combobox',{name:'排序方式'}).click()
  await page.getByRole('option',{name:'A → Z',exact:true}).click();await entryFocused()
- await page.getByRole('checkbox',{name:'筛选独立单词'}).click();await entryFocused()
- await page.getByRole('checkbox',{name:'筛选独立单词'}).click();await entryFocused()
+ await page.getByRole('button',{name:'独立单词',exact:true}).click();await entryFocused()
+ await page.getByRole('button',{name:'独立单词',exact:true}).click();await entryFocused()
  await page.getByRole('button',{name:'搜索词库',exact:true}).click()
  await page.getByRole('textbox',{name:'搜索关键词'}).fill('fixturead')
  await page.keyboard.press('Escape');await entryFocused()
@@ -86,7 +86,7 @@ async function mockDictionary(){await page.evaluate(()=>{
  const packedBelow=(upper,lower)=>masonry.evaluate((container,{upper,lower})=>{
   const a=container.querySelector(`[data-card-id="${upper}"]`)?.getBoundingClientRect()
   const b=container.querySelector(`[data-card-id="${lower}"]`)?.getBoundingClientRect()
-  return a&&b&&Math.abs(a.x-b.x)<1&&Math.abs(b.top-a.bottom-24)<1
+  return a&&b&&Math.abs(a.x-b.x)<1&&Math.abs(b.top-a.bottom-parseFloat(getComputedStyle(container).rowGap))<1
  },{upper,lower})
  // Fonts and collapsed glosses settle a frame or two after import; judge the settled layout.
  const settled=async(upper,lower)=>{for(let i=0;i<20;i++){if(await packedBelow(upper,lower))return true;await page.waitForTimeout(100)}return false}
@@ -95,10 +95,10 @@ async function mockDictionary(){await page.evaluate(()=>{
  const fourth=await masonry.locator('[data-card-id=fixturead]').boundingBox()
  assert.ok(fourth.y+fourth.height<tall.y+tall.height)
  await masonry.locator('[data-card-id=fixtureag]').getByRole('button',{name:'展开释义'}).click()
- await page.waitForFunction(()=>document.querySelector('[data-card-id=fixturead]').style.getPropertyValue('--masonry-column')==='2')
+ await page.waitForTimeout(230);await page.waitForFunction(()=>document.querySelector('[data-card-id=fixturead]').style.getPropertyValue('--masonry-column')==='2')
  assert.ok(await packedBelow('fixtureae','fixturead'))
  await masonry.locator('[data-card-id=fixtureag]').getByRole('button',{name:'收起释义'}).click()
- await page.waitForFunction(()=>document.querySelector('[data-card-id=fixturead]').style.getPropertyValue('--masonry-column')==='0')
+ await page.waitForTimeout(230);await page.waitForFunction(()=>document.querySelector('[data-card-id=fixturead]').style.getPropertyValue('--masonry-column')==='0')
  assert.ok(await packedBelow('fixtureag','fixturead'))
  await shot('49-uneven-masonry')
  report.checks.push('Uneven cards fill the shortest column immediately, repacking after gloss expansion and collapse')
@@ -154,10 +154,19 @@ async function mockDictionary(){await page.evaluate(()=>{
 
  await page.evaluate(()=>window.scrollTo(0,0));const controls=page.locator('.management-sticky-inner'),resting=await controls.boundingBox()
  for(const [scroll,compact] of [[70,false],[75,true],[45,true],[25,true],[20,false],[45,false],[1100,true]]){
-  await page.evaluate(y=>window.scrollTo(0,y),scroll);await page.waitForTimeout(260)
+  await page.evaluate(y=>window.scrollTo(0,y),scroll)
+  await page.waitForFunction(compact=>{
+   const header=document.querySelector('.masthead')
+   const toolbar=document.querySelector('.management-sticky-inner')
+   return document.documentElement.hasAttribute('data-compact')===compact &&
+     Math.abs(header.getBoundingClientRect().height-(compact?40:56))<1 &&
+     ![header,toolbar].some(el=>el.getAnimations({subtree:true}).some(anim=>anim.playState==='running'))
+  },compact,{timeout:5000})
   const box=await controls.boundingBox(), header=await page.locator('.masthead').boundingBox()
-  assert.equal(header.y,0);assert.equal(header.height,compact?40:56)
-  assert.ok(Math.abs(box.y-(scroll<resting.y-header.height?resting.y-scroll:header.height))<1)
+  // Fractional Windows display scaling rounds to the nearest physical pixel.
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-scroll)<1)
+  assert.equal(header.y,0);assert.ok(Math.abs(header.height-(compact?40:56))<1)
+  assert.ok(Math.abs(box.y-header.height)<1, JSON.stringify({box,header,scroll}))
   assert.equal(await page.locator('html').evaluate(el=>el.hasAttribute('data-compact')),compact)
   assert.equal(await page.locator('nav .nav-label').first().evaluate(el=>el.offsetWidth===0),compact)
   assert.ok(compact?box.height<resting.height:Math.abs(box.height-resting.height)<1)

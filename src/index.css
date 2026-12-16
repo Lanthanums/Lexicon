@@ -361,7 +361,10 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   width: calc(var(--masonry-step) - var(--masonry-gap));
 }
 
+.library-surface { overflow-anchor:none; }
 .management-sticky {
+  /* At scrollY=24 the resting edge (56+8) still reaches the 40px bar. */
+  margin-top: calc(8px - var(--space));
   min-width: 0;
   position: sticky;
   top: var(--nav-height);
@@ -378,7 +381,7 @@ li[data-sonner-toast][data-styled='true'] [data-description] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
-  padding-block: 4px 16px;
+  padding-block: calc(var(--space) - 4px) 16px;
   transition: padding 200ms ease-out, gap 200ms ease-out;
   pointer-events: auto;
 }

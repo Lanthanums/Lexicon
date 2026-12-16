@@ -22,7 +22,7 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
     let idle: number | undefined
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        startup('painted')
+        startup('second-frame')
         const show = () => setHistoryReady(true)
         if (window.requestIdleCallback) idle = window.requestIdleCallback(show, {timeout: 250})
         else show()

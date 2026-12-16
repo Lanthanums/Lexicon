@@ -81,7 +81,7 @@ html body .topbar svg.reicon { width:20px; height:20px; }
 .daily .definitions { max-width:min(100%,72ch); font-size:clamp(16px,1.12vw,23px); line-height:1.65; }
 .calendar,.activity { display:flex; flex-direction:column; }
 .calendar .month { flex:1; align-content:space-between; font-size:clamp(14px,.96vw,20px); }
-.calendar .month > span { width:clamp(34px,3vw,54px); height:clamp(34px,4.1vh,54px); border-radius:50%; }
+.calendar .month > span { width:clamp(34px,min(3vw,4.1vh),54px); height:clamp(34px,min(3vw,4.1vh),54px); border-radius:50%; }
 .activity [role=img] { flex:1; min-height:clamp(156px,19vh,336px); }
 .today-actions > section { border-top:1px solid hsl(var(--border)); padding-top:clamp(16px,2.4vh,32px); }
 .today-actions .entry-panel input { background:hsl(var(--background)); border:1px solid hsl(var(--border)); }
@@ -218,7 +218,20 @@ html body :is(.management-actions,.row-tools,.gloss,.entry-panel) svg.reicon { w
 }
 @media (max-width:600px) {
   .guide-overview { padding:24px; }
-
+}
+.batch-tip { display:none; }
+@media (min-width:1101px) and (min-height:1050px) {
+  .batch-tip { display:block; margin-top:16px; }
+  .today-grid { grid-template-rows:minmax(min-content,1fr) minmax(min-content,1.08fr); }
+  .today-grid h2 { font-size:clamp(18px,1vw,24px); }
+  .today-actions { justify-content:space-evenly; }
+  .today-actions .entry-panel h2 { margin-bottom:clamp(16px,2.2vh,34px); }
+  .today-actions > section { padding-top:clamp(32px,3.5vh,64px); }
+  .today-actions :is(input,button[data-slot=button]) { height:clamp(48px,4.6vh,64px); font-size:17px; }
+  .today-grid .metrics { margin-block:clamp(24px,3.4vh,48px); }
+  .today-grid .metrics dd { margin-top:16px; font-size:clamp(28px,1.6vw,40px); line-height:1.2; }
+  .today-grid .metrics dt { font-size:clamp(14px,.78vw,18px); }
+  .daily .headword { margin-top:clamp(48px,6vh,90px); }
 }
 @media (max-width:1100px) {
   .management-toolbar { gap:8px; }
@@ -228,11 +241,20 @@ html body :is(.management-actions,.row-tools,.gloss,.entry-panel) svg.reicon { w
 }
 @media (max-width:960px) {
   .management-filters { order:3; width:100%; }
+  [data-compact] .management-heading-copy { display:none; }
+  [data-compact] .management-toolbar { flex-wrap:nowrap; }
+  [data-compact] .management-filters { order:0; width:auto; }
+  [data-compact] .management-actions .management-sort { width:146px; font-size:12px; padding-inline:6px; }
+}
+@media (max-width:760px) {
+  [data-compact] .management-toolbar { flex-wrap:wrap; }
+  [data-compact] .management-filters { order:3; width:100%; }
+  [data-compact] .management-actions { margin-left:0; }
 }
 @media (max-width:600px) {
   .management-heading-copy { display:none; }
   .management-actions { width:100%; flex-wrap:wrap; }
-  .management-actions .management-sort { flex:1; width:auto; }
+  .management-actions .management-sort { flex:1; width:auto; padding-inline:6px; gap:2px; font-size:12px; }
   .management-actions .view-toggle { gap:0; padding:2px; }
   .management-filters { flex-wrap:wrap; }
   .management-filters button { font-size:12px; padding:3px 6px; }

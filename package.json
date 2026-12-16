@@ -14,6 +14,7 @@
     "desktop:dist": "npm run build && electron-builder --win nsis",
     "test": "tsx --test tests/*.test.ts",
     "test:extreme": "node tests/extreme.e2e.cjs",
+    "test:wide": "node tests/wide.e2e.mjs",
     "test:browser": "node tests/browser.e2e.mjs",
     "test:e2e": "node tests/release.e2e.cjs && node tests/guide.e2e.cjs && node tests/motion.e2e.cjs && node tests/beta2.e2e.cjs && node tests/v2.e2e.cjs && node tests/backup.e2e.cjs && node tests/appearance.e2e.cjs && node tests/menu.e2e.cjs",
     "setup:electron": "node node_modules/electron/install.js",

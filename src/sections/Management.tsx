@@ -72,12 +72,19 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
   const frame=stickyFrame.current,controls=toolbarRef.current
   if(!frame||!controls)return
   // Reserve the expanded height to prevent scroll anchoring feedback.
+  let settle: number | undefined
   const size=new ResizeObserver(([entry])=>{
+   clearTimeout(settle)
    const height=entry.borderBoxSize[0].blockSize
-   if(height&&!document.documentElement.hasAttribute('data-compact'))frame.style.minHeight=height+'px'
+   if(!height||document.documentElement.hasAttribute('data-compact'))return
+   const reserve=()=>{frame.style.minHeight=height+'px'}
+   // During expansion ResizeObserver reports every intermediate frame.
+   // Only reduce the reservation after a real reflow (resize, progress text).
+   if(height>=parseFloat(frame.style.minHeight||'0'))reserve()
+   else settle=window.setTimeout(reserve,220)
   })
   size.observe(controls,{box:'border-box'})
-  return()=>size.disconnect()
+  return()=>{size.disconnect();clearTimeout(settle)}
  },[])
  const entryInput=useRef<HTMLInputElement>(null)
  const resumeInput=useCallback(()=>{
@@ -461,7 +468,7 @@ export default function Management({guideTask,active=true,locateRequest}:{guideT
    {dropOverlay(ref)}
   </article>
  }
- return <div ref={surfaceRef} className="space-y-5" onClick={event=>{
+ return <div ref={surfaceRef} className="library-surface space-y-5" onClick={event=>{
   // Delegate row clicks to the real keyboard-accessible control. Keep
   // editor actions, relation links, drag handles and portal events separate.
   const target=event.target

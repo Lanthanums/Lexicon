@@ -289,6 +289,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
         }} className="h-11 min-w-0 font-word text-base"/>
         <Button type="button" className="h-11 shrink-0" disabled={!busy&&(!value.trim()||!!review)} onClick={e=>{e.preventDefault();if(busy)cancel();else void submit()}}>{busy?'取消查询':'查询并加入'}</Button>
       </form>
+      {compact&&!busy&&<p className="batch-tip text-sm text-muted-foreground">批量录入时，用分号或换行分隔单词，每批最多 100 词。</p>}
       {busy&&!review&&<p role="status" className="entry-progress mt-2 text-xs leading-5 text-primary">{progress}</p>}
     </>}
     <EntryReview task={review} busy={busy} progress={progress} onCancel={cancel} onCloseAutoFocus={onResumeInput}

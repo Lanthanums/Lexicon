@@ -26,6 +26,7 @@ jobs:
       - run: npm run build
       - run: npm exec -- playwright install chromium
       - run: npm run test:browser
+      - run: npm run test:wide
       - run: npm run setup:electron
       - run: npm run test:e2e
       - run: npm run test:extreme

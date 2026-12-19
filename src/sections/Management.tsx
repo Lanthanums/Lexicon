@@ -4,6 +4,7 @@ import {createPortal,flushSync} from 'react-dom'
 import {LayoutGrid,List,Pencil,Plus,Refresh,Search,LibraryBig,Unlink} from '@/components/ui/icons'
 import {toast} from 'sonner'
 import {notifyManagementChange} from './managementFeedback'
+import { useRelationView } from '@/hooks/useRelationView'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type WordSnapshot} from '@/types'
@@ -124,10 +125,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const timer=window.setTimeout(()=>setEditHint(null),5000)
   return ()=>window.clearTimeout(timer)
  },[editHint])
- const { words: records, groups, synonymSets, customSets } = state
- const model = useMemo(() => deriveManagementView({
-  words: records, groups, synonymSets, customSets,
- }), [records, groups, synonymSets, customSets])
+ const model = useRelationView(state, deriveManagementView)
  const cards = useMemo(() => sortManagementCards(model.cards, sort, filters), [model.cards, sort, filters])
  const rows = useMemo(() => view === 'cards'
   ? { view, items: cards } as const

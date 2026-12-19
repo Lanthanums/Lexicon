@@ -17,6 +17,24 @@ function fixture() {
   return state
 }
 
+test('a retained quiz pool reads the newest scheduling priorities at each draw', () => {
+  const state = fixture()
+  const due = { level: 1, correct: 0, wrong: 1, lastSeen: 1, dueAt: 2 }
+  const config = { mode: 'spell', scope: 'all', count: '1' } as const
+  state.synonymSets.s.wordIds = ['a', 'b']
+  state.synonymSets.t = { ...state.synonymSets.s, id: 't', wordIds: ['c', 'd'] }
+  const pool = quizPool(state)
+  for (const [wordId, setId] of [['a', 's'], ['c', 't']]) {
+    const stats = { [wordId]: due }
+    const [word] = pool.draw(config, stats)
+    assert.equal(word.mode, 'spell')
+    assert.equal(word.wordId, wordId)
+    const [set] = pool.draw({ ...config, mode: 'synonym' }, stats)
+    assert.equal(set.mode, 'synonym')
+    assert.equal(set.setId, setId)
+  }
+})
+
 test('draws share scope counts, unique labels, progressive credit and fallback', () => {
   const state = fixture()
   const pool = quizPool(state)
@@ -24,7 +42,7 @@ test('draws share scope counts, unique labels, progressive credit and fallback',
   assert.equal(pool.available('mixed', options.scope), 2)
   assert.equal(pool.available('spell', 'group:missing'), 5)
   assert.equal(pool.available('spell', 'custom:missing'), 0)
-  const qs = pool.draw({ ...options, mode: 'progressive' })
+  const qs = pool.draw({ ...options, mode: 'progressive' }, state.stats)
   assert.deepEqual(qs.map(q => q.mode), ['zh2en', 'en2zh', 'spell', 'spell'])
   for (const q of qs.slice(0, 2)) {
     assert.ok('options' in q)
@@ -32,14 +50,14 @@ test('draws share scope counts, unique labels, progressive credit and fallback',
     assert.deepEqual(masteryResults({ q, given: q.answer, correct: true }), [])
     assert.deepEqual(masteryResults({ q, given: 'x', correct: false }), [{ wordId: q.wordId, correct: false }])
   }
-  assert.deepEqual(pool.draw({ mode: 'mixed', scope: 'all', count: '3' }).map(q => q.mode), ['zh2en', 'en2zh', 'spell'])
+  assert.deepEqual(pool.draw({ mode: 'mixed', scope: 'all', count: '3' }, state.stats).map(q => q.mode), ['zh2en', 'en2zh', 'spell'])
   for (const word of Object.values(state.words)) word.gloss = 'same'
-  assert.ok(quizPool(state).draw({ ...options, mode: 'en2zh' }).every(q => q.mode === 'spell'))
+  assert.ok(quizPool(state).draw({ ...options, mode: 'en2zh' }, state.stats).every(q => q.mode === 'spell'))
 })
 
 test('a revealed spelling counts as a miss, intermediate hints suppress positive credit', () => {
   const state = fixture()
-  const [q] = quizPool(state).draw({ mode: 'spell', scope: 'all', count: '1' })
+  const [q] = quizPool(state).draw({ mode: 'spell', scope: 'all', count: '1' }, state.stats)
   assert.equal(q.mode, 'spell')
   const pass = { q, given: q.answer, correct: true }
   assert.deepEqual([0, 1, 2, 3].map(hintUsed => masteryResults({ ...pass, hintUsed })[0]?.correct), [true, undefined, undefined, false])
@@ -48,7 +66,7 @@ test('a revealed spelling counts as a miss, intermediate hints suppress positive
   const history = finishRound(empty, [missed, missed, { ...pass, skipped: true }])
   assert.deepEqual(history.retries, [missed])
   assert.deepEqual(finishRound(history, [pass]), { words: [q.wordId], sets: [], retries: [] })
-  assert.equal(quizPool(state).draw({ mode: 'spell', scope: 'all', count: 'all' }, history).length, 4)
+  assert.equal(quizPool(state).draw({ mode: 'spell', scope: 'all', count: 'all' }, state.stats, history).length, 4)
   delete state.words[q.wordId]
   assert.equal(questionIsStale(state, q), true)
   assert.deepEqual(quizPool(state).retry(history.retries), [])
@@ -57,7 +75,7 @@ test('a revealed spelling counts as a miss, intermediate hints suppress positive
 test('passing a partial synonym set still queues it, and retries read current members', () => {
   const state = fixture()
   const config = { mode: 'synonym', scope: 'set:s', count: 'all' } as const
-  const [q] = quizPool(state).draw(config)
+  const [q] = quizPool(state).draw(config, state.stats)
   assert.equal(questionIsStale(state, q), false)
   assert.equal(q.mode, 'synonym')
   const synonym = evaluateSynonymAttempt(['a', 'b', 'c', 'd'], q.members)
@@ -66,7 +84,7 @@ test('passing a partial synonym set still queues it, and retries read current me
   assert.deepEqual(masteryResults(answer).map(r => r.correct), [true, true, true, true, false])
   const history = finishRound(empty, [answer])
   assert.deepEqual(history.sets, ['s'])
-  assert.deepEqual(quizPool(state).draw(config, history), [])
+  assert.deepEqual(quizPool(state).draw(config, state.stats, history), [])
   state.synonymSets.s.wordIds.reverse()
   assert.equal(questionIsStale(state, q), true)
   const [retry] = quizPool(state).retry(history.retries)
@@ -91,7 +109,7 @@ test('distractors preserve shuffled peers, the strongest distinct labels and ori
     state.groups[groupId].wordIds.push(id)
   }
   state.customSets = { x: { id: 'x', name: 'quiz', notes: '', wordIds: ['prompt', 'peer'], createdAt: 1 } }
-  const round = quizPool(state).draw({ mode: 'en2zh', count: 'all', scope: 'custom:x' })
+  const round = quizPool(state).draw({ mode: 'en2zh', count: 'all', scope: 'custom:x' }, state.stats)
   const prompt = round.find(q => q.mode !== 'synonym' && q.wordId === 'prompt')
   assert.ok(prompt && 'options' in prompt)
   assert.deepEqual(prompt.options.map(option => option.id).sort(), ['closer', 'peer', 'prompt', 'tied'])
@@ -111,7 +129,7 @@ test('only valid groups are selectable and each quiz scope counts the same items
   ])
   for (const mode of ['spell', 'synonym'] as const) {
     for (const { value: scope } of pool.scopeChoices(mode)) {
-      const questions = pool.draw({ mode, scope, count: 'all' })
+      const questions = pool.draw({ mode, scope, count: 'all' }, state.stats)
       assert.equal(questions.length, pool.available(mode, scope))
     }
   }
@@ -128,7 +146,7 @@ test('choice phonetics, spelling hints and group prompts use their own data', ()
   for (const word of Object.values(state.words)) word.phonetic = '/test/'
   const pool = quizPool(state)
   for (const mode of ['zh2en', 'en2zh', 'spell'] as const) {
-    const [q] = pool.draw({ mode, scope: 'all', count: '1' })
+    const [q] = pool.draw({ mode, scope: 'all', count: '1' }, state.stats)
     assert.equal(q.mode, mode)
     assert.equal(q.phonetic, mode === 'zh2en' ? undefined : '/test/')
     assert.equal('options' in q, mode !== 'spell')
@@ -138,7 +156,7 @@ test('choice phonetics, spelling hints and group prompts use their own data', ()
     assert.equal(questionIsStale(state, q), true)
     state.words[q.wordId].gloss = previous
   }
-  const [q] = pool.draw({ mode: 'synonym', scope: 'all', count: '1' })
+  const [q] = pool.draw({ mode: 'synonym', scope: 'all', count: '1' }, state.stats)
   assert.equal(q.mode, 'synonym')
   assert.equal(q.prompt, '近义组 · example')
   assert.equal('answer' in q, false)

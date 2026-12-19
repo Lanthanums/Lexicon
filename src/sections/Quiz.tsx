@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import {
   finishRound, quizPool, type AnswerRec, type Question, type QuizMode, type RoundConfig, type RoundHistory,
 } from '@/lib/quizRound'
+import { useRelationView } from '@/hooks/useRelationView'
 import { useLibrary } from '@/store/libraryContext'
 import ReviewCharts from '@/sections/ReviewCharts'
 import { Button } from '@/components/ui/button'
@@ -34,7 +35,7 @@ export default function Quiz({
   autoStartKey?: number
 }) {
   const { state, librarySignal } = useLibrary()
-  const pool = useMemo(() => quizPool(state), [state])
+  const pool = useRelationView(state, quizPool)
 
   const [mode, setMode] = useState<QuizMode>('mixed')
   const [{ scope, owner }, selectScope] = useState({ scope: 'all', owner: librarySignal })
@@ -82,7 +83,7 @@ export default function Quiz({
       setNotice('本轮的抽查范围已失效。可以重练错题，或返回设置重新选择。')
       return
     }
-    const qs = pool.draw(config, history)
+    const qs = pool.draw(config, state.stats, history)
     if (!qs.length) {
       const prefix = history ? '下一轮' : ''
       const sets = config.mode === 'synonym'

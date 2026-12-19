@@ -1,4 +1,5 @@
 import type { LibrarySnapshot, WordSnapshot } from '../types'
+import type { RelationData } from './relations'
 import { groupTitle, memberPreview } from './groupNames'
 import { pickScheduled, type ReviewResult } from './memorySchedule'
 import { prepareSpelling, similarityScore } from './similarity'
@@ -69,12 +70,12 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-function membersOf(state: LibrarySnapshot, set: LibrarySnapshot['synonymSets'][string]) {
+function membersOf(state: RelationData, set: RelationData['synonymSets'][string]) {
   return set.wordIds.map(id => state.words[id]).filter(Boolean)
     .map(({ id, text }) => ({ id, text }))
 }
 
-function synonymQuestion(state: LibrarySnapshot, set: LibrarySnapshot['synonymSets'][string]): SynonymQuestion | null {
+function synonymQuestion(state: RelationData, set: RelationData['synonymSets'][string]): SynonymQuestion | null {
   const members = membersOf(state, set)
   if (members.length < 2) return null
   return {
@@ -83,7 +84,7 @@ function synonymQuestion(state: LibrarySnapshot, set: LibrarySnapshot['synonymSe
   }
 }
 
-export function questionIsStale(state: LibrarySnapshot, q: Question): boolean {
+export function questionIsStale(state: RelationData, q: Question): boolean {
   if (q.mode !== 'synonym') {
     const live = state.words[q.wordId]
     return !live || (q.mode === 'en2zh' ? q.answer : q.prompt) !== meaningOf(live)
@@ -101,8 +102,8 @@ export interface RoundHistory {
   sets: string[]
 }
 
-/** Scope counts, draws and retries must all use the same live library. */
-export function quizPool(state: LibrarySnapshot) {
+/** Counts, draws and retries share the same word and membership index. Each draw receives live review data. */
+export function quizPool(state: RelationData) {
   const allWords = Object.values(state.words)
   const synonymGroups = Object.values(state.synonymSets)
     .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
@@ -212,17 +213,19 @@ export function quizPool(state: LibrarySnapshot) {
     return mode === 'synonym' ? setsInScope(scope).length : wordsInScope(scope).length
   }
 
-  function draw({ mode, scope, count }: RoundConfig, excluded?: RoundHistory): Question[] {
+  function draw(
+    { mode, scope, count }: RoundConfig, stats: LibrarySnapshot['stats'], excluded?: RoundHistory,
+  ): Question[] {
     const limit = (size: number) => Math.min(Number(count) || size, size)
     if (mode === 'synonym') {
       const blocked = new Set(excluded?.sets)
       const pool = setsInScope(scope).filter(set => !blocked.has(set.id))
-      return pickScheduled(pool, set => set.wordIds.map(id => state.stats[id]), limit(pool.length))
+      return pickScheduled(pool, set => set.wordIds.map(id => stats[id]), limit(pool.length))
         .map(set => synonymQuestion(state, set)).filter(q => q !== null)
     }
     const blocked = new Set(excluded?.words)
     const pool = wordsInScope(scope).filter(word => !blocked.has(word.id))
-    const picked = pickScheduled(pool, word => [state.stats[word.id]], limit(pool.length))
+    const picked = pickScheduled(pool, word => [stats[word.id]], limit(pool.length))
     if (mode === 'progressive') {
       const warmUp = picked.map((word, i) => {
         const q = wordQuestion(word, i % 2 === 0 ? 'zh2en' : 'en2zh')

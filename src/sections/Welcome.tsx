@@ -34,7 +34,7 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
     }
   }, [])
   const { state } = useLibrary()
-  const daily = useDailyWord(state.settings.dictProviders, state.words)
+  const daily = useDailyWord()
   const now = new Date()
   const words = Object.values(state.words)
   const saved = words.find(w => w.text === daily.word)

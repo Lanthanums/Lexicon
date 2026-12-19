@@ -1,9 +1,12 @@
 import { createContext, useContext } from 'react'
+import type { DictionaryLookup } from '@/platform/dictionary'
 import type { LibraryApi } from './librarySession'
 
-export const LibraryContext = createContext<LibraryApi | null>(null)
+type LibraryContextValue = LibraryApi & { lookupWord: DictionaryLookup }
 
-export function useLibrary(): LibraryApi {
+export const LibraryContext = createContext<LibraryContextValue | null>(null)
+
+export function useLibrary(): LibraryContextValue {
   const ctx = useContext(LibraryContext)
   if (!ctx) throw new Error('useLibrary must be used inside LibraryProvider')
   return ctx

@@ -220,3 +220,80 @@ await withBrowser(async (page, origin) => {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.a.gloss === '未保存的草稿')
 })
 console.log('Starting a draft during a pending import keeps the draft and cancels the old replacement.')
+
+await withBrowser(async (page, origin) => {
+  const fixture = {
+    words: {}, groups: {}, stats: {},
+    settings: {
+      dictProviders: [{ id: 'local-test', label: '测试', enabled: true, endpoint: 'https://example.invalid/{word}' }],
+    },
+  }
+  await page.addInitScript(state => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+    window.attempts = 0
+    const native = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const raw = new URL(String(input), location.href)
+      const url = raw.pathname === '/fwd' ? new URL(raw.searchParams.get('url')) : raw
+      if (url.hostname === 'example.invalid') {
+        window.attempts++
+        return Promise.resolve(Response.json({ translation: '模拟词义' + window.attempts }))
+      }
+      return native(input, init)
+    }
+  }, fixture)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  async function enter() {
+    await button('录入与管理词汇').click()
+    const input = page.getByRole('textbox', { name: '录入英文单词' })
+    await input.fill('flux')
+    await input.press('Enter')
+    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).length === 1)
+    return page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words)[0].gloss)
+  }
+  assert.equal(await enter(), '模拟词义1')
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'same-settings.json', fixture)
+  assert.equal(await enter(), '模拟词义2')
+  assert.equal(await page.evaluate(() => window.attempts), 2)
+})
+console.log('A fresh library re-queries the same word even with identical dictionary settings.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    const native = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const url = new URL(String(input), location.href)
+      if (url.hostname === 'wordoftheday.freeapi.me') {
+        window.articleSignal = init.signal
+        window.articles = (window.articles ?? 0) + 1
+        return new Promise(resolve => {
+          window.finishArticle = () => resolve(Response.json({ word: 'stale', definition: 'outdated' }))
+        })
+      }
+      return native(input, init)
+    }
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.waitForFunction(() => window.finishArticle)
+  const count = await page.evaluate(() => window.articles)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'fresh.json', {
+    words: { a: { id: 'a', text: 'fresh', gloss: '新鲜', groupId: 'g', meanings: [], source: 'manual', addedAt: 1 } },
+    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+  })
+  await page.evaluate(() => window.finishArticle())
+  await button('今日学习').click()
+  await page.locator('.headword').waitFor()
+  assert.equal(await page.evaluate(() => window.articles), count)
+  assert.equal(await page.evaluate(() => window.articleSignal.aborted), true)
+  assert.equal(await page.locator('.headword').textContent(), 'fresh')
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('lexicon-daily-'))), false)
+})
+console.log('Whole-library replacement cancels a daily request without starting another one.')

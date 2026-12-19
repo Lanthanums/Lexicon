@@ -1,6 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
-import {lookupWord} from '@/platform/dictionary'
 import { createEntryEvidence } from '@/platform/synonyms'
 import { saveEntryBatch, type EntryResult, type EntryReviewTask, type EntryReviewAnswer } from '@/lib/batchEntry'
 import { createEntryLookup, ENTRY_BATCH_LIMIT, type EntryBatch, type EntryInput } from '@/lib/entryLookup'
@@ -47,7 +46,7 @@ interface UnifiedEntryProps {
 }
 
 export default function UnifiedEntry({onLocateWord,compact=false,knownInput,renderTrigger,inputRef,onResumeInput,visible=true}:UnifiedEntryProps){
-  const {getCurrentState,managementTransaction,librarySignal}=useLibrary()
+  const { getCurrentState, managementTransaction, librarySignal, lookupWord } = useLibrary()
   const session = useEntrySession()
   const [owner]=useState(()=>Symbol('entry'))
   const active=useRef<ActiveEntry | null>(null)

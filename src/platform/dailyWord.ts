@@ -1,6 +1,6 @@
 import { fetchLexical } from './lexicalTransport'
 import { hasDefinition, isRecord, type DictProviderConfig, type LookupResult } from '../types'
-import { lookupWord } from './dictionary'
+import type { DictionaryLookup } from './dictionary'
 
 interface DailyArticle {
   word: string
@@ -53,7 +53,7 @@ async function fetchArticle(signal: AbortSignal): Promise<DailyArticle | undefin
   } catch { /* A missing remote article falls back to the user's library. */ }
 }
 
-export function createDailyWordSource(storage: () => DailyStorage, dictionary = lookupWord) {
+export function createDailyWordSource(dictionary: DictionaryLookup, storage: () => DailyStorage = () => window.localStorage) {
   return async function loadDailyWord(
     day: string, providers: DictProviderConfig[], signal: AbortSignal, retryDefinition = false,
   ): Promise<DailyWordResult | undefined> {
@@ -82,5 +82,3 @@ export function createDailyWordSource(storage: () => DailyStorage, dictionary = 
     return result
   }
 }
-
-export const loadDailyWord = createDailyWordSource(() => window.localStorage)

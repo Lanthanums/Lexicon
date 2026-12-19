@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import type { DictProviderConfig, Word } from '@/types'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { useLibrary } from '@/store/libraryContext'
+import type { Word } from '@/types'
 import { selectDailyWord } from '@/lib/dailySelection'
 import { dayKey } from '@/lib/localCalendar'
-import { loadDailyWord, type DailyWordResult } from '@/platform/dailyWord'
+import { createDailyWordSource, type DailyWordResult } from '@/platform/dailyWord'
 
 type DailyState = {
   word: string
@@ -20,14 +21,10 @@ function localSelection(word?: Word): DailyState {
     : { word: '', source: null, status: 'empty', data: null }
 }
 
-export function useDailyWord(providers: DictProviderConfig[], words: Record<string, Word>) {
+export function useDailyWord() {
+  const { state: { words, settings }, getCurrentState, librarySignal, lookupWord } = useLibrary()
   const [selection, setSelection] = useState<Selection>(() => ({ day: dayKey(), intent: 'initial' }))
   const [state, setState] = useState(() => localSelection(selectDailyWord(words, selection.day)))
-  const latest = useRef({ providers, words, shown: state.word })
-
-  useEffect(() => {
-    latest.current = { providers, words, shown: state.word }
-  }, [providers, state.word, words])
 
   useEffect(() => {
     function checkDay() {
@@ -44,19 +41,23 @@ export function useDailyWord(providers: DictProviderConfig[], words: Record<stri
     }
   }, [])
 
+  // A library switch cancels unfinished work. Only a day change or user action initiates a new request.
+  const refresh = useEffectEvent(async ({ day, intent }: Selection, stop: AbortSignal) => {
+    const signal = AbortSignal.any([stop, librarySignal])
+    const load = createDailyWordSource(lookupWord)
+    const result = await load(day, settings.dictProviders, signal, intent === 'retry')
+    if (signal.aborted) return
+    if (result) {
+      setState({ ...result, source: 'freeapi', status: 'ready', word: result.wotd.word.toLowerCase() })
+    } else {
+      const avoid = intent === 'shuffle' ? state.word : undefined
+      setState(localSelection(selectDailyWord(getCurrentState().words, day, avoid)))
+    }
+  })
+
   useEffect(() => {
     const controller = new AbortController()
-    const { day, intent } = selection
-    void (async () => {
-      const result = await loadDailyWord(day, latest.current.providers, controller.signal, intent === 'retry')
-      if (controller.signal.aborted) return
-      if (result) {
-        setState({ ...result, source: 'freeapi', status: 'ready', word: result.wotd.word.toLowerCase() })
-      } else {
-        const { words, shown } = latest.current
-        setState(localSelection(selectDailyWord(words, day, intent === 'shuffle' ? shown : undefined)))
-      }
-    })()
+    void refresh(selection, controller.signal)
     return () => controller.abort()
   }, [selection])
 

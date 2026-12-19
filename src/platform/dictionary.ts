@@ -124,22 +124,37 @@ export function retryDefinition(word: string, providers: DictProviderConfig[], s
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const CACHE_LIMIT = 500
-const lookupCache = new Map<string, { at: number; result: LookupResult }>()
 
-export async function lookupWord(
-  raw: string,
-  signal?: AbortSignal,
-  providers?: DictProviderConfig[],
-  onYoudaoFallback?: () => void,
-): Promise<LookupResult> {
-  signal?.throwIfAborted()
-  const key = JSON.stringify([raw.trim().toLowerCase(), providers])
-  const cached = lookupCache.get(key)
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return structuredClone(cached.result)
-  if (cached) lookupCache.delete(key)
-  const result = await lookupWithProviders(raw, signal, providers, undefined, onYoudaoFallback)
-  signal?.throwIfAborted()
-  if (!lookupCache.has(key) && lookupCache.size >= CACHE_LIMIT) lookupCache.delete(lookupCache.keys().next().value!)
-  lookupCache.set(key, { at: Date.now(), result })
-  return structuredClone(result)
+type CacheEntry = { at: number; result: LookupResult }
+
+/** One library and one active provider configuration share a bounded cache.
+ * Credentials never form part of the per-word keys. Old requests can only fill their own map.
+ */
+export function createDictionaryLookup(lifetime: AbortSignal) {
+  let configuration: string | undefined
+  let cache = new Map<string, CacheEntry>()
+
+  return async function lookupWord(
+    raw: string, signal?: AbortSignal, providers?: DictProviderConfig[], onYoudaoFallback?: () => void,
+  ): Promise<LookupResult> {
+    const active = signal ? AbortSignal.any([signal, lifetime]) : lifetime
+    active.throwIfAborted()
+    const next = JSON.stringify(providers)
+    if (configuration !== next) {
+      configuration = next
+      cache = new Map()
+    }
+    const entries = cache
+    const key = raw.trim().toLowerCase()
+    const cached = entries.get(key)
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return structuredClone(cached.result)
+    if (cached) entries.delete(key)
+    const result = await lookupWithProviders(raw, active, providers, undefined, onYoudaoFallback)
+    active.throwIfAborted()
+    if (!entries.has(key) && entries.size >= CACHE_LIMIT) entries.delete(entries.keys().next().value!)
+    entries.set(key, { at: Date.now(), result })
+    return structuredClone(result)
+  }
 }
+
+export type DictionaryLookup = ReturnType<typeof createDictionaryLookup>

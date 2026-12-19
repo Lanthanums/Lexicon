@@ -255,7 +255,7 @@ await withBrowser(async (page, origin) => {
     for (let i = 0; i < count; i++) {
       const id = 'id' + i
       words[id] = {
-        id, text: 'test' + String(i).padStart(3, '0'), gloss: '测验', meanings: [],
+        id, text: 'test' + String(i).padStart(3, '0'), gloss: i === 60 ? '测验' + '例'.repeat(170) + 'TaRgEt' : '测验', meanings: [],
         groupId: id, source: 'manual', addedAt: 1000 - i,
       }
       groups[id] = { id, wordIds: [id], manual: false, createdAt: i }
@@ -297,7 +297,17 @@ await withBrowser(async (page, origin) => {
   await button('搜索词库').click()
   await dialog.getByText('找到 61 个单词').waitFor()
   assert.deepEqual({ cards: cardCount, matches: await results.count() }, { cards: 60, matches: 60 })
-  await dialog.getByRole('textbox').press('Enter')
+  const query = dialog.getByRole('textbox')
+  await query.fill('  tArGET  ')
+  await dialog.getByText('找到 1 个单词').waitFor()
+  assert.deepEqual(await results.locator('mark').allTextContents(), ['TaRgEt'])
+  await query.press('ArrowDown')
+  assert.ok(await results.first().evaluate(item => document.activeElement === item))
+  await page.keyboard.press('ArrowUp')
+  assert.ok(await query.evaluate(item => document.activeElement === item))
+  // Select the new match immediately, while the normal debounce is still pending.
+  await query.fill('test000')
+  await query.press('Enter')
   await dialog.waitFor({ state: 'detached' })
   await page.locator('[data-management-word=id0][data-located]').waitFor()
 })

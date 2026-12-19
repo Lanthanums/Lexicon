@@ -97,10 +97,12 @@ test('card timestamp uses newest member and list A-Z is one row per word', () =>
 
 test('search matches group name, English and Chinese gloss', () => {
   const search = createManagementSearch(deriveManagementView(state))
-  assert.deepEqual(search('改变').map(w => w.id), ['a', 'b'])
-  assert.deepEqual(search('ADO').map(w => w.id), ['a', 'b'])
-  assert.deepEqual(search('独自').map(w => w.id), ['c'])
-  assert.deepEqual(search(' '), [])
+  assert.deepEqual(search('改变').words.map(w => w.id), ['a', 'b'])
+  assert.deepEqual(search('ADO').words.map(w => w.id), ['a', 'b'])
+  assert.deepEqual(search('独自').words.map(w => w.id), ['c'])
+  assert.deepEqual(search(' '), { needle: '', words: [] })
+  assert.deepEqual(search('  AdO  '), search('ado'))
+  assert.equal(search('  AdO  ').needle, 'ado')
 })
 
 test('member links retain overlapping senses in order, badges collapse only the kind', () => {

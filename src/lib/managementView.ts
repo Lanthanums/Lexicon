@@ -187,10 +187,10 @@ export function createManagementSearch(view: ManagementView) {
     const senses = word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')
     return { word, text: `${word.text} ${word.gloss} ${senses} ${names}`.toLocaleLowerCase() }
   })
-  return (query: string): WordSnapshot[] => {
-    const q = query.trim().toLocaleLowerCase()
-    if (!q) return []
-    return rows.filter(row => row.text.includes(q)).map(row => row.word)
-      .sort((a, b) => a.text.localeCompare(b.text))
+  return (query: string) => {
+    const needle = query.trim().toLocaleLowerCase()
+    const words = needle ? rows.filter(row => row.text.includes(needle)).map(row => row.word)
+      .sort((a, b) => a.text.localeCompare(b.text)) : []
+    return { needle, words }
   }
 }

@@ -1,30 +1,26 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
-import type { Word } from '@/types'
 import { selectDailyWord } from '@/lib/dailySelection'
 import { dayKey } from '@/lib/localCalendar'
 import { createDailyWordSource, type DailyWordResult } from '@/platform/dailyWord'
 
-type DailyState = {
-  word: string
-  source: 'freeapi' | 'library' | null
-  status: 'empty' | 'ready'
-  data: DailyWordResult['data']
-  wotd?: DailyWordResult['wotd']
-  libWord?: Word
-}
+type DailyChoice = DailyWordResult | { owner: AbortSignal; id?: string }
 type Selection = { day: string; intent: 'initial' | 'retry' | 'shuffle' }
-
-function localSelection(word?: Word): DailyState {
-  return word
-    ? { word: word.text, source: 'library', status: 'ready', data: null, libWord: word }
-    : { word: '', source: null, status: 'empty', data: null }
-}
 
 export function useDailyWord() {
   const { state: { words, settings }, getCurrentState, librarySignal, lookupWord } = useLibrary()
   const [selection, setSelection] = useState<Selection>(() => ({ day: dayKey(), intent: 'initial' }))
-  const [state, setState] = useState(() => localSelection(selectDailyWord(words, selection.day)))
+  const [choice, setChoice] = useState<DailyChoice>(() => ({
+    owner: librarySignal, id: selectDailyWord(words, selection.day)?.id,
+  }))
+
+  const article = 'wotd' in choice ? choice : undefined
+  const libWord = useMemo(() => {
+    if ('wotd' in choice) return
+    const selected = choice.owner === librarySignal && choice.id && words[choice.id]
+    return selected || selectDailyWord(words, selection.day)
+  }, [choice, words, librarySignal, selection.day])
+  const word = article?.wotd.word.toLowerCase() ?? libWord?.text ?? ''
 
   useEffect(() => {
     function checkDay() {
@@ -48,10 +44,10 @@ export function useDailyWord() {
     const result = await load(day, settings.dictProviders, signal, intent === 'retry')
     if (signal.aborted) return
     if (result) {
-      setState({ ...result, source: 'freeapi', status: 'ready', word: result.wotd.word.toLowerCase() })
+      setChoice(result)
     } else {
-      const avoid = intent === 'shuffle' ? state.word : undefined
-      setState(localSelection(selectDailyWord(getCurrentState().words, day, avoid)))
+      const next = selectDailyWord(getCurrentState().words, day, intent === 'shuffle' ? word : undefined)
+      setChoice({ owner: librarySignal, id: next?.id })
     }
   })
 
@@ -62,9 +58,7 @@ export function useDailyWord() {
   }, [selection])
 
   return {
-    ...(state.source === 'freeapi' ? state : localSelection(
-      (state.libWord && words[state.libWord.id]) || selectDailyWord(words, selection.day)
-    )),
+    word, libWord, data: article?.data, wotd: article?.wotd,
     retry: () => setSelection(current => ({ ...current, intent: 'retry' })),
     shuffle: () => setSelection(current => ({ ...current, intent: 'shuffle' })),
   }

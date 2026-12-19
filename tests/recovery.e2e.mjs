@@ -297,3 +297,42 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('lexicon-daily-'))), false)
 })
 console.log('Whole-library replacement cancels a daily request without starting another one.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    const native = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      if (String(input).includes('wordoftheday.freeapi.me')) {
+        window.articleAttempts = (window.articleAttempts ?? 0) + 1
+        return Promise.resolve(new Response(null, { status: 404 }))
+      }
+      return native(input, init)
+    }
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.waitForFunction(() => window.articleAttempts)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const ids = ['apple', 'baker']
+  const words = Object.fromEntries(ids.map(id => [id, {
+    id, text: id, gloss: '释义', groupId: id, source: 'manual', meanings: [], addedAt: 1,
+  }]))
+  const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'two.json', { words, groups, stats: {} })
+  await button('今日学习').click()
+  const heading = page.locator('.headword')
+  const first = await heading.innerText()
+  const attempts = await page.evaluate(() => window.articleAttempts)
+  await page.evaluate(initial => {
+    // Without excluding the visible word this deterministic draw picks it again.
+    Math.random = () => initial === 'apple' ? 0 : 0.99
+  }, first)
+  await button('换一个推荐词').click()
+  await page.waitForFunction(previous => window.articleAttempts > previous, attempts)
+  const next = first === 'apple' ? 'baker' : 'apple'
+  await heading.filter({ hasText: next }).waitFor()
+  assert.equal(await heading.innerText(), next)
+})
+console.log('Daily shuffle always excludes the word actually displayed after an import.')

@@ -2,7 +2,6 @@ import type { LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
 import { emptyLibrary } from '../lib/libraryDefaults'
 import { chooseSnapshot } from './decodeSnapshot'
-export { decodeLibrary } from './decodeSnapshot'
 import { getDesktopBridge } from './desktop'
 
 const STORAGE_KEY = 'lexicon-state-v1'

@@ -43,6 +43,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(graph.dependencies['electron/disk.cjs'], ['shared/limits.json'])
   put('src/theme.css', "@import './base.css';")
   put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
+  put('src/store/librarySession.ts', "import 'reicon-react'")
   put('src/orphan.css', 'body {}')
   put('src/extra/file.ts', "import './missing'")
   put('electron/preload.cjs', "require('node:fs'); require('./disk.cjs')")
@@ -56,6 +57,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     'Dependency cycle: src/base.css', 'Dependency cycle: electron/a.cjs', 'Unreachable module: src/orphan.css',
     'Unknown layer for src/extra/file.ts', 'references ./missing outside', 'src/lib/words.ts may not depend on src/pages/Home.tsx',
     'cannot import UI package reicon-react', 'cannot import node:fs in lib', 'non-literal module reference',
+    'src/store/librarySession.ts cannot import UI package',
     'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',
     'electron/disk.cjs cannot import electron',
   ]) assert.ok(failures.includes(message), message + '\n' + failures)

@@ -54,7 +54,8 @@ function checkPackage(file, specifier) {
     if (specifier === 'electron' && entries.includes(file)) return
     if (file !== 'electron/preload.cjs' && isBuiltin(specifier)) return
   } else if (!isBuiltin(specifier) && pkg !== 'electron' && packages.has(pkg)) {
-    if (['lib', 'types', 'platform'].includes(layer) && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
+    const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === 'src/store/librarySession.ts'
+    if (outsideUI && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
       failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
     }
     return

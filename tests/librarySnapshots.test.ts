@@ -1,6 +1,7 @@
+import { decodeLibrary } from '../src/platform/decodeSnapshot'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLibrarySnapshots, decodeLibrary, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
+import { createLibrarySnapshots, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 
 const key = 'lexicon-state-v1'

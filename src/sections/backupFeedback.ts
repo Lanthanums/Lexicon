@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SNAPSHOT_LIMIT_MIB } from '@/platform/librarySnapshots'
-import type { LibraryImportResult } from '@/store/libraryContext'
+import type { LibraryImportResult } from '@/store/librarySession'
 
 export function notifyLibraryImport(result: LibraryImportResult, operation: 'import' | 'restore') {
   const restoring = operation === 'restore'

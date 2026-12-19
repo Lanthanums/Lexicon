@@ -30,7 +30,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/{lib,types}/**/*.{ts,tsx}'],
+    files: ['src/{lib,types}/**/*.{ts,tsx}', 'src/store/librarySession.ts'],
     rules: {
       'no-restricted-globals': ['error', {
         globals: ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'fetch'],
@@ -40,6 +40,7 @@ export default defineConfig([
   },
   {
     files: ['src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}'],
+    ignores: ['src/store/librarySession.ts'],
     rules: { 'no-restricted-globals': ['error', { globals: ['fetch'], checkGlobalObject: true }] },
   },
   {

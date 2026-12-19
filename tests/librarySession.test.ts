@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import test, { mock } from 'node:test'
+import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { thresholdRequest } from '../src/lib/learn'
+import { createLibrarySession } from '../src/store/librarySession'
+
+function fixture() {
+  const state = emptyLibrary()
+  state.words.a = {
+    id: 'a', text: 'able', gloss: '能够', source: 'manual', meanings: [], addedAt: 1, groupId: 'g',
+  }
+  state.groups.g = { id: 'g', wordIds: ['a'], createdAt: 1, manual: false }
+  return state
+}
+
+function feedback() {
+  return { undone: mock.fn(), undoFailed: mock.fn(), applied: mock.fn() }
+}
+
+test('each provider has one current snapshot, synchronous results, isolated subscriptions and one-shot undo', () => {
+  const source = fixture()
+  const events = feedback()
+  const main = createLibrarySession(source, events)
+  const guide = createLibrarySession(source, feedback())
+  const { getCurrentState, managementTransaction, setThreshold } = main.actions
+  assert.notEqual(getCurrentState().words, source.words)
+  let renders = 0
+  const unsubscribe = main.subscribe(() => { renders++ })
+  const { undo, value } = managementTransaction(draft => {
+    draft.words.a.gloss = '能'
+    return 42
+  })
+  assert.equal(value, 42)
+  assert.equal(getCurrentState().words.a.gloss, '能')
+  assert.deepEqual(source, guide.actions.getCurrentState())
+  setThreshold(.92)
+  undo()
+  undo()
+  assert.equal(events.undone.mock.callCount(), 1)
+  assert.equal(getCurrentState().words.a.gloss, source.words.a.gloss)
+  assert.equal(getCurrentState().settings.threshold, .92)
+  assert.equal(renders, 3)
+  unsubscribe()
+  main.actions.clearAll()
+  assert.deepEqual(getCurrentState(), emptyLibrary())
+  assert.equal(renders, 3)
+})
+
+test('invalid edits and undo conflicts cannot publish partial state', () => {
+  const events = feedback()
+  const { actions } = createLibrarySession(fixture(), events)
+  const initial = actions.getCurrentState()
+  assert.throws(() => actions.managementTransaction(draft => { draft.words.a.text = '' }))
+  assert.equal(actions.getCurrentState(), initial)
+  const { undo } = actions.managementTransaction(draft => { draft.words.a.gloss = '能' })
+  actions.managementTransaction(draft => { draft.words.a.gloss = '已改' })
+  const edited = actions.getCurrentState()
+  undo()
+  assert.equal(events.undoFailed.mock.callCount(), 1)
+  assert.equal(actions.getCurrentState(), edited)
+  const restore = actions.deleteManaged('word', 'a')
+  assert.equal(actions.getCurrentState().words.a, undefined)
+  restore()
+  assert.equal(actions.getCurrentState().words.a.gloss, '已改')
+})
+
+test('learning suggestions are count-bound and applying a trace publishes settings and acknowledgement together', () => {
+  const events = feedback()
+  const session = createLibrarySession(fixture(), events)
+  const { getCurrentState, applyTrace, ackTrace, removeTrace, clearTraces } = session.actions
+  const request = thresholdRequest(getCurrentState())
+  const suggestion = { suggested: .93, f1: .8, positivePairs: 3 }
+  session.receiveSuggestion(1, request, suggestion)
+  assert.equal(getCurrentState().learning.traces.length, 0)
+  session.receiveSuggestion(0, request, suggestion)
+  const id = getCurrentState().learning.traces[0].id
+  ackTrace(id)
+  assert.equal(getCurrentState().learning.traces[0].ack, true)
+  applyTrace('missing')
+  applyTrace(id)
+  assert.equal(getCurrentState().settings.threshold, .93)
+  assert.equal(getCurrentState().learning.traces[0].applied, true)
+  assert.deepEqual(events.applied.mock.calls.map(c => c.arguments), [[.93]])
+  removeTrace(id)
+  assert.equal(getCurrentState().learning.traces.length, 0)
+  session.receiveSuggestion(0, request, null)
+  clearTraces()
+  assert.equal(getCurrentState().learning.traces.length, 0)
+})
+
+test('replacement serializes writes, rejects stale results and releases the lock after every exit', async () => {
+  let confirm!: (result: 'saved') => void
+  const pending = new Promise<'saved'>(resolve => { confirm = resolve })
+  const recovery = {
+    loadBeforeImport: async () => JSON.stringify(emptyLibrary()),
+    saveBeforeImport: async () => pending,
+    importFits: () => true,
+  }
+  const { actions } = createLibrarySession(fixture(), feedback(), recovery)
+  const restore = { operation: 'restore' } as const
+  const source = { operation: 'import', text: JSON.stringify(emptyLibrary()) } as const
+  const operation = actions.replaceLibrary(source)
+  assert.equal(await actions.replaceLibrary(restore), 'busy')
+  actions.setThreshold(.8)
+  confirm('saved')
+  assert.equal(await operation, 'stale')
+  assert.equal(actions.getCurrentState().settings.threshold, .8)
+  const edited = actions.getCurrentState()
+  assert.equal(await actions.replaceLibrary({ operation: 'import', text: 'broken' }), 'invalid')
+  recovery.importFits = () => false
+  assert.equal(await actions.replaceLibrary(source), 'too-large')
+  recovery.importFits = () => true
+  recovery.saveBeforeImport = async () => { throw new Error('No space') }
+  assert.equal(await actions.replaceLibrary(restore), 'recovery-failed')
+  assert.equal(actions.getCurrentState(), edited)
+  recovery.saveBeforeImport = async () => 'saved' as const
+  assert.equal(await actions.replaceLibrary(restore), 'imported')
+  assert.deepEqual(actions.getCurrentState().words, {})
+})
+
+test('a practice session has no access to personal recovery copies', async () => {
+  const { actions } = createLibrarySession(fixture(), feedback())
+  const initial = actions.getCurrentState()
+  assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'invalid')
+  assert.equal(actions.getCurrentState(), initial)
+})

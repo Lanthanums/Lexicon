@@ -1,5 +1,5 @@
 const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
-const { launchDesktop } = desktopFixture('v2')
+const { launchDesktop } = desktopFixture('v2', { continuousFrames: true })
 const path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
 
 const report={checks:[],screenshots:[],errors:[]};let app,page

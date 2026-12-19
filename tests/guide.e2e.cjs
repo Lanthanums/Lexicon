@@ -1,5 +1,5 @@
 const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
-const { launchDesktop } = desktopFixture('motion-guide')
+const { launchDesktop } = desktopFixture('motion-guide', { continuousFrames: true })
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
 const report={checks:[],screenshots:[],errors:[]};let app,page
@@ -9,9 +9,18 @@ const button = name => guide().getByRole('button', {name, exact:true})
 async function arrive(id){
  await page.locator(`.guided-tour[data-guide-step="${id}"]`).waitFor()
  if (['word','card'].includes(id)) await guide().locator('[data-guide-source]').waitFor()
- await page.waitForTimeout(260)
- const bounds=await panel().evaluate(el=>[el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight])
- assert.deepEqual(bounds,[0,0],id+' controls fit without clipping')
+ const layout = await panel().evaluate(async el => {
+  await document.fonts.ready
+  const transitions = el.getAnimations({ subtree: true }).filter(animation =>
+   animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime))
+  await Promise.allSettled(transitions.map(animation => animation.finished))
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  return {
+   viewport: [innerWidth, innerHeight], panel: [el.clientWidth, el.clientHeight],
+   overflow: [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight],
+  }
+ })
+ assert.deepEqual(layout.overflow, [0, 0], id + ' controls fit without clipping ' + JSON.stringify(layout))
 }
 async function shot(name){await page.screenshot({path:path.join(out,name+'.png'),animations:'allow'});report.screenshots.push(name+'.png')}
 async function beginFrames(){await page.evaluate(()=>{cancelAnimationFrame(window._guideRAF);window._frames=[];window._recording=true;function tick(){if(!window._recording)return;const root=document.querySelector('.guided-tour'),panel=document.querySelector('.guide-panel'),dialog=document.querySelector('[data-slot="dialog-content"]');if(root&&panel){const s=getComputedStyle(panel),r=panel.getBoundingClientRect(),d=dialog?.getBoundingClientRect();window._frames.push({step:root.dataset.guideStep,phase:root.dataset.state,visibility:s.visibility,opacity:Number(s.opacity),x:r.x,y:r.y,w:r.width,h:r.height,viewport:[innerWidth,innerHeight],dialog:d?{x:d.x,y:d.y,w:d.width,h:d.height}:null})}window._guideRAF=requestAnimationFrame(tick)}window._guideRAF=requestAnimationFrame(tick)})}

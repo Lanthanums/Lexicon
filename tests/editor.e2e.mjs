@@ -135,6 +135,31 @@ await withBrowser(async (page, origin) => {
 })
 console.log('Undo restores only the removed definition, preserving later changes and additions.')
 
+async function checkDropLabels(page, target, transfer) {
+  // A wide desktop can give an individual lane less room than a tablet.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const width of [1920, 1440, 820, 601, 390]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await target.scrollIntoViewIfNeeded()
+    const box = await target.boundingBox()
+    assert.ok(box)
+    for (const fraction of [.5, .9, .1]) {
+      await target.dispatchEvent('dragover', {
+        dataTransfer: transfer, clientX: box.x + box.width * fraction, clientY: box.y + 30,
+      })
+      const lanes = target.locator('[data-drop-zone]')
+      assert.equal(await lanes.count(), 3)
+      const clipped = await lanes.evaluateAll(zones => zones.flatMap(zone => {
+        const area = zone.getBoundingClientRect()
+        const label = zone.querySelector('.drop-zone-label').getBoundingClientRect()
+        return label.left < area.left - .5 || label.right > area.right + .5 ||
+          label.top < area.top - .5 || label.bottom > area.bottom + .5 ? [zone.dataset.dropZone] : []
+      }))
+      assert.deepEqual(clipped, [], `clipped drop zone at ${width}px, pointer ${fraction}`)
+    }
+  }
+}
+
 async function verifyDragCancellation(duringBackup) {
   await withBrowser(async (page, origin) => {
     const ids = ['adapt', 'adept', 'apple']
@@ -172,6 +197,7 @@ async function verifyDragCancellation(duringBackup) {
     if (release) {
       assert.equal(await release(), true)
     } else {
+      await checkDropLabels(page, target, pending)
       await button('设置与备份').click()
       await importBrowserFixture(page, 'same-pair.json', fixture)
       await manage.click()

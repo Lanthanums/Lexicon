@@ -103,7 +103,6 @@
 .guide-practice .management-card h3 { font-size: 14px; }
 .guide-practice .card-words > :not(:first-child) { margin-top: 16px; }
 .guide-practice .drop-zone-label { background: none; padding-inline: 0; }
-.guide-practice .drop-zone-label span { writing-mode: horizontal-tb; }
 .guide-practice .drop-zone::before { border: 0; }
 .guide-practice .drop-zone::after { display: none; }
 .guide-choices {

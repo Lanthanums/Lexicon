@@ -26,11 +26,9 @@ export default function DropZoneOverlay({ active, plans, recommended, toolbar }:
       const top = Math.max(bounds.top, covered, 0)
       const bottom = Math.min(bounds.bottom, window.innerHeight)
       const visible = Math.max(0, bottom - top)
-      const compact = visible < 112
-      const minimal = visible < 54
       const center = Math.max(0, Math.min(bounds.height, top - bounds.top + visible / 2))
-      element.dataset.compact = String(compact)
-      element.dataset.minimal = String(minimal)
+      // The toolbar can cover part of even a very tall card.
+      element.dataset.labelSpace = visible < 54 ? 'minimal' : visible < 92 ? 'short' : visible < 112 ? 'compact' : 'full'
       element.style.setProperty('--drop-visible-center', `${center}px`)
     }
     function schedulePlacement() {

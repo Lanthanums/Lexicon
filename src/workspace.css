@@ -226,14 +226,6 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 
 /* Prevent grid transitions from drawing the previous, wider columns off screen. */
 .management-masonry { overflow:clip; overflow-clip-margin:4px; }
-@media (max-width:600px) {
-  .drop-zone-overlay[data-compact="true"] .drop-zone-label { grid-auto-flow:row; }
-  .management-card .drop-zone-label { padding-inline:0; }
-  .management-card .drop-zone-label span { writing-mode:vertical-rl; }
-  .management-card .drop-zone-overlay[data-minimal="true"] .drop-zone-label span { display:none; }
-  .management-card .drop-zone-overlay[data-minimal="true"] .drop-zone-label svg.reicon { display:block; }
-  .drop-zone-overlay[data-minimal="true"] .drop-zone-label svg { display:none; }
-}
 
 @property --scroll-ink {
   syntax: '<number>';

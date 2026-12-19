@@ -216,8 +216,7 @@
 .drop-zone-surface { position: relative; }
 .drop-zone-overlay {
   --drop-visible-center: 50%;
-  /* Zone labels sit at the visible center; the card keeps no extra hint text. */
-  --drop-label-offset: 0px;
+  container: drop-target / inline-size;
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -272,7 +271,7 @@
 .drop-zone-label {
   position: absolute;
   inset-inline: 4px;
-  top: calc(var(--drop-visible-center) - var(--drop-label-offset));
+  top: var(--drop-visible-center);
   transform: translateY(-50%);
   display: grid;
   justify-items: center;
@@ -285,17 +284,28 @@
 }
 .drop-zone small { font-size: 14px; font-weight: 500; color: hsl(var(--action-text)); }
 
-.drop-zone-overlay[data-compact='true'] .drop-zone-label {
-  grid-auto-flow: column;
-  align-items: center;
-  padding-inline: 4px;
-  font-size: 14px;
+/* Each inactive zone gets a quarter of this card or row, independent of viewport width. */
+.drop-zone-overlay:where(:not([data-label-space='full'])) .drop-zone-label { padding-inline: 4px; }
+.drop-zone-overlay:not([data-label-space='full']) .drop-zone-label small { display: none; }
+@container drop-target (width >= 400px) {
+  .drop-zone-overlay:not([data-label-space='full']) .drop-zone-label {
+    grid-auto-flow: column;
+    align-items: center;
+  }
 }
-.drop-zone-overlay[data-compact='true'] .drop-zone-label small { display: none; }
+@container drop-target (width < 320px) {
+  .drop-zone-overlay .drop-zone-label { padding-inline: 0; }
+}
+@container drop-target (256px <= width < 400px) {
+  .drop-zone-overlay[data-label-space='minimal'] .drop-zone-label svg { display: none; }
+}
+@container drop-target (width < 256px) {
+  .drop-zone-label span { writing-mode: vertical-rl; }
+  .drop-zone-overlay:is([data-label-space='short'], [data-label-space='minimal']) .drop-zone-label span {
+    display: none;
+  }
+}
 @keyframes drop-zones-in { from { opacity: .45; } to { opacity: 1; } }
-@media (max-width: 500px) {
-  .drop-zone { font-size: 14px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .drop-zone-overlay { animation: none; }
   .drop-zone-grid, .drop-zone::before { transition: none; }

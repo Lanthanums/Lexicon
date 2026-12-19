@@ -10,9 +10,17 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 
 export default function SynonymSettings() {
-  const { state, updateSynonymSettings } = useLibrary()
+  const { state, librarySignal, updateSynonymSettings } = useLibrary()
   const mode = state.settings.synonymMode ?? DEFAULT_SYNONYM_MODE
-  const [key, setKey] = useState(state.settings.synonymApiKey ?? '')
+  const [draft, setDraft] = useState<{ owner: AbortSignal; key: string }>()
+  if (draft && draft.owner !== librarySignal) setDraft(undefined)
+  const key = draft?.key ?? state.settings.synonymApiKey ?? ''
+
+  function saveKey() {
+    updateSynonymSettings({ synonymApiKey: key.trim() })
+    setDraft(undefined)
+    toast.success('近义词 API 设置已保存')
+  }
   return <section className="settings-card" aria-labelledby={SETTINGS.synonym.id}>
     <div className="settings-row">
       <div><h3 id={SETTINGS.synonym.id} className="settings-title"><Layers3 size={18} />{SETTINGS.synonym.label}</h3></div>
@@ -36,7 +44,12 @@ export default function SynonymSettings() {
     <div className="settings-detail">
       {mode === 'verified' && <div className="mt-4">
         <Label htmlFor="synonym-api-key">Datamuse API key（可选）</Label>
-        <div className="mt-2 flex flex-wrap gap-2"><Input id="synonym-api-key" type="password" maxLength={SYNONYM_KEY_LIMIT} autoComplete="off" className="min-w-0 flex-1 basis-48" value={key} onChange={e => setKey(e.target.value)} /><Button variant="outline" onClick={() => { updateSynonymSettings({ synonymApiKey: key.trim() }); toast.success('近义词 API 设置已保存') }}>保存密钥</Button></div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Input id="synonym-api-key" type="password" maxLength={SYNONYM_KEY_LIMIT} autoComplete="off"
+            className="min-w-0 flex-1 basis-48" value={key}
+            onChange={event => setDraft({ owner: librarySignal, key: event.target.value })} />
+          <Button variant="outline" onClick={saveKey}>保存密钥</Button>
+        </div>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">候选词会发送至 Datamuse，备份含密钥。</p>
       </div>}
       <p className="mt-3 text-xs leading-5 text-muted-foreground"><a className="text-muted-foreground hover:text-foreground underline underline-offset-2" href="/wordnet/LICENSE-OEWN.txt" download="Open-English-WordNet-LICENSE.txt">{WORDNET_LABEL} · CC BY 4.0</a></p>

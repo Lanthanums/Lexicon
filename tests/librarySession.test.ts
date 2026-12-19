@@ -160,3 +160,44 @@ test('the editor can distinguish independent recovery from restoring membership'
   assert.notEqual(saved.words.a.groupId, 'g')
   assert.deepEqual(events.undone.mock.calls.map(call => call.arguments), [[true]])
 })
+
+test('undo belongs to the library where the operation committed, even with reused or absent IDs', async () => {
+  const recovery = {
+    loadBeforeImport: async () => JSON.stringify(emptyLibrary()),
+    saveBeforeImport: async () => 'saved' as const,
+    importFits: () => true,
+  }
+  for (const operation of ['clear', 'import', 'restore'] as const) {
+    const events = feedback()
+    const { actions, subscribe } = createLibrarySession(fixture(), events, recovery)
+    const owner = actions.librarySignal
+    const undo = actions.deleteManaged('word', 'a')
+    assert.equal(actions.librarySignal, owner)
+    assert.equal(owner.aborted, false)
+    if (operation === 'clear') actions.clearAll()
+    else if (operation === 'import') {
+      assert.equal(await actions.replaceLibrary({ operation, text: JSON.stringify(emptyLibrary()) }), 'imported')
+    } else assert.equal(await actions.replaceLibrary({ operation }), 'imported')
+    assert.equal(owner.aborted, true)
+    assert.notEqual(actions.librarySignal, owner)
+    assert.equal(actions.librarySignal.aborted, false)
+    const current = actions.getCurrentState()
+    const listener = mock.fn()
+    subscribe(listener)
+    assert.equal(undo(), 'unchanged', operation)
+    assert.equal(actions.getCurrentState(), current)
+    assert.deepEqual(current.words, {})
+    assert.equal(events.undone.mock.callCount(), 0)
+    assert.equal(listener.mock.callCount(), 0)
+  }
+
+  const { actions } = createLibrarySession(fixture(), feedback(), recovery)
+  const { undo } = actions.managementTransaction(draft => { draft.words.a.gloss = '新释义' })
+  const text = JSON.stringify(actions.getCurrentState())
+  assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'imported')
+  assert.equal(undo(), 'unchanged')
+  assert.equal(actions.getCurrentState().words.a.gloss, '新释义')
+  const currentUndo = actions.deleteManaged('word', 'a')
+  assert.equal(await actions.replaceLibrary({ operation: 'import', text: 'invalid' }), 'invalid')
+  assert.equal(currentUndo(), 'restored')
+})

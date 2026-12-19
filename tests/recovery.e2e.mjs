@@ -75,7 +75,7 @@ await withBrowser(async (page, origin) => {
   await confirmation.waitFor({ state: 'detached' })
   const archive = [{ id: 'g', wordIds: ['old'], name: '原分组', notes: '笔记', kind: 'custom', createdAt: 1 }]
   await importBrowserFixture(page, 'archive.json', {
-    words: {}, groups: {}, stats: {}, relationArchive: archive, settings: { synonymApiKey: 'synthetic-test' },
+    words: {}, groups: {}, stats: {}, relationArchive: archive, settings: { synonymMode: 'verified', synonymApiKey: 'synthetic-test' },
   })
   const backup = await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('lexicon-state-v1'))
@@ -85,6 +85,13 @@ await withBrowser(async (page, origin) => {
   const json = await downloadJson(page, '导出备份', /^lexicon-backup-\d{4}-\d{2}-\d{2}\.json$/)
   assert.equal(json, JSON.stringify(backup, null, 2))
   assert.equal(JSON.parse(json).settings.synonymApiKey, 'synthetic-test')
+  const key = page.locator('#synonym-api-key')
+  assert.equal(await key.inputValue(), 'synthetic-test')
   assert.equal(await downloadJson(page, '导出关系归档', /^lexicon-relation-archive\.json$/), JSON.stringify(archive, null, 2))
+  await key.fill('unsaved-example')
+  await page.getByRole('button', { name: '清空全部数据' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: '全部清空' }).click()
+  await page.getByRole('radio', { name: '联网校验' }).click()
+  assert.equal(await key.inputValue(), '')
 })
 console.log('Concurrent recovery, full backup and separate archived relationship exports passed.')

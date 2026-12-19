@@ -20,6 +20,8 @@ interface Feedback {
 /** One private snapshot per provider. Reads during the same event see every committed change immediately. */
 export function createLibrarySession(initialState: LibraryState, feedback: Feedback, recovery?: Recovery) {
   let current = structuredClone(initialState)
+  // A replacement ends the lifetime of work issued against the previous library, even if IDs match.
+  let lifetime = new AbortController()
   let importing = false
   const listeners = new Set<() => void>()
 
@@ -28,18 +30,24 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
     return () => { listeners.delete(listener) }
   }
 
-  function publish(next: LibraryState) {
+  function publish(next: LibraryState, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
     current = next
+    if (change === 'replace') {
+      const previous = lifetime
+      lifetime = new AbortController()
+      previous.abort()
+    }
     for (const listener of listeners) listener()
   }
 
   function commitEdit<T>(edit: ReturnType<typeof editLibrary<T>>) {
+    const { signal } = lifetime
     publish(edit.after)
     let used = false
     // Only an exact restoration permits an open editor to restore local membership.
     function undo(): 'restored' | 'independent' | 'unchanged' {
-      if (used) return 'unchanged'
+      if (used || signal.aborted) return 'unchanged'
       try {
         const result = edit.undo(current)
         used = true
@@ -84,7 +92,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
       if (result === 'rollback-failed') return result
       if (result === 'stale' || current !== before) return 'stale'
       if (result !== 'saved') return 'recovery-failed'
-      publish(parsed)
+      publish(parsed, 'replace')
       return 'imported'
     } finally {
       importing = false
@@ -93,6 +101,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
 
   // Only these operations are published to UI consumers. Worker replies and subscriptions stay private to the provider.
   const actions = {
+    get librarySignal() { return lifetime.signal },
     getCurrentState: () => current,
     managementTransaction<T>(update: DraftEdit<T>) {
       return commitEdit(editLibrary(current, update))
@@ -135,7 +144,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
       publish(recordReviews(current, results))
     },
     replaceLibrary,
-    clearAll: () => publish(emptyLibrary()),
+    clearAll: () => publish(emptyLibrary(), 'replace'),
   }
   return { actions, subscribe, receiveSuggestion }
 }

@@ -60,3 +60,30 @@ test('only frame-sensitive desktop suites opt into uninterrupted rendering', asy
   await assert.rejects(measured.launchDesktop(), /window missing/)
   assert.equal(close.mock.callCount(), 1)
 })
+
+test('CI runs every canonical end-to-end scenario once and preserves the documented v2 entrypoints', () => {
+  const { scripts } = require('../package.json') as { scripts: Record<string, string> }
+  const workflow = readFileSync(path.join(directory, '../.github/workflows/verify.yml'), 'utf8')
+  const { jobs } = require('js-yaml').load(workflow) as {
+    jobs: Record<string, { steps: { run?: string }[] }>
+  }
+  const exercised: string[] = []
+  for (const job of Object.values(jobs)) {
+    for (const { run } of job.steps) {
+      for (const [, command] of (run ?? '').matchAll(/npm run (test:[\w:-]+)/g)) {
+        assert.ok(scripts[command], command)
+        for (const [, name] of scripts[command].matchAll(/\bnode tests\/([\w.-]+\.e2e\.[cm]js)\b/g)) {
+          exercised.push(name)
+        }
+      }
+    }
+  }
+
+  const files = readdirSync(directory).filter(name => /\.e2e\.[cm]js$/.test(name))
+  const aliases = ['desktop', 'unified', 'synonyms'].map(name => name + '.e2e.cjs')
+  for (const name of aliases) {
+    const source = readFileSync(path.join(directory, name), 'utf8').replace(/^\s*\/\/.*$/gm, '').trim()
+    assert.match(source, /^require\((['"])\.\/v2\.e2e\.cjs\1\);?$/, name)
+  }
+  assert.deepEqual(exercised.sort(), files.filter(name => !aliases.includes(name)).sort())
+})

@@ -98,7 +98,7 @@ For the browser-only suite, run `npm exec -- playwright install chromium` after 
 
 Tests use synthetic libraries and isolated profiles. Coverage includes word and card drags, a 103-entry paste, a 10,000-word library, snapshot recovery after browser storage runs out, and light and dark layouts at desktop and narrow widths.
 
-Set `LEXICON_EXE` to test a packaged executable and `LEXICON_ARTIFACT_DIR` to choose a report directory. `npm run test:guide` and `npm run test:motion` run the focused suites. The desktop/unified/synonyms compatibility test entry points run the management regression suite.
+Set `LEXICON_EXE` to test a packaged executable and `LEXICON_ARTIFACT_DIR` to choose a report directory. `npm run test:guide` and `npm run test:motion` run the focused suites. The desktop/unified/synonyms compatibility entry points all run the management suite in `tests/v2.e2e.cjs`. For batch entry and synonym review, run `node tests/beta2.e2e.cjs`. Both suites are included in `npm run test:e2e`.
 
 The Windows installer is unsigned.
 

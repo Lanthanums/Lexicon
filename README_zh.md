@@ -98,7 +98,7 @@ npm run test:extreme
 
 测试使用合成词库与隔离配置，覆盖拖词与整卡合并、103 词粘贴录入、一万词词库、浏览器存储不足时的桌面快照恢复，以及桌面和窄窗口的深浅主题。
 
-可用 `LEXICON_EXE` 指定打包程序，用 `LEXICON_ARTIFACT_DIR` 指定报告目录。`npm run test:guide` 和 `npm run test:motion` 分别执行教学与动画专项检查。desktop/unified/synonyms 兼容入口执行词库管理回归。
+可用 `LEXICON_EXE` 指定打包程序，用 `LEXICON_ARTIFACT_DIR` 指定报告目录。`npm run test:guide` 和 `npm run test:motion` 分别执行教学与动画专项检查。desktop/unified/synonyms 三个兼容入口均执行 `tests/v2.e2e.cjs` 词库管理回归。批量录入和近义组复核使用 `node tests/beta2.e2e.cjs`。两套测试都已包含在 `npm run test:e2e` 中。
 
 Windows 安装包尚未签名。
 

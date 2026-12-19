@@ -1,6 +1,7 @@
 import { copyLibrary } from './libraryDefaults'
 import { normalizeEntryText } from './entryText'
-import type { ArchivedRelation, GroupKind, GroupRef, LibrarySnapshot, LibraryState, SynonymSet, WordGroup } from '../types/index'
+import { RELATION_KINDS, type ArchivedRelation, type GroupKind, type GroupRef,
+  type LibrarySnapshot, type LibraryState, type SynonymSet, type WordGroup } from '../types'
 
 export type RelationData = Pick<LibrarySnapshot, 'words' | 'groups' | 'synonymSets' | 'customSets'>
 export type RelationTarget = GroupRef | { kind: GroupKind; id?: undefined }
@@ -33,6 +34,33 @@ function availableShapeId(groups: LibraryState['groups'], preferred: string): st
   let id = preferred
   for (let suffix = 2; Object.hasOwn(groups, id); suffix++) id = `${preferred}-${suffix}`
   return id
+}
+
+// Most edits archive nothing. Index the history only when a candidate actually arrives.
+function archiveWriter(state: LibraryState) {
+  const byId = new Map<string, ArchivedRelation[]>()
+  function index(item: ArchivedRelation) {
+    const bucket = byId.get(item.id)
+    if (bucket) bucket.push(item)
+    else byId.set(item.id, [item])
+  }
+
+  function sameRecord(previous: ArchivedRelation, item: ArchivedRelation) {
+    if (previous.kind) return JSON.stringify(previous) === JSON.stringify(item)
+    // Untyped records used only the ID, notes and ordered members as their key.
+    return previous.notes === item.notes && JSON.stringify(previous.wordIds) === JSON.stringify(item.wordIds)
+  }
+
+  return (item: ArchivedRelation, source: 'migration' | 'dissolution') => {
+    const archive = (state.relationArchive ??= [])
+    if (!byId.size) archive.forEach(index)
+    const known = byId.get(item.id)
+    // A legacy singleton must not replace a previous record of any kind.
+    if (known && source === 'migration') return
+    if (known?.some(previous => sameRecord(previous, item))) return
+    archive.push(item)
+    index(item)
+  }
 }
 
 interface RepairOptions {
@@ -70,12 +98,12 @@ export function repairRelations(state: LibraryState, {
     }
     word.groupId = gid
   }
-  const archive: ArchivedRelation[] = [...(state.relationArchive ?? [])]
+  const archive = archiveWriter(state)
   for (const [id, original] of Object.entries(state.synonymSets)) {
     const ids = [...new Set(original.wordIds)].filter(id => !!state.words[id])
     // Old drafts with one member retain their text, but are not active relations.
     if (ids.length < 2) {
-      if (migrate && !archive.some(g => g.id === id)) archive.push(original)
+      if (migrate) archive(original, 'migration')
       delete state.synonymSets[id]
     } else {
       original.wordIds = ids
@@ -91,35 +119,23 @@ export function repairRelations(state: LibraryState, {
       customAssigned.add(wid)
     }
   }
-  if (archive.length) state.relationArchive = archive
   return state
 }
 
 /** Keep group metadata when editing or deleting a member dissolves a relation. */
 export function archiveDissolvedRelations(before: LibrarySnapshot, after: LibraryState): void {
-  const tables = [
-    ['shape', before.groups, after.groups],
-    ['synonym', before.synonymSets, after.synonymSets],
-    ['custom', before.customSets ?? {}, after.customSets ?? {}],
-  ] as const
-  const archive = after.relationArchive ?? []
-  const known = new Set(archive.map(group => JSON.stringify(group)))
-  for (const [kind, prior, next] of tables) {
-    for (const group of Object.values(prior)) {
+  const archive = archiveWriter(after)
+  for (const kind of RELATION_KINDS) {
+    const next = relationTable(after, kind)
+    for (const group of Object.values(relationTable(before, kind))) {
       if (group.wordIds.length < 2 || (next[group.id]?.wordIds.length ?? 0) > 1) continue
       if (!group.name && !group.notes && !group.provenance) continue
-      const item: ArchivedRelation = {
+      archive({
         kind, id: group.id, name: group.name ?? '', notes: group.notes ?? '',
         wordIds: [...group.wordIds], createdAt: group.createdAt, provenance: group.provenance,
-      }
-      if (known.has(JSON.stringify(item)) || archive.some(existing => !existing.kind &&
-          existing.id === item.id && existing.notes === item.notes &&
-          JSON.stringify(existing.wordIds) === JSON.stringify(item.wordIds))) continue
-      archive.push(item)
-      known.add(JSON.stringify(item))
+      }, 'dissolution')
     }
   }
-  if (archive.length) after.relationArchive = archive
 }
 
 export function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: LibrarySnapshot): LibraryState {

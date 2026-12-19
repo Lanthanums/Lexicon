@@ -122,3 +122,38 @@ test('preview guards use the worker inputs, preserve curated metadata and allow 
   assert.deepEqual(edit.undo(edit.after).state.groups.g, before.groups.g)
   assert.deepEqual(edit.after.stats, current.stats)
 })
+
+test('dissolution respects relation kind and order while untyped archives use their historical key', () => {
+  const before = fixture()
+  const shape = before.groups.g
+  shape.name = '形近'
+  shape.notes = '共同笔记'
+  before.synonymSets = { g: { id: 'g', name: '近义', notes: '共同笔记', wordIds: ['a', 'b'], createdAt: 1 } }
+  before.customSets = { g: { id: 'g', name: '自定义', notes: '共同笔记', wordIds: ['b', 'a'], createdAt: 1 } }
+  const after = fixture()
+  after.groups = {}
+  after.synonymSets = {}
+  const legacy = { ...before.synonymSets.g, name: '旧名称', createdAt: 99 }
+  after.relationArchive = [legacy]
+  archiveDissolvedRelations(before, after)
+  assert.deepEqual(after.relationArchive.map(r => [r.kind, r.wordIds]), [
+    [undefined, ['a', 'b']], ['custom', ['b', 'a']],
+  ])
+  after.relationArchive.shift()
+  archiveDissolvedRelations(before, after)
+  archiveDissolvedRelations(before, after)
+  assert.deepEqual(after.relationArchive.map(r => r.kind), ['custom', 'shape', 'synonym'])
+  before.synonymSets.g.notes = '更新笔记'
+  archiveDissolvedRelations(before, after)
+  assert.equal(after.relationArchive.length, 4)
+  assert.equal(after.relationArchive.at(-1)?.notes, '更新笔记')
+})
+
+test('legacy singleton migration only checks the ID and never duplicates a previous archive', () => {
+  const library = fixture()
+  library.synonymSets.s.wordIds = ['a']
+  library.relationArchive = [{ ...library.synonymSets.s, kind: 'custom', notes: '旧笔记', wordIds: ['c'] }]
+  const migrated = normalizeState(library)
+  assert.deepEqual(migrated.synonymSets, {})
+  assert.deepEqual(migrated.relationArchive, library.relationArchive)
+})

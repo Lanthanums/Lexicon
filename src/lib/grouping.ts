@@ -68,7 +68,7 @@ type AllowedDrop = {
 }
 export type DropPlan = AllowedDrop | {allowed: false; preview: string}
 
-const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id === b.id
+export const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id === b.id
 
 /** A single-word drop preserves group cards; whole-card drops combine the participating groups. */
 export function planDrop(state: LibraryState, source: DragItem, target: GroupRef, kind: GroupKind): DropPlan {

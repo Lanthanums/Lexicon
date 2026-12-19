@@ -25,3 +25,28 @@ export async function withBrowser(run, { pageOptions, outDir = 'dist' } = {}) {
     try { await browser?.close() } finally { await server.close() }
   }
 }
+
+/** Pause the desktop backup handshake so a test can interact before the replacement commits. */
+export async function installPendingBackup(page) {
+  await page.addInitScript(() => {
+    globalThis.lexicon = {
+      loadSnapshot: async () => null, saveSnapshot: async () => {}, setTheme: async () => {},
+      hasBeforeImport: async () => false, loadBeforeImport: async () => null,
+      saveBeforeImport: () => new Promise(resolve => { globalThis.finishBackup = resolve }),
+      finishBeforeImport: async accept => { globalThis.accepted = accept },
+    }
+  })
+  return async function beginImport(fixture) {
+    await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'pending.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+    })
+    await page.getByRole('button', { name: '确认导入', exact: true }).click()
+    await page.waitForFunction(() => globalThis.finishBackup)
+    return async () => {
+      await page.evaluate(() => globalThis.finishBackup())
+      await page.waitForFunction(() => typeof globalThis.accepted === 'boolean')
+      return page.evaluate(() => globalThis.accepted)
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { withBrowser } from './browserFixture.mjs'
+import { importBrowserFixture } from './desktopFixture.cjs'
+import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function removeFirstMeaning(page, dialog) {
   await dialog.getByRole('button', { name: '移除此条释义' }).first().click()
@@ -133,3 +134,56 @@ await withBrowser(async (page, origin) => {
   await undo.waitFor({ state: 'detached', timeout: 2500 })
 })
 console.log('Undo restores only the removed definition, preserving later changes and additions.')
+
+async function verifyDragCancellation(duringBackup) {
+  await withBrowser(async (page, origin) => {
+    const ids = ['adapt', 'adept', 'apple']
+    const words = Object.fromEntries(ids.map((id, i) => [id, {
+      id, text: id, gloss: '义项' + i, meanings: [], groupId: i < 2 ? 'pair' : id, source: 'manual', addedAt: i + 1,
+    }]))
+    const fixture = {
+      words, stats: {},
+      groups: {
+        pair: { id: 'pair', wordIds: ids.slice(0, 2), manual: true, createdAt: 1 },
+        apple: { id: 'apple', wordIds: ['apple'], manual: false, createdAt: 1 },
+      },
+    }
+    await page.addInitScript(state => {
+      localStorage.setItem('lexicon-guide-v3', 'complete')
+      localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+    }, fixture)
+    const beginImport = duringBackup ? await installPendingBackup(page) : null
+    page.setDefaultTimeout(6000)
+    await page.goto(origin)
+    const button = name => page.getByRole('button', { name, exact: true })
+    const manage = button('录入与管理词汇')
+    const release = beginImport && await beginImport(fixture)
+    await manage.click()
+    const source = page.locator('[data-drag-word=adapt]')
+    const target = page.locator('[data-card-id=apple]')
+    const pending = await page.evaluateHandle(() => new DataTransfer())
+    await source.dispatchEvent('dragstart', { dataTransfer: pending })
+    const box = await target.boundingBox()
+    assert.ok(box)
+    await target.dispatchEvent('dragover', {
+      dataTransfer: pending, clientX: box.x + box.width / 2, clientY: box.y + 15,
+    })
+    await page.locator('[data-drop-overlay]').waitFor()
+    if (release) {
+      assert.equal(await release(), true)
+    } else {
+      await button('设置与备份').click()
+      await importBrowserFixture(page, 'same-pair.json', fixture)
+      await manage.click()
+    }
+    await source.waitFor()
+    await page.locator('body').dispatchEvent('drop', { dataTransfer: pending, clientX: 1, clientY: 1 })
+    await pending.dispose()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await page.locator('[data-card-id=pair] [data-drag-word=adapt]').count(), 1)
+    assert.equal(await page.locator('[data-drop-overlay], .is-dragging, .detach-hint').count(), 0)
+  })
+}
+await verifyDragCancellation(false)
+await verifyDragCancellation(true)
+console.log('A drag cannot detach a member after navigation or a pending replacement with identical IDs.')

@@ -1,0 +1,247 @@
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { dropKindAt, planDrop, recommendDropKinds, sameGroup, type DropPlan } from '@/lib/grouping'
+import { hasCachedSynonymEvidence } from '@/platform/synonyms'
+import { useLibrary } from '@/store/libraryContext'
+import { RELATION_KINDS, type DragItem, type GroupKind, type GroupRef, type LibraryState } from '@/types'
+
+const MIME = 'application/x-lexicon-group'
+const DROP_SURFACE = '[data-card-id], [data-list-drop-target]'
+const EDGE_SCROLL_BAND = 96
+const MAX_EDGE_SCROLL_SPEED = 300
+
+interface DropHover {
+  target: GroupRef
+  kind: GroupKind
+  plans: Record<GroupKind, DropPlan>
+  recommended: GroupKind[]
+  snapshot: LibraryState
+}
+
+interface DragOptions {
+  active: boolean
+  surface: RefObject<HTMLDivElement | null>
+  startPractice?: (item: DragItem) => boolean
+  onDrop: (item: DragItem, hover: DropHover) => void
+  onDetach: (ref: GroupRef, wordId: string) => void
+}
+
+function targetOf(element: HTMLElement): GroupRef {
+  return element.dataset.cardId
+    ? { kind: element.dataset.cardKind as GroupRef['kind'], id: element.dataset.cardId }
+    : { kind: 'isolated', id: element.dataset.listDropTarget! }
+}
+
+function edgeSpeed(y: number, height: number) {
+  const band = Math.min(EDGE_SCROLL_BAND, height * .18)
+  const top = Math.max(0, Math.min(1, 1 - y / band))
+  const bottom = Math.max(0, Math.min(1, 1 - (height - y) / band))
+  return MAX_EDGE_SCROLL_SPEED * (bottom ** 2 - top ** 2)
+}
+
+/** Native card and list gestures share hit testing, feedback and one document listener lifetime. */
+export function useManagementDrag({ active, surface, startPractice, onDrop, onDetach }: DragOptions) {
+  const { librarySignal, getCurrentState } = useLibrary()
+  const [source, setSource] = useState<{ item: DragItem; owner: AbortSignal } | null>(null)
+  const [hover, setHover] = useState<DropHover | null>(null)
+  const hint = useRef<HTMLDivElement>(null)
+  const practice = !!startPractice
+  const drag = source?.item
+  const canDetach = !!drag?.wordId && drag.ref.kind !== 'isolated'
+
+  const end = useCallback(() => {
+    setSource(null)
+    setHover(null)
+  }, [])
+
+  if (source && (!active || source.owner !== librarySignal)) end()
+
+  function dragProps(item: DragItem) {
+    return {
+      onDragStart(event: DragEvent) {
+        event.stopPropagation()
+        if (!active || librarySignal.aborted || (event.target as Element).closest('button,input,textarea,select') ||
+            (startPractice && !startPractice(item))) {
+          event.preventDefault()
+          return
+        }
+        setSource({ item, owner: librarySignal })
+        setHover(null)
+        event.dataTransfer.effectAllowed = item.wordId ? 'copyMove' : 'move'
+        event.dataTransfer.setData(MIME, '1')
+      },
+      onDragEnd: end,
+    }
+  }
+
+  function selectZone(target: GroupRef, element: HTMLElement, x: number) {
+    if (!source || source.owner.aborted) return 'none'
+    const { item } = source
+    if (sameGroup(item.ref, target)) {
+      if (hover) flushSync(() => setHover(null))
+      return 'move'
+    }
+    const bounds = element.getBoundingClientRect()
+    if (!bounds.width) return 'none'
+    const current = hover && sameGroup(hover.target, target) ? hover : null
+    const kind = dropKindAt((x - bounds.left) / bounds.width, current?.kind ?? null)
+    let next: DropHover
+    if (current) {
+      next = current.kind === kind ? current : { ...current, kind }
+    } else {
+      const snapshot = getCurrentState()
+      const plans = Object.fromEntries(RELATION_KINDS.map(k => [k, planDrop(snapshot, item, target, k)])) as Record<GroupKind, DropPlan>
+      const recommended = recommendDropKinds(snapshot, item, target, plans, hasCachedSynonymEvidence)
+      next = { target, kind, plans, recommended, snapshot }
+    }
+    // The next event must see the settled hit area of the currently selected zone.
+    if (next !== current) flushSync(() => setHover(next))
+    const plan = next.plans[kind]
+    if (!plan.allowed) return 'none'
+    const keepsSource = item.wordId && item.ref.kind !== 'isolated' &&
+      !plan.movedFrom && (plan.action === 'join' || plan.action === 'create')
+    return keepsSource ? 'copy' : 'move'
+  }
+
+  function dropProps(target: GroupRef) {
+    function over(event: DragEvent<HTMLElement>) {
+      if (!source || !event.dataTransfer.types.includes(MIME)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = selectZone(target, event.currentTarget, event.clientX)
+    }
+    return {
+      onDragEnter: over,
+      onDragOver: over,
+      onDrop(event: DragEvent) {
+        if (!source || source.owner.aborted || !event.dataTransfer.types.includes(MIME)) return
+        event.preventDefault()
+        event.stopPropagation()
+        end()
+        if (hover && sameGroup(hover.target, target)) onDrop(source.item, hover)
+      },
+    }
+  }
+
+  const retarget = useEffectEvent((element: HTMLElement, x: number) => selectZone(targetOf(element), element, x))
+  const detach = useEffectEvent(onDetach)
+
+  useLayoutEffect(() => {
+    if (!source) return
+    const { ref, wordId } = source.item
+    const { owner } = source
+    let frame = 0
+    let previousTime = 0
+    let fractionalPixels = 0
+    let pointer: { x: number; y: number } | null = null
+
+    function hideHint() {
+      if (hint.current) hint.current.hidden = true
+    }
+
+    function showOutside(x: number, y: number) {
+      setHover(null)
+      const node = hint.current
+      if (!node) return
+      node.hidden = false
+      node.style.left = Math.max(8, Math.min(x + 16, window.innerWidth - node.offsetWidth - 8)) + 'px'
+      node.style.top = Math.max(8, Math.min(y + 20, window.innerHeight - node.offsetHeight - 8)) + 'px'
+    }
+
+    function stopScrolling() {
+      cancelAnimationFrame(frame)
+      frame = 0
+      previousTime = 0
+      fractionalPixels = 0
+      pointer = null
+    }
+
+    function speed() {
+      if (practice || !pointer) return 0
+      const value = edgeSpeed(pointer.y, window.innerHeight)
+      if (!value) return 0
+      const bounds = surface.current?.getBoundingClientRect()
+      return bounds && pointer.x >= bounds.left && pointer.x < bounds.right ? value : 0
+    }
+
+    function scrollAtEdge(now: number) {
+      frame = 0
+      const velocity = speed()
+      const scrolling = document.scrollingElement
+      if (!pointer || owner.aborted || !scrolling || !velocity ||
+          (velocity < 0 && scrolling.scrollTop <= 0) ||
+          (velocity > 0 && scrolling.scrollTop >= scrolling.scrollHeight - scrolling.clientHeight)) {
+        stopScrolling()
+        return
+      }
+      const elapsed = previousTime ? Math.min(now - previousTime, 32) : 16
+      previousTime = now
+      fractionalPixels += velocity * elapsed / 1000
+      const step = Math.trunc(fractionalPixels)
+      if (step) {
+        fractionalPixels -= step
+        window.scrollBy({ top: step, behavior: 'instant' })
+        const { x, y } = pointer
+        const element = document.elementFromPoint(x, y)?.closest<HTMLElement>(DROP_SURFACE)
+        if (element && surface.current?.contains(element)) {
+          hideHint()
+          retarget(element, x)
+        } else showOutside(x, y)
+      }
+      frame = requestAnimationFrame(scrollAtEdge)
+    }
+
+    function outside(event: globalThis.DragEvent) {
+      return event.dataTransfer?.types.includes(MIME) && event.target instanceof Element && !event.target.closest(DROP_SURFACE)
+    }
+
+    function track(event: globalThis.DragEvent) {
+      if (owner.aborted) return
+      if (event.dataTransfer?.types.includes(MIME)) {
+        pointer = { x: event.clientX, y: event.clientY }
+        if (!speed()) stopScrolling()
+        else if (!frame) frame = requestAnimationFrame(scrollAtEdge)
+      }
+      if (!outside(event)) {
+        hideHint()
+        return
+      }
+      showOutside(event.clientX, event.clientY)
+      if (!canDetach) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+    }
+
+    function leave(event: globalThis.DragEvent) {
+      if (event.relatedTarget instanceof Node && document.contains(event.relatedTarget)) return
+      // Child dragleave events may have a null relatedTarget and zeroed coordinates.
+      if (event.target !== document && event.target !== document.documentElement) return
+      stopScrolling()
+      hideHint()
+      setHover(null)
+    }
+
+    function finish(event: globalThis.DragEvent) {
+      stopScrolling()
+      if (!wordId || !canDetach || owner.aborted || !outside(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+      hideHint()
+      end()
+      detach(ref, wordId)
+    }
+
+    const listeners = new AbortController()
+    const options = { capture: true, signal: listeners.signal }
+    document.addEventListener('dragover', track, options)
+    document.addEventListener('dragenter', track, options)
+    document.addEventListener('dragleave', leave, options)
+    document.addEventListener('drop', finish, options)
+    document.addEventListener('dragend', end, options)
+    return () => {
+      stopScrolling()
+      listeners.abort()
+    }
+  }, [source, canDetach, end, practice, surface])
+
+  return { drag, hover, dragProps, dropProps, detachHint: canDetach ? hint : null }
+}

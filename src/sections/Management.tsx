@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useRef,useState,type DragEvent,type KeyboardEvent as ReactKeyboardEvent} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import type React from 'react'
 import {createPortal,flushSync} from 'react-dom'
 import {LayoutGrid,List,Pencil,Plus,RotateCw,Search,LibraryBig,Unlink} from '@/components/ui/icons'
@@ -6,14 +6,14 @@ import {toast} from 'sonner'
 import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
-import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
+import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type Word} from '@/types'
 import {memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
-import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
+import {mergeGroups,removeGroupMember,sameGroup} from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
 import {useDefinitionRetry} from './useDefinitionRetry'
 import {RELATION_LABELS,cardHeading,groupTitle} from '@/lib/groupNames'
 import {RelationTag} from './RelationTag'
-import {hasCachedSynonymEvidence} from '@/platform/synonyms'
+import { useManagementDrag } from './useManagementDrag'
 import UnifiedEntry from '@/sections/UnifiedEntry'
 import ManagementEditor,{type ManagementEditorTarget} from '@/sections/ManagementEditor'
 import MasteryControl from '@/sections/MasteryControl'
@@ -29,18 +29,7 @@ import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/compo
 
 const allFilters:ManagementFilters={shape:true,synonym:true,custom:true,isolated:true}
 const PAGE_SIZE = 60
-const MIME='application/x-lexicon-group'
 const key=(ref:GroupRef)=>ref.kind+':'+ref.id
-const dropSurface = '[data-card-id], [data-list-drop-target]'
-const EDGE_SCROLL_BAND = 96
-const MAX_EDGE_SCROLL_SPEED = 300
-interface DropHover {
- target: GroupRef
- kind: GroupKind | null
- plans: Record<GroupKind, DropPlan>
- recommended: GroupKind[]
- snapshot: LibraryState
-}
 function Highlight({text,query}:{text:string;query:string}){
  const needle = query.trim().toLocaleLowerCase()
  if (!needle) return <>{text}</>
@@ -127,47 +116,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const clear=window.setTimeout(()=>setLocate(null),2280)
   return ()=>{window.clearTimeout(scroll);window.clearTimeout(clear)}
  },[active,locate])
- const [drag,setDrag]=useState<DragItem|null>(null)
- const [hover,setHover]=useState<DropHover|null>(null)
  const [editHint,setEditHint]=useState<string|null>(null)
- const dragRef=useRef<DragItem|null>(null)
- const hoverRef=useRef<DropHover|null>(null)
- const detachHint=useRef<HTMLDivElement>(null)
- const updateHover=useCallback((next:DropHover|null)=>{
-  if(hoverRef.current===next)return
-  hoverRef.current=next
-  setHover(next)
- },[])
- const endDrag=useCallback(()=>{
-  dragRef.current=null
-  updateHover(null)
-  if(detachHint.current)detachHint.current.hidden=true
-  setDrag(null)
- },[updateHover])
- const selectDropZone=useCallback((source:DragItem,target:GroupRef,surface:HTMLElement,clientX:number)=>{
-  if(key(source.ref)===key(target)){
-   if(hoverRef.current)flushSync(()=>updateHover(null))
-   return 'move'
-  }
-  const bounds=surface.getBoundingClientRect()
-  if(!bounds.width)return 'none'
-  let current=hoverRef.current
-  if(!current||key(current.target)!==key(target)){
-   const snapshot=getCurrentState()
-   const plans=Object.fromEntries(RELATION_KINDS.map(kind=>[kind,planDrop(snapshot,source,target,kind)])) as Record<GroupKind,DropPlan>
-   current={target,kind:null,plans,recommended:recommendDropKinds(snapshot,source,target,plans,hasCachedSynonymEvidence),snapshot}
-  }
-  const kind=dropKindAt((clientX-bounds.left)/bounds.width,current.kind)
-  const plan=current.plans[kind]
-  if(kind!==current.kind){
-   const next={...current,kind}
-   flushSync(()=>updateHover(next))
-  }
-  if(!plan.allowed)return 'none'
-  const keepsSource=source.wordId && source.ref.kind!=='isolated' &&
-    !plan.movedFrom && (plan.action==='join'||plan.action==='create')
-  return keepsSource?'copy':'move'
- },[getCurrentState,updateHover])
  useEffect(()=>{
   if(!editHint)return
   const timer=window.setTimeout(()=>setEditHint(null),5000)
@@ -217,116 +166,6 @@ export default function Management({practice,active=true,locateRequest}:{practic
   if(guideTask)return
   notifyManagementChange(librarySignal, title, () => { undo(); resumeInput() })
  },[guideTask,resumeInput,librarySignal])
- useEffect(()=>{
-  if(!active || !drag)return
-  const source=drag
-  const {ref,wordId}=source
-  const canDetach=wordId && ref.kind!=='isolated'
-  let frame=0, previousTime=0, fractionalPixels=0
-  let pointer:{x:number;y:number}|null=null
-  const hideHint=()=>{if(detachHint.current)detachHint.current.hidden=true}
-  function showOutside(x:number,y:number){
-   updateHover(null)
-   const hint=detachHint.current
-   if(canDetach&&hint){
-    hint.hidden=false
-    hint.style.left=Math.max(8,Math.min(x+16,window.innerWidth-hint.offsetWidth-8))+'px'
-    hint.style.top=Math.max(8,Math.min(y+20,window.innerHeight-hint.offsetHeight-8))+'px'
-   }
-  }
-  function retargetAfterScroll(x:number,y:number){
-   const surface=document.elementFromPoint(x,y)?.closest<HTMLElement>(dropSurface)
-   if(surface&&surfaceRef.current?.contains(surface)){
-    hideHint()
-    const target:GroupRef=surface.dataset.cardId
-      ? {kind:surface.dataset.cardKind as GroupRef['kind'],id:surface.dataset.cardId}
-      : {kind:'isolated',id:surface.dataset.listDropTarget!}
-    selectDropZone(source,target,surface,x)
-   }else showOutside(x,y)
-  }
-  function stopScrolling(){
-   cancelAnimationFrame(frame)
-   frame=0;previousTime=0;fractionalPixels=0;pointer=null
-  }
-  function edgeSpeed(){
-   if(guideTask||!pointer)return 0
-   const band=Math.min(EDGE_SCROLL_BAND,window.innerHeight*.18)
-   const top=Math.max(0,Math.min(1,1-pointer.y/band))
-   const bottom=Math.max(0,Math.min(1,1-(window.innerHeight-pointer.y)/band))
-   if(!top&&!bottom)return 0
-   const bounds=surfaceRef.current?.getBoundingClientRect()
-   if(!bounds||pointer.x<bounds.left||pointer.x>=bounds.right)return 0
-   return MAX_EDGE_SCROLL_SPEED*(bottom**2-top**2)
-  }
-  function scrollAtEdge(now:number){
-   frame=0
-   if(!pointer||dragRef.current!==drag){stopScrolling();return}
-   const speed=edgeSpeed()
-   const scrolling=document.scrollingElement
-   if(!scrolling||!speed||
-    (speed<0&&scrolling.scrollTop<=0)||
-    (speed>0&&scrolling.scrollTop>=scrolling.scrollHeight-scrolling.clientHeight)){
-    stopScrolling();return
-   }
-   const elapsed=previousTime?Math.min(now-previousTime,32):16
-   previousTime=now
-   fractionalPixels+=speed*elapsed/1000
-   const step=Math.trunc(fractionalPixels)
-   if(step){
-    fractionalPixels-=step
-    window.scrollBy({top:step,behavior:'instant'})
-    retargetAfterScroll(pointer.x,pointer.y)
-   }
-   frame=requestAnimationFrame(scrollAtEdge)
-  }
-  const isOutsideCard=(event:globalThis.DragEvent)=>event.dataTransfer?.types.includes(MIME) &&
-   event.target instanceof Element && !event.target.closest(dropSurface)
-  function onDragOutside(event:globalThis.DragEvent){
-   if(event.dataTransfer?.types.includes(MIME)){
-    pointer={x:event.clientX,y:event.clientY}
-    if(!edgeSpeed())stopScrolling()
-    else if(!frame)frame=requestAnimationFrame(scrollAtEdge)
-   }
-   if(!isOutsideCard(event)){hideHint();return}
-   showOutside(event.clientX,event.clientY)
-   if(!canDetach)return
-   event.preventDefault()
-   if(event.dataTransfer)event.dataTransfer.dropEffect='move'
-  }
-  function onDragLeave(event:globalThis.DragEvent){
-   if(event.relatedTarget instanceof Node && document.contains(event.relatedTarget))return
-   const leavingDocument=event.target===document||event.target===document.documentElement
-   // Child dragleave events may have a null relatedTarget and zeroed coordinates.
-   if(!leavingDocument)return
-   stopScrolling();hideHint();updateHover(null)
-  }
-  function onDrop(event:globalThis.DragEvent){
-   stopScrolling()
-   if(!wordId || !canDetach || dragRef.current!==drag || !isOutsideCard(event))return
-   event.preventDefault();event.stopPropagation();hideHint()
-   endDrag()
-   try{
-    const word=getCurrentState().words[wordId]
-    const {undo}=managementTransaction(draft=>removeGroupMember(draft,ref,wordId))
-    setFilters(current=>({...current,isolated:true}))
-    notifyUndo(`已将「${word.text}」移出本组`,undo)
-   }catch(error){toast.error(error instanceof Error?error.message:'未能移出本组')}
-   resumeInput()
-  }
-  document.addEventListener('dragover',onDragOutside,true)
-  document.addEventListener('dragenter',onDragOutside,true)
-  document.addEventListener('dragleave',onDragLeave,true)
-  document.addEventListener('drop',onDrop,true)
-  document.addEventListener('dragend',endDrag,true)
-  return ()=>{
-   stopScrolling()
-   document.removeEventListener('dragover',onDragOutside,true)
-   document.removeEventListener('dragenter',onDragOutside,true)
-   document.removeEventListener('dragleave',onDragLeave,true)
-   document.removeEventListener('drop',onDrop,true)
-   document.removeEventListener('dragend',endDrag,true)
-  }
- },[active,drag,endDrag,getCurrentState,guideTask,managementTransaction,notifyUndo,resumeInput,selectDropZone,updateHover])
  const {retryWord, retrying} = useDefinitionRetry(notifyUndo)
  function retryButton(suspect:Word[]){
   if(!suspect.length)return null
@@ -347,63 +186,57 @@ export default function Management({practice,active=true,locateRequest}:{practic
    </DropdownMenuContent>
   </DropdownMenu>
  }
- function startDrag(event:DragEvent,item:DragItem){
-  event.stopPropagation()
-  if((event.target as Element).closest('button,input,textarea,select')){event.preventDefault();return}
-  if(practice){
+ const { drag, hover, dragProps, dropProps, detachHint } = useManagementDrag({
+  surface: surfaceRef,
+  active,
+  startPractice: practice ? item => {
    setChoosing(false)
-   if(board?.id==='card' && item.wordId){
-    event.preventDefault()
-    practice.report(false,board.wordDragHint)
+   if (board?.id === 'card' && item.wordId) {
+    practice.report(false, board.wordDragHint)
+    return false
+   }
+   return true
+  } : undefined,
+  onDetach(ref, wordId) {
+   try {
+    const word = getCurrentState().words[wordId]
+    const { undo } = managementTransaction(draft => removeGroupMember(draft, ref, wordId))
+    setFilters(current => ({ ...current, isolated: true }))
+    notifyUndo(`已将「${word.text}」移出本组`, undo)
+   } catch (error) {
+    toast.error(error instanceof Error ? error.message : '未能移出本组')
+   }
+   resumeInput()
+  },
+  onDrop(source, current) {
+   resumeInput()
+   if (practice) {
+    practiceDrop(source, current.target, current.kind)
     return
    }
-  }
-  dragRef.current=item
-  updateHover(null)
-  setDrag(item)
-  event.dataTransfer.effectAllowed=item.wordId?'copyMove':'move'
-  event.dataTransfer.setData(MIME,'1')
- }
- function dragOver(event:DragEvent<HTMLElement>,target:GroupRef){
-  const source=dragRef.current
-  if(!source||!event.dataTransfer.types.includes(MIME))return
-  event.preventDefault()
-  event.dataTransfer.dropEffect=selectDropZone(source,target,event.currentTarget,event.clientX)
- }
- function drop(event:DragEvent,target:GroupRef){
-  const source=dragRef.current, current=hoverRef.current
-  if(!source||!event.dataTransfer.types.includes(MIME))return
-  event.preventDefault();event.stopPropagation()
-  endDrag()
-  if(key(source.ref)===key(target))return
-  resumeInput()
-  if(!current?.kind||key(current.target)!==key(target))return
-  if(practice){
-   practiceDrop(source,target,current.kind)
-   return
-  }
-  const plan=current.plans[current.kind]
-  if(!plan.allowed){toast.info(plan.preview);return}
-  try{
-   if(getCurrentState()!==current.snapshot)throw new Error('词库已变化，请重新拖放')
-   const kind=current.kind
-   const {value:result,undo}=managementTransaction(draft=>mergeGroups(draft,source,target,kind))
-   const resultKey=key(result)
-   const nextFilters=filters[kind]?filters:{...filters,[kind]:true}
-   if(nextFilters!==filters)setFilters(nextFilters)
-   if(view==='cards'){
-    const nextCards=sortManagementCards(filterManagementCards(deriveManagementView(getCurrentState()).cards,nextFilters),sort)
-    const index=nextCards.findIndex(card=>key(card)===resultKey)
-    if(index>=0&&Math.floor(index/PAGE_SIZE)!==page)setPageIndex(Math.floor(index/PAGE_SIZE))
-    if(!editHintShown.current){editHintShown.current=true;setEditHint(resultKey)}
-   }
-   notifyUndo(
-    plan.action==='join'||plan.action==='extend' ? `已加入${RELATION_LABELS[kind]}` :
-    plan.action==='merge' ? `已合并为${RELATION_LABELS[kind]}` : `已创建${RELATION_LABELS[kind]}`,
-    undo,
-   )
-  }catch(error){toast.error(error instanceof Error?error.message:'分组未完成')}
- }
+   const {kind,target,plans,snapshot}=current
+   const plan=plans[kind]
+   if(!plan.allowed){toast.info(plan.preview);return}
+   try{
+    if(getCurrentState()!==snapshot)throw new Error('词库已变化，请重新拖放')
+    const {value:result,undo}=managementTransaction(draft=>mergeGroups(draft,source,target,kind))
+    const resultKey=key(result)
+    const nextFilters=filters[kind]?filters:{...filters,[kind]:true}
+    if(nextFilters!==filters)setFilters(nextFilters)
+    if(view==='cards'){
+     const nextCards=sortManagementCards(filterManagementCards(deriveManagementView(getCurrentState()).cards,nextFilters),sort)
+     const index=nextCards.findIndex(card=>key(card)===resultKey)
+     if(index>=0&&Math.floor(index/PAGE_SIZE)!==page)setPageIndex(Math.floor(index/PAGE_SIZE))
+     if(!editHintShown.current){editHintShown.current=true;setEditHint(resultKey)}
+    }
+    notifyUndo(
+     plan.action==='join'||plan.action==='extend' ? `已加入${RELATION_LABELS[kind]}` :
+     plan.action==='merge' ? `已合并为${RELATION_LABELS[kind]}` : `已创建${RELATION_LABELS[kind]}`,
+     undo,
+    )
+   }catch(error){toast.error(error instanceof Error?error.message:'分组未完成')}
+  },
+ })
  // Both input methods use the production transaction, scoped to the temporary provider.
  function practiceDrop(source:DragItem, target:GroupRef, kind:GroupKind){
   if(!board)return
@@ -416,7 +249,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   board.report(true,board.success)
  }
  function dropOverlay(target:GroupRef){
-  return hover&&key(hover.target)===key(target)
+  return hover && sameGroup(hover.target, target)
     ? <DropZoneOverlay active={hover.kind} plans={hover.plans} recommended={hover.recommended} toolbar={toolbarRef}/>
     : null
  }
@@ -425,7 +258,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const item:DragItem={ref,wordId:word.id}
   const relation=model.relations[word.id]
   const located=locate?.id===word.id && (!card || (locate.group?.kind===card.kind && locate.group.id===card.id))
-  return <div data-located={located||undefined} data-management-word={word.id} data-drag-word={word.id} draggable={!board || word.id===board.dragWord || (!board.dragWord && card?.id===board.from)} onDragStart={event=>startDrag(event,item)} onDragEnd={endDrag}
+  return <div data-located={located||undefined} data-management-word={word.id} data-drag-word={word.id} draggable={!board || word.id===board.dragWord || (!board.dragWord && card?.id===board.from)} {...dragProps(item)}
     className={'management-word min-w-0 px-2 py-3 '+(drag?.wordId===word.id?'is-dragging':'')}>
    <div className="flex min-w-0 items-center justify-between gap-3">
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -448,11 +281,11 @@ export default function Management({practice,active=true,locateRequest}:{practic
  }
  function renderCard(card:ManagementCard){
   const ref:GroupRef={kind:card.kind,id:card.id}
-  const hint=editHint===key(ref),isSource=drag&&!drag.wordId&&key(drag.ref)===key(ref)
+  const hint=editHint===key(ref),isSource=drag && !drag.wordId && sameGroup(drag.ref, ref)
   const title = cardHeading(readRelation(state, ref), card.name)
   return <article key={key(ref)} data-card-id={card.id} data-card-kind={card.kind} draggable={!board || (!board.dragWord && card.id===board.from)}
-   onDragStart={event=>startDrag(event,{ref})} onDragEnd={endDrag}
-   onDragEnter={event=>dragOver(event,ref)} onDragOver={event=>dragOver(event,ref)} onDrop={event=>drop(event,ref)}
+   {...dragProps({ref})}
+   {...dropProps(ref)}
    className={'management-card drop-zone-surface min-w-0 rounded-2xl bg-muted '+(isSource?'is-dragging':'')}>
    <div className="card-heading">
     {card.kind!=='isolated'&&<RelationTag kind={card.kind}/>}
@@ -522,7 +355,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
    {visibleWords.map(word=>{
     const ref:GroupRef={kind:'isolated',id:word.id}
     return <div key={word.id} data-list-drop-target={word.id} className="drop-zone-surface flex min-w-0 items-center gap-2"
-     onDragEnter={event=>dragOver(event,ref)} onDragOver={event=>dragOver(event,ref)} onDrop={event=>drop(event,ref)}>
+     {...dropProps(ref)}>
      <div className="min-w-0 flex-1">{wordBody(word)}</div>
      {needsDefinitionRetry(word)&&retryButton([word])}
      <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(memberGroups(model.relations[word.id])[0] ?? { kind: 'isolated', id: word.id })}}><Pencil size={16}/></Button>
@@ -530,7 +363,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     </div>
    })}
   </div>}
-  {drag?.wordId&&drag.ref.kind!=='isolated'&&createPortal(
+  {detachHint && createPortal(
    <div ref={detachHint} hidden aria-hidden="true" className="ui-hint detach-hint">
     <Unlink/>松开移出本组
    </div>,document.body)}

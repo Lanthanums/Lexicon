@@ -7,6 +7,20 @@ export type RelationFilter = GroupRef['kind']
 export type ManagementFilters = Record<RelationFilter, boolean>
 export type ManagementSort = 'newest' | 'oldest' | 'az' | 'za'
 
+const PAGE_SIZE = 60
+
+export function pageContaining(index: number) {
+  return Math.max(0, Math.floor(index / PAGE_SIZE))
+}
+
+/** Searches can stay mounted while a later edit or import shortens the result list. */
+export function managementPage<T>(rows: readonly T[], requested: number) {
+  const pages = Math.ceil(rows.length / PAGE_SIZE)
+  const page = Math.min(Math.max(0, requested), pageContaining(rows.length - 1))
+  const start = page * PAGE_SIZE
+  return { page, pages, items: rows.slice(start, start + PAGE_SIZE) }
+}
+
 export interface WordRelations {
   shapeId?: string
   synonymIds: string[]

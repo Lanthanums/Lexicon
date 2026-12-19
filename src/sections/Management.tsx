@@ -7,7 +7,7 @@ import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type Word} from '@/types'
-import {memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
+import {managementPage,pageContaining,memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {mergeGroups,removeGroupMember,sameGroup} from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
 import {useDefinitionRetry} from './useDefinitionRetry'
@@ -28,7 +28,6 @@ import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} f
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
 
 const allFilters:ManagementFilters={shape:true,synonym:true,custom:true,isolated:true}
-const PAGE_SIZE = 60
 const timeOrders = { newest: '晚 → 早', oldest: '早 → 晚' } as const
 const key=(ref:GroupRef)=>ref.kind+':'+ref.id
 function Highlight({text,query}:{text:string;query:string}){
@@ -42,8 +41,7 @@ function Highlight({text,query}:{text:string;query:string}){
  }
  return parts.length ? <>{parts}{text.slice(from)}</> : <>{text}</>
 }
-function PageControls({page,count,onChange}:{page:number;count:number;onChange:(page:number)=>void}) {
- const pages = Math.ceil(count / PAGE_SIZE)
+function PageControls({page,pages,onChange}:{page:number;pages:number;onChange:(page:number)=>void}) {
  return <div className="flex items-center justify-center gap-3 py-2" aria-label="分页">
   <Button variant="outline" size="sm" disabled={page === 0} onClick={() => onChange(page - 1)}>上一页</Button>
   <span className="text-sm tabular-nums text-muted-foreground">{page + 1} / {pages}</span>
@@ -126,11 +124,9 @@ export default function Management({practice,active=true,locateRequest}:{practic
  const model=useMemo(()=>deriveManagementView(state),[state])
  const cards=useMemo(()=>sortManagementCards(filterManagementCards(model.cards,filters),sort),[model.cards,filters,sort])
  const words=useMemo(()=>view === 'list' ? managementWords(cards,sort) : [],[view,cards,sort])
- const itemCount = view === 'cards' ? cards.length : words.length
- const page = Math.min(pageIndex, Math.max(0, Math.ceil(itemCount / PAGE_SIZE) - 1))
- const start = page * PAGE_SIZE
- const visibleCards = useMemo(() => cards.slice(start, start + PAGE_SIZE), [cards, start])
- const visibleWords = words.slice(start, start + PAGE_SIZE)
+ const listing = useMemo(() => view === 'cards'
+  ? { view, ...managementPage(cards, pageIndex) } as const
+  : { view, ...managementPage(words, pageIndex) } as const, [view, cards, words, pageIndex])
  const checked=Object.values(filters).filter(Boolean).length
  const allChecked=checked===4
  function filterBy(kind?:RelationFilter){
@@ -149,7 +145,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const index = nextView === 'list' ? managementWords(allCards, nextSort).findIndex(word => word.id === id) :
     allCards.findIndex(card => (!group || (card.kind === group.kind && card.id === group.id)) && card.words.some(word => word.id === id))
   setView(nextView);setSort(nextSort)
-  setPageIndex(Math.max(0, Math.floor(index / PAGE_SIZE)))
+  setPageIndex(pageContaining(index))
   const card=nextView==='cards'?allCards[index]:undefined
   setFilters(allFilters);closeSearch()
   setLocate({id,group:card?{kind:card.kind,id:card.id}:undefined})
@@ -228,7 +224,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     if(view==='cards'){
      const nextCards=sortManagementCards(filterManagementCards(deriveManagementView(getCurrentState()).cards,nextFilters),sort)
      const index=nextCards.findIndex(card=>key(card)===resultKey)
-     if(index>=0&&Math.floor(index/PAGE_SIZE)!==page)setPageIndex(Math.floor(index/PAGE_SIZE))
+     if (index >= 0 && pageContaining(index) !== listing.page) setPageIndex(pageContaining(index))
      if(!editHintShown.current){editHintShown.current=true;setEditHint(resultKey)}
     }
     notifyUndo(
@@ -382,8 +378,8 @@ export default function Management({practice,active=true,locateRequest}:{practic
     </div>
    </div>
   </section></div></div>
-  {!cards.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{Object.keys(state.words).length?'无匹配单词':'词库为空'}</p></div>:view==='cards'?<MasonryCards cards={visibleCards} renderCard={renderCard}/>:<div className="space-y-4">
-   {visibleWords.map(word=>{
+  {!listing.items.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{Object.keys(state.words).length?'无匹配单词':'词库为空'}</p></div>:listing.view==='cards'?<MasonryCards cards={listing.items} renderCard={renderCard}/>:<div className="space-y-4">
+   {listing.items.map(word=>{
     const ref:GroupRef={kind:'isolated',id:word.id}
     return <div key={word.id} data-list-drop-target={word.id} className="drop-zone-surface flex min-w-0 items-center gap-2"
      {...dropProps(ref)}>
@@ -398,7 +394,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
    <div ref={detachHint} hidden aria-hidden="true" className="ui-hint detach-hint">
     <Unlink/>松开移出本组
    </div>,document.body)}
-  {itemCount > PAGE_SIZE && <PageControls page={page} count={itemCount} onChange={next => {
+  {listing.pages > 1 && <PageControls page={listing.page} pages={listing.pages} onChange={next => {
     setPageIndex(next)
     window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }} />}
@@ -434,7 +430,7 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
  const hasQuery=(open||!exited)&&!!settled.trim()
  const search=useMemo(()=>hasQuery?createManagementSearch(state,model):null,[state,model,hasQuery])
  const results=useMemo(()=>pending?[]:search?.(settled)??[],[search,settled,pending])
- const visibleResults=results.slice(resultPage*PAGE_SIZE,(resultPage+1)*PAGE_SIZE)
+ const matches = managementPage(results, resultPage)
  function searchKeys(event:ReactKeyboardEvent){
   if(event.nativeEvent.isComposing)return
   if(pending && (event.key==='Enter'||event.key==='ArrowDown')){
@@ -469,7 +465,7 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
     {query.trim()&&results.length>0&&<p className="text-sm text-muted-foreground" role="status">找到 {results.length} 个单词</p>}
     {query.trim()&&!pending&&<div ref={searchList} className="search-results" onKeyDown={searchKeys}>
      {!results.length ? <p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p> :
-      <ul className="space-y-1">{visibleResults.map(word=>{
+      <ul className="space-y-1">{matches.items.map(word=>{
        const groups=memberGroups(model.relations[word.id]).map(ref=>({ref,title:groupTitle(state,ref)}))
        const matching=groups.find(group=>group.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
        const groupText=groups.map(group=>group.title).join(' · ')
@@ -484,7 +480,7 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
        </li>
       })}</ul>}
     </div>}
-    {results.length > PAGE_SIZE && <PageControls page={resultPage} count={results.length} onChange={next=>{
+    {matches.pages > 1 && <PageControls page={matches.page} pages={matches.pages} onChange={next=>{
      setResultPage(next)
      searchList.current?.scrollTo(0,0)
     }}/>}

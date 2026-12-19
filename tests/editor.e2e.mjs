@@ -245,3 +245,46 @@ async function verifyDragCancellation(duringBackup) {
 await verifyDragCancellation(false)
 await verifyDragCancellation(true)
 console.log('A drag cannot detach a member after navigation or a pending replacement with identical IDs.')
+
+await withBrowser(async (page, origin) => {
+  function library(count) {
+    const words = {}, groups = {}
+    for (let i = 0; i < count; i++) {
+      const id = 'id' + i
+      words[id] = {
+        id, text: 'test' + String(i).padStart(3, '0'), gloss: '测验', meanings: [],
+        groupId: id, source: 'manual', addedAt: 1000 - i,
+      }
+      groups[id] = { id, wordIds: [id], manual: false, createdAt: i }
+    }
+    return { words, groups, stats: {} }
+  }
+  await page.addInitScript(fixture => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(fixture))
+  }, library(61))
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog', { name: '搜索词库' })
+  const results = dialog.locator('[data-search-result]')
+  await button('录入与管理词汇').click()
+  await button('搜索词库').click()
+  await dialog.getByRole('textbox').fill('测验')
+  await results.first().waitFor()
+  assert.equal(await results.count(), 60)
+  await dialog.getByRole('button', { name: '下一页' }).click()
+  assert.equal(await results.count(), 1)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'smaller.json', library(2))
+  await button('录入与管理词汇').click()
+  await button('搜索词库').click()
+  await dialog.getByText('找到 2 个单词').waitFor()
+  assert.equal(await results.count(), 2, 'reopening a saved search after a smaller import must show its matches')
+  await dialog.getByRole('textbox').press('Enter')
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('[data-management-word=id0][data-located]').waitFor()
+})
+console.log('A saved search uses a valid page after the matching set shrinks.')

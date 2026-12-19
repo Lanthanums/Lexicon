@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { memberGroups, membershipsOf, memberCandidates, deriveManagementView, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -72,4 +72,15 @@ test('member picker has distinct search and ordering semantics from global searc
   assert.deepEqual(find('custom', '改变'), [])
   const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [String(i), { ...words.b, id: String(i) }]))
   assert.equal(memberCandidates(many, [], 'shape', .7, '').length, 80)
+})
+
+test('management pages keep valid boundaries for cards, unique words and retained searches', () => {
+  const rows = Array.from({ length: 121 }, (_, index) => index)
+  const full = managementPage(rows, 1)
+  assert.deepEqual(full, { page: 1, pages: 3, items: rows.slice(60, 120) })
+  assert.deepEqual(managementPage(rows, 10), { page: 2, pages: 3, items: [120] })
+  assert.deepEqual(managementPage(rows.slice(0, 2), 2), { page: 0, pages: 1, items: [0, 1] })
+  assert.deepEqual(managementPage([], 2), { page: 0, pages: 0, items: [] })
+  for (const index of rows) assert.ok(managementPage(rows, pageContaining(index)).items.includes(index))
+  assert.equal(pageContaining(-1), 0)
 })

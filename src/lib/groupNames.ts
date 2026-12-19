@@ -1,5 +1,5 @@
 import type { GroupKind, GroupRef, LibraryState, SynonymSet, Word } from '../types/index'
-import { readRelation } from './relations'
+import { readRelation, type RelationData } from './relations'
 
 export const RELATION_LABELS: Record<GroupRef['kind'], string> = {
   shape: '形近组',
@@ -83,7 +83,7 @@ export function memberPreview(words: Word[]): string {
   return words.slice(0, 3).map(word => word.text).join(' / ') + (words.length > 3 ? ' …' : '')
 }
 
-export function groupTitle(state: LibraryState, ref: GroupRef): string {
+export function groupTitle(state: RelationData, ref: GroupRef): string {
   if (ref.kind === 'isolated') return state.words[ref.id]?.text || '单词'
   const group = readRelation(state, ref)
   if (!group) return RELATION_LABELS[ref.kind]

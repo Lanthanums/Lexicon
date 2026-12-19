@@ -121,7 +121,10 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const timer=window.setTimeout(()=>setEditHint(null),5000)
   return ()=>window.clearTimeout(timer)
  },[editHint])
- const model=useMemo(()=>deriveManagementView(state),[state])
+ const { words: records, groups, synonymSets, customSets } = state
+ const model = useMemo(() => deriveManagementView({
+  words: records, groups, synonymSets, customSets,
+ }), [records, groups, synonymSets, customSets])
  const cards=useMemo(()=>sortManagementCards(filterManagementCards(model.cards,filters),sort),[model.cards,filters,sort])
  const words=useMemo(()=>view === 'list' ? managementWords(cards,sort) : [],[view,cards,sort])
  const listing = useMemo(() => view === 'cards'
@@ -338,7 +341,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
  }}>
   <div ref={stickyFrame} className="management-sticky"><div ref={toolbarRef} className="management-sticky-inner"><UnifiedEntry visible={active} onLocateWord={locateWord} inputRef={entryInput} onResumeInput={resumeInput}/>
   <section className="management-toolbar" aria-label="词汇管理工具" data-tutor="management">
-   <div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{Object.keys(state.words).length} 词</span></div>
+   <div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{model.words.length} 词</span></div>
    <div className="management-filters" role="group" aria-label="筛选词库">
     <button type="button" aria-pressed={allChecked} onClick={()=>filterBy()}>全部</button>
     {(Object.keys(RELATION_LABELS) as RelationFilter[]).map(kind=>
@@ -378,7 +381,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     </div>
    </div>
   </section></div></div>
-  {!listing.items.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{Object.keys(state.words).length?'无匹配单词':'词库为空'}</p></div>:listing.view==='cards'?<MasonryCards cards={listing.items} renderCard={renderCard}/>:<div className="space-y-4">
+  {!listing.items.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{model.words.length?'无匹配单词':'词库为空'}</p></div>:listing.view==='cards'?<MasonryCards cards={listing.items} renderCard={renderCard}/>:<div className="space-y-4">
    {listing.items.map(word=>{
     const ref:GroupRef={kind:'isolated',id:word.id}
     return <div key={word.id} data-list-drop-target={word.id} className="drop-zone-surface flex min-w-0 items-center gap-2"
@@ -428,7 +431,7 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
  },[open,query,settled])
  const pending=settled!==query
  const hasQuery=(open||!exited)&&!!settled.trim()
- const search=useMemo(()=>hasQuery?createManagementSearch(state,model):null,[state,model,hasQuery])
+ const search = useMemo(() => hasQuery ? createManagementSearch(model) : null, [model, hasQuery])
  const results=useMemo(()=>pending?[]:search?.(settled)??[],[search,settled,pending])
  const matches = managementPage(results, resultPage)
  function searchKeys(event:ReactKeyboardEvent){

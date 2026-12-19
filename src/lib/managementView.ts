@@ -1,5 +1,5 @@
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word } from '../types'
-import { relationTable } from './relations'
+import { relationTable, type RelationData } from './relations'
 import { prepareSpelling, similarityScore } from './similarity'
 import { groupTitle, userNotes } from './groupNames'
 
@@ -38,6 +38,7 @@ export interface ManagementCard {
 }
 
 export interface ManagementView {
+  words: readonly Word[]
   relations: Record<string, WordRelations>
   cards: ManagementCard[]
 }
@@ -46,9 +47,10 @@ function latestAddedAt(words: Word[]): number {
   return words.reduce((latest, word) => Math.max(latest, word.addedAt), -Infinity)
 }
 
-export function deriveManagementView(state: LibraryState): ManagementView {
+export function deriveManagementView(state: RelationData): ManagementView {
+  const allWords = Object.values(state.words)
   const relations: Record<string, WordRelations> = Object.fromEntries(
-    Object.keys(state.words).map(id => [id, { isolated: true, synonymIds: [] }]),
+    allWords.map(word => [word.id, { isolated: true, synonymIds: [] }]),
   )
   const cards: ManagementCard[] = []
   for (const kind of RELATION_KINDS) {
@@ -69,21 +71,25 @@ export function deriveManagementView(state: LibraryState): ManagementView {
       })
     }
   }
-  for (const word of Object.values(state.words)) {
+  for (const word of allWords) {
     if (!relations[word.id]?.isolated) continue
     cards.push({ id: word.id, kind: 'isolated', name: word.text, words: [word], latestAddedAt: word.addedAt })
   }
-  return { relations, cards }
+  return { words: allWords, relations, cards }
 }
 
 export function filterManagementCards(cards: ManagementCard[], filters: ManagementFilters): ManagementCard[] {
   return cards.filter(card => filters[card.kind])
 }
 
+// Card titles and picker text ignore case and accents. List and search ordering
+// use full locale sensitivity, including the existing ID tie-breakers.
+const compareLabels = new Intl.Collator(undefined, { sensitivity: 'base' }).compare
+
 export function sortManagementCards(cards: ManagementCard[], sort: ManagementSort): ManagementCard[] {
   return [...cards].sort((a, b) => {
     if (sort === 'az' || sort === 'za') {
-      const result = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      const result = compareLabels(a.name, b.name)
       return (sort === 'az' ? result : -result) || a.id.localeCompare(b.id)
     }
     return (sort === 'newest' ? b.latestAddedAt - a.latestAddedAt : a.latestAddedAt - b.latestAddedAt) || a.id.localeCompare(b.id)
@@ -91,8 +97,11 @@ export function sortManagementCards(cards: ManagementCard[], sort: ManagementSor
 }
 
 export function managementWords(cards: ManagementCard[], sort: ManagementSort): Word[] {
-  const words = [...new Map(cards.flatMap(card => card.words).map(word => [word.id, word])).values()]
-  return words.sort((a, b) => {
+  const unique = new Map<string, Word>()
+  for (const card of cards) {
+    for (const word of card.words) unique.set(word.id, word)
+  }
+  return [...unique.values()].sort((a, b) => {
     if (sort === 'az' || sort === 'za') return (sort === 'az' ? 1 : -1) * a.text.localeCompare(b.text) || a.id.localeCompare(b.id)
     return (sort === 'newest' ? b.addedAt - a.addedAt : a.addedAt - b.addedAt) || a.id.localeCompare(b.id)
   })
@@ -136,18 +145,18 @@ export function memberCandidates(
     }
   }
   return matching.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
-    a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })).slice(0, CANDIDATE_LIMIT)
+    compareLabels(a.text, b.text)).slice(0, CANDIDATE_LIMIT)
 }
 
 // Build only while a query is active. Normalise group names and glosses once
 // per library snapshot, preserving the original substring and sort semantics.
-export function createManagementSearch(state: LibraryState, view = deriveManagementView(state)) {
+export function createManagementSearch(view: ManagementView) {
   const namesByWord = new Map<string, string>()
   for (const card of view.cards) {
     if (card.kind === 'isolated') continue
     for (const word of card.words) namesByWord.set(word.id, (namesByWord.get(word.id) ?? '') + ' ' + card.name)
   }
-  const rows = Object.values(state.words).map(word => ({
+  const rows = view.words.map(word => ({
     word,
     text: `${word.text} ${word.gloss} ${word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')} ${namesByWord.get(word.id) ?? ''}`.toLocaleLowerCase(),
   }))

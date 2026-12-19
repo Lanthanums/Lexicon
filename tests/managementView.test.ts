@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, sortManagementCards, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -39,7 +39,7 @@ test('card timestamp uses newest member and list A-Z is one row per word', () =>
 })
 
 test('search matches group name, English and Chinese gloss', () => {
-  const search = createManagementSearch(state)
+  const search = createManagementSearch(deriveManagementView(state))
   assert.deepEqual(search('改变').map(w => w.id), ['a', 'b'])
   assert.deepEqual(search('ADO').map(w => w.id), ['a', 'b'])
   assert.deepEqual(search('独自').map(w => w.id), ['c'])
@@ -83,4 +83,19 @@ test('management pages keep valid boundaries for cards, unique words and retaine
   assert.deepEqual(managementPage([], 2), { page: 0, pages: 0, items: [] })
   for (const index of rows) assert.ok(managementPage(rows, pageContaining(index)).items.includes(index))
   assert.equal(pageContaining(-1), 0)
+})
+
+test('titles and candidate text ignore case and accents while word rows keep their previous locale order', () => {
+  const { groups, words, synonymSets } = state
+  const view = deriveManagementView({ words, groups, synonymSets })
+  assert.deepEqual(view.words, Object.values(words))
+  const examples = ['Zed', 'éclair', 'eclair', 'Eclair', 'a', 'A', '阿']
+  const variants = examples.map((text, index) => ({ ...words.a, id: String(index), text }))
+  const cards = variants.map(word => ({ ...view.cards[0], id: word.id, name: word.text, words: [word] }))
+  const oldOrder = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+  const expected = [...variants].sort((a, b) => oldOrder(a.text, b.text))
+  const candidates = Object.fromEntries(variants.map(word => [word.id, word]))
+  assert.deepEqual(memberCandidates(candidates, [], 'synonym', .7, ''), expected)
+  assert.deepEqual(sortManagementCards(cards, 'az').map(card => card.name), expected.map(word => word.text))
+  assert.deepEqual(managementWords(cards, 'az'), [...variants].sort((a, b) => a.text.localeCompare(b.text)))
 })

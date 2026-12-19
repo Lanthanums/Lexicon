@@ -1,9 +1,10 @@
 import { normalizeEntryText } from './entryText'
 import type { ArchivedRelation, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
 
+export type RelationData = Pick<LibraryState, 'words' | 'groups' | 'synonymSets' | 'customSets'>
 export type RelationTarget = GroupRef | { kind: GroupKind; id?: undefined }
 
-export function relationTable(state: LibraryState, kind: GroupKind): Record<string, WordGroup | SynonymSet> {
+export function relationTable(state: RelationData, kind: GroupKind): Record<string, WordGroup | SynonymSet> {
   switch (kind) {
     case 'shape': return state.groups
     case 'synonym': return state.synonymSets
@@ -11,7 +12,7 @@ export function relationTable(state: LibraryState, kind: GroupKind): Record<stri
   }
 }
 
-export function readRelation(state: LibraryState, target: RelationTarget) {
+export function readRelation(state: RelationData, target: RelationTarget) {
   if (!target.id || target.kind === 'isolated') return undefined
   return relationTable(state, target.kind)[target.id]
 }

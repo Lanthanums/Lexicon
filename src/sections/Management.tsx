@@ -29,6 +29,7 @@ import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/compo
 
 const allFilters:ManagementFilters={shape:true,synonym:true,custom:true,isolated:true}
 const PAGE_SIZE = 60
+const timeOrders = { newest: '晚 → 早', oldest: '早 → 晚' } as const
 const key=(ref:GroupRef)=>ref.kind+':'+ref.id
 function Highlight({text,query}:{text:string;query:string}){
  const needle = query.trim().toLocaleLowerCase()
@@ -348,9 +349,38 @@ export default function Management({practice,active=true,locateRequest}:{practic
      <button key={kind} type="button" aria-pressed={!allChecked&&filters[kind]} onClick={()=>filterBy(kind)}>{RELATION_LABELS[kind]}</button>)}
    </div>
    <div className="management-actions">
-    <Button variant="ghost" size="sm" onClick={()=>setEditor({kind:'shape'})}><Plus/>新建词组</Button>
-    <Button variant="ghost" size="icon-sm" aria-label="搜索词库" data-hint="搜索词库" onClick={()=>setSearchOpen(true)}><Search/></Button>
-    <Select value={sort} onValueChange={value=>{setPageIndex(0);setSort(value as ManagementSort)}}><SelectTrigger size="sm" aria-label="排序方式" className="management-sort" ><SelectValue/></SelectTrigger><SelectContent onCloseAutoFocus={restoreFocus}><SelectItem value="newest">添加时间：晚 → 早</SelectItem><SelectItem value="oldest">添加时间：早 → 晚</SelectItem>{view==='list'&&<><SelectItem value="az">A → Z</SelectItem><SelectItem value="za">Z → A</SelectItem></>}</SelectContent></Select><div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1"><Button size="icon-sm" variant={view==='cards'?'outline':'ghost'} data-hint="瀑布流视图" aria-label="瀑布流视图" aria-pressed={view==='cards'} onClick={()=>{setPageIndex(0);setView('cards');if(sort==='az'||sort==='za')setSort('newest')}}><LayoutGrid/></Button><Button size="icon-sm" variant={view==='list'?'outline':'ghost'} data-hint="列表视图" aria-label="列表视图" aria-pressed={view==='list'} onClick={()=>{setPageIndex(0);setView('list')}}><List/></Button></div></div>
+    <Button variant="ghost" size="sm" className="new-group" onClick={() => setEditor({ kind: 'shape' })}>
+     <Plus />新建词组
+    </Button>
+    <Button variant="ghost" size="icon-sm" aria-label="搜索词库" data-hint="搜索词库" onClick={() => setSearchOpen(true)}>
+     <Search />
+    </Button>
+    <Select value={sort} onValueChange={value => { setPageIndex(0); setSort(value as ManagementSort) }}>
+     <SelectTrigger size="sm" aria-label="排序方式" className="management-sort"><SelectValue /></SelectTrigger>
+     <SelectContent onCloseAutoFocus={restoreFocus}>
+      {Object.entries(timeOrders).map(([value, direction]) =>
+       <SelectItem key={value} value={value}>
+        <span><span className="sort-context">添加时间：</span>{direction}</span>
+       </SelectItem>)}
+      {view === 'list' && <>
+       <SelectItem value="az">A → Z</SelectItem>
+       <SelectItem value="za">Z → A</SelectItem>
+      </>}
+     </SelectContent>
+    </Select>
+    <div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1">
+     <Button size="icon-sm" variant={view === 'cards' ? 'outline' : 'ghost'} data-hint="瀑布流视图"
+       aria-label="瀑布流视图" aria-pressed={view === 'cards'} onClick={() => {
+        setPageIndex(0)
+        setView('cards')
+        if (sort === 'az' || sort === 'za') setSort('newest')
+       }}><LayoutGrid /></Button>
+     <Button size="icon-sm" variant={view === 'list' ? 'outline' : 'ghost'} data-hint="列表视图"
+       aria-label="列表视图" aria-pressed={view === 'list'} onClick={() => { setPageIndex(0); setView('list') }}>
+      <List />
+     </Button>
+    </div>
+   </div>
   </section></div></div>
   {!cards.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{Object.keys(state.words).length?'无匹配单词':'词库为空'}</p></div>:view==='cards'?<MasonryCards cards={visibleCards} renderCard={renderCard}/>:<div className="space-y-4">
    {visibleWords.map(word=>{

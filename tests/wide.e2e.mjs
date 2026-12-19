@@ -57,18 +57,32 @@ await withBrowser(async (page, origin) => {
     }
   })
   assert.deepEqual(home,{gap:'56px 64px',width:'1400px',bare:true,book:[24,24,'-4 -4 32 32','rgba(0, 0, 0, 0)']})
-  const viewports=[[390,844,2],[780,800,2],[1024,768,2],[1119,800,2],[1120,800,3],[1360,900,3],[1440,900,3],[1839,1080,3],[1840,1080,4],[1920,1080,4],[2560,1440,4]]
+  const viewports=[[320,800,2],[390,844,2],[780,800,2],[1024,768,2],[1119,800,2],[1120,800,3],[1360,900,3],[1440,900,3],[1839,1080,3],[1840,1080,4],[1920,1080,4],[2560,1440,4]]
   for(const mode of ['today','manage']){
     await page.locator('[data-guide=nav-'+mode+']').click()
     if(mode==='manage')await page.locator('.management-masonry[data-packed]').waitFor()
     for(const [width,height,columns] of viewports){
       await page.setViewportSize({width,height})
-      await page.waitForTimeout(400)
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        const visible = document.querySelector('[data-page]:not([hidden])')
+        await Promise.allSettled(visible.getAnimations().map(animation => animation.finished))
+      })
+      if (mode === 'manage') {
+        await page.waitForFunction(() => {
+          const frame = document.querySelector('.management-sticky')
+          const controls = document.querySelector('.management-sticky-inner')
+          return !controls.getAnimations().length &&
+            Math.abs(frame.getBoundingClientRect().height - controls.getBoundingClientRect().height) < 1
+        })
+      }
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const audit = await page.evaluate(()=>{
         const frame = document.querySelector('.management-masonry')
+        const sort = document.querySelector('.management-sort [data-slot=select-value]')
         const rects = [...document.querySelectorAll('[data-card-id]')].map(c=>c.getBoundingClientRect())
         const right = [...document.querySelectorAll('button,[aria-current=date],.management-card')].filter(el=>el.getBoundingClientRect().right>innerWidth+1)
-        return {overflow:document.documentElement.scrollWidth-innerWidth, right:right.length, count:rects.length,
+        return {sortOverflow:sort ? sort.scrollWidth - sort.clientWidth : 0, overflow:document.documentElement.scrollWidth-innerWidth, right:right.length, count:rects.length,
           columns:new Set(rects.map(r=>r.x)).size,
           gap:frame?getComputedStyle(frame).gap:null,
           padding:frame?getComputedStyle(frame.firstElementChild).padding:null,
@@ -80,7 +94,18 @@ await withBrowser(async (page, origin) => {
       assert.equal(audit.right,0)
       assert.equal(audit.overlap,false)
       if(mode==='manage'){
+        assert.equal(audit.sortOverflow,0, 'sort text clipped at '+width+'px')
         assert.equal(audit.columns,columns)
+        if (width === 320) {
+          const sort = page.getByRole('combobox', { name: '排序方式' })
+          for (const direction of ['早 → 晚', '晚 → 早']) {
+            await sort.click()
+            const option = page.getByRole('option').filter({ hasText: direction })
+            assert.equal(await option.innerText(), '添加时间：' + direction)
+            await option.click()
+            assert.equal(await sort.innerText(), direction)
+          }
+        }
         assert.equal(audit.count,60)
         assert.equal(audit.gap,'24px')
         assert.equal(audit.padding,'24px')

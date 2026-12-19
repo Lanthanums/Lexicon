@@ -103,8 +103,15 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 }
 .management-filters button:hover, .management-filters button[aria-pressed=true] { color:hsl(var(--foreground)); }
 .management-filters button[aria-pressed=true] { font-weight:600; }
-.management-actions .management-sort { width:184px; background:transparent; border:0; padding-inline:8px; }
+.management-actions .management-sort { container:sort-trigger / inline-size; width:184px; background:transparent; border:0; padding-inline:8px; }
 .management-actions .management-sort:hover { background:hsl(var(--muted)); }
+/* Keep the direction visible in a narrow trigger. The menu always shows the full label. */
+@container sort-trigger (width < 152px) {
+  .sort-context { display:none; }
+}
+@media (max-width:360px) {
+  .management-actions .new-group svg { display:none; }
+}
 .entry-panel form { position:relative; align-items:center; }
 .entry-plus { pointer-events:none; position:absolute; left:12px; color:hsl(var(--muted-foreground)); }
 .entry-panel input { padding-left:48px; }

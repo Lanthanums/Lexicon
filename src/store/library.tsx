@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { learnThreshold } from '@/platform/libraryWorkers'
 import { createDictionary } from '@/platform/dictionary'
-import { librarySnapshots, type LibraryBootstrap } from '@/platform/librarySnapshots'
-import type { LibrarySnapshot, LibraryState } from '@/types'
+import { librarySnapshots, watchLibrarySaves, type LibraryBootstrap } from '@/platform/librarySnapshots'
+import type { LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
 import { createLibrarySession } from './librarySession'
 
@@ -32,14 +32,12 @@ type LibraryProviderProps = { children: ReactNode } & (
 
 export function LibraryProvider(props: LibraryProviderProps) {
   const { children } = props
-  const persist = 'bootstrap' in props
-  const { state: initialState, snapshotAt, readIssue }: LibraryBootstrap = persist
-    ? props.bootstrap
-    : { state: props.practice, snapshotAt: 0 }
-  const [session] = useState(() => createLibrarySession(initialState, feedback, persist ? librarySnapshots : undefined))
+  const bootstrap = 'bootstrap' in props ? props.bootstrap : undefined
+  const readIssue = bootstrap?.readIssue
+  const [session] = useState(() => 'practice' in props
+    ? createLibrarySession(props.practice, feedback)
+    : createLibrarySession(props.bootstrap.state, feedback, librarySnapshots))
   const state = useSyncExternalStore(session.subscribe, session.actions.getCurrentState)
-  const latestSnapshotAt = useRef(snapshotAt)
-  const lastFlush = useRef<LibrarySnapshot | null>(readIssue ? state : null)
 
   useEffect(() => {
     const notice = { id: 'load-error', duration: 15000 }
@@ -50,28 +48,12 @@ export function LibraryProvider(props: LibraryProviderProps) {
   }, [readIssue])
 
   useEffect(() => {
-    if (!persist) return
-    const flush = () => {
-      const snapshot = session.actions.getCurrentState()
-      if (lastFlush.current === snapshot) return
-      lastFlush.current = snapshot
-      latestSnapshotAt.current = Math.max(Date.now(), latestSnapshotAt.current + 1)
-      void librarySnapshots.save(snapshot, latestSnapshotAt.current).then(result => {
-        if (result === 'saved') return
-        if (result !== 'browser-failed' && lastFlush.current === snapshot) lastFlush.current = null
-        if (result === 'backup-failed') toast.error('自动备份失败，请手动导出词库', { id: 'backup-error' })
-        else toast.error('词库未能保存，请立即导出备份', { id: 'storage-error' })
-      })
-    }
-    const timer = window.setTimeout(flush, 180)
-    window.addEventListener('pagehide', flush)
-    window.addEventListener('beforeunload', flush)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('pagehide', flush)
-      window.removeEventListener('beforeunload', flush)
-    }
-  }, [state, persist, session])
+    if (!bootstrap) return
+    return watchLibrarySaves(bootstrap, session.actions.getCurrentState, session.subscribe, failure => {
+      if (failure === 'backup-failed') toast.error('自动备份失败，请手动导出词库', { id: 'backup-error' })
+      else toast.error('词库未能保存，请立即导出备份', { id: 'storage-error' })
+    })
+  }, [bootstrap, session])
 
   const { librarySignal, dictionarySignal } = session.actions
   useEffect(() => {

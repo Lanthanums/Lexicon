@@ -9,6 +9,8 @@ const BEFORE_IMPORT_KEY = 'lexicon-before-import'
 const UNREADABLE_KEY = 'lexicon-unreadable-original'
 export const SNAPSHOT_LIMIT_MIB = snapshotLimits.maxBytes / (1024 * 1024)
 
+type SaveFailure = 'backup-failed' | 'storage-failed'
+
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<Window['lexicon']>,
   'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport'>
@@ -45,7 +47,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     return { state: emptyLibrary(), snapshotAt: 0, readIssue: fresh ? undefined : 'unreadable' }
   }
 
-  async function save(state: LibrarySnapshot, snapshotAt: number) {
+  async function save(state: LibrarySnapshot, snapshotAt: number): Promise<'saved' | SaveFailure> {
     const raw = JSON.stringify({ ...state, snapshotAt })
     let mirrored = false
     try {
@@ -53,12 +55,12 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
       mirrored = true
     } catch { /* the desktop snapshot can hold larger libraries */ }
     const files = desktop()
-    if (!files) return mirrored ? 'saved' : 'browser-failed'
+    if (!files) return mirrored ? 'saved' : 'storage-failed'
     try {
       await files.saveSnapshot(raw)
       return 'saved'
     } catch {
-      return mirrored ? 'backup-failed' : 'desktop-failed'
+      return mirrored ? 'backup-failed' : 'storage-failed'
     }
   }
 
@@ -124,3 +126,44 @@ export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'a
 }
 
 export const librarySnapshots = createLibrarySnapshots(() => window.localStorage, getDesktopBridge)
+
+/** One subscription per personal workspace, including both browser exit events. */
+export function watchLibrarySaves(
+  bootstrap: LibraryBootstrap,
+  current: () => LibrarySnapshot,
+  subscribe: (changed: () => void) => () => void,
+  report: (failure: SaveFailure) => void,
+) {
+  let latestAt = bootstrap.snapshotAt
+  let last = bootstrap.readIssue ? current() : undefined
+  let timer: number
+  let stopped = false
+
+  async function flush() {
+    const snapshot = current()
+    if (last === snapshot) return
+    last = snapshot
+    latestAt = Math.max(Date.now(), latestAt + 1)
+    const result = await librarySnapshots.save(snapshot, latestAt)
+    if (stopped || last !== snapshot || result === 'saved') return
+    // Retry at the next save opportunity. Repeated failures never schedule their own timer.
+    last = undefined
+    report(result)
+  }
+
+  function schedule() {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(flush, 180)
+  }
+  const unsubscribe = subscribe(schedule)
+  schedule()
+  window.addEventListener('pagehide', flush)
+  window.addEventListener('beforeunload', flush)
+  return () => {
+    stopped = true
+    unsubscribe()
+    window.clearTimeout(timer)
+    window.removeEventListener('pagehide', flush)
+    window.removeEventListener('beforeunload', flush)
+  }
+}

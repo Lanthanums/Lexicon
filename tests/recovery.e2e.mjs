@@ -477,3 +477,67 @@ await withBrowser(async (page, origin) => {
   assert.deepEqual(await page.evaluate(() => window.writes.map(state => state.learning.enabled)), [!initial])
 })
 console.log('A failed desktop read does not write a fresh library until the user edits it.')
+
+await withBrowser(async (page, origin) => {
+  await page.clock.setFixedTime(new Date('2025-05-10T11:00:00Z'))
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem
+    window.saves = []
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'lexicon-state-v1') {
+        const state = JSON.parse(value)
+        window.saves.push([state.learning.enabled, state.snapshotAt])
+        if (window.saves.length === 2) throw new DOMException('Transient quota', 'QuotaExceededError')
+      }
+      return write.call(this, key, value)
+    }
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
+  await page.waitForFunction(() => window.saves.length === 1)
+  const initial = await toggle.isChecked()
+  await toggle.click()
+  await page.getByText('词库未能保存，请立即导出备份', { exact: true }).waitFor()
+  const { saves, enabled } = await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new Event('beforeunload'))
+    return { saves: window.saves, enabled: JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.enabled }
+  })
+  assert.equal(enabled, !initial)
+  const firstAt = saves[0][1]
+  assert.deepEqual(saves, [[initial, firstAt], [!initial, firstAt + 1], [!initial, firstAt + 2]])
+})
+console.log('A transient browser write failure retries on page exit, once, with a monotonic timestamp.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    window.saves = []
+    window.lexicon = {
+      setTheme: async () => {},
+      hasBeforeImport: async () => false,
+      loadSnapshot: async () => null,
+      saveSnapshot: async raw => {
+        window.saves.push(JSON.parse(raw).learning.enabled)
+        if (window.saves.length === 1) return new Promise((_, reject) => {
+          window.failPrevious = () => reject(Error('Stale failure'))
+        })
+      },
+    }
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  await page.waitForFunction(() => window.failPrevious)
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  await page.getByRole('switch', { name: '自动分组建议开关' }).click()
+  await page.waitForFunction(() => window.saves.length === 2)
+  await page.evaluate(async () => {
+    window.failPrevious()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  assert.equal(await page.getByText('自动备份失败，请手动导出词库', { exact: true }).count(), 0)
+  assert.equal(await page.evaluate(() => window.saves.length), 2)
+})
+console.log('A late failure cannot report a newer completed save as lost or trigger a duplicate write.')

@@ -51,16 +51,27 @@ export function recordSuggestion(
   return { ...learning, traces: [trace, ...learning.traces].slice(0, TRACE_LIMIT) }
 }
 
-/**
- * Threshold learner: treats the *current* grouping (including the user's
- * manual groups, which encode real intent) as ground truth, then searches
- * 0.50–0.95 for the threshold whose clustering best reproduces it
- * (pairwise F1). Ties break toward the current threshold.
- *
- * Similarity between every word pair is computed once; each candidate
- * threshold then only does union-find over the matrix, so this stays fast
- * for a few hundred words.
- */
+/** Each earlier member of a cluster forms one pair with the next member. */
+function countPairs(groups: readonly (string | number)[]) {
+  let pairs = 0
+  const sizes = new Map<string | number, number>()
+  for (const id of groups) {
+    const size = sizes.get(id) ?? 0
+    pairs += size
+    sizes.set(id, size + 1)
+  }
+  return pairs
+}
+
+// A correct pair shares both its predicted component and its actual group.
+// F1 = twice the correct pairs divided by all predicted plus all actual pairs.
+function scoreGroups(actual: string[], positivePairs: number, find: (i: number) => number) {
+  const predicted = actual.map((_, i) => find(i))
+  const joint = actual.map((group, i) => `${predicted[i]}:${group}`)
+  return (2 * countPairs(joint)) / (positivePairs + countPairs(predicted))
+}
+
+/** Learn from all groups, including manual ones. Each pair joins at its highest matching threshold. */
 export function suggestThreshold(
   words: ThresholdWord[],
   current: number,
@@ -68,51 +79,37 @@ export function suggestThreshold(
   const n = words.length
   if (n < 8) return null
 
-  // ground truth: same groupId
-  const groupOf = words.map((w) => w.groupId)
-  let positivePairs = 0
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++)
-      if (groupOf[i] === groupOf[j]) positivePairs++
-  if (positivePairs === 0) return null // no multi-word groups: nothing to learn
+  const groupOf = words.map(w => w.groupId)
+  const positivePairs = countPairs(groupOf)
+  if (!positivePairs) return null
 
-  // pairwise similarity, computed once
-  // Store each upper-triangle row in iteration order. Homophones already score 1.
+  const { min, max, step } = SHAPE_THRESHOLD
   const spellings = words.map(prepareSpelling)
-  const scores = new Float64Array((n * (n - 1)) / 2)
-  let index = 0
+  // Generate in the persisted search order to preserve floating-point boundaries and tie breaks.
+  const choices: { threshold: number; edges: [number, number][]; f1: number }[] = []
+  for (let threshold = min; threshold <= max + step / 100; threshold += step) {
+    choices.push({ threshold, edges: [], f1: 0 })
+  }
+  const descending = [...choices].reverse()
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      scores[index++] = similarityScore(spellings[i], spellings[j], SHAPE_THRESHOLD.min)
+      const score = similarityScore(spellings[i], spellings[j], min)
+      if (score >= min) descending.find(c => c.threshold <= score)?.edges.push([i, j])
     }
+  }
+
+  // Lowering a threshold only adds edges, so one partition serves the full search.
+  const { find, union } = wordPartition(n)
+  let score = 0
+  for (const choice of descending) {
+    for (const [i, j] of choice.edges) union(i, j)
+    if (choice.edges.length) score = scoreGroups(groupOf, positivePairs, find)
+    choice.f1 = score
   }
 
   let bestT = current
   let bestF1 = -1
-  const { min, max, step } = SHAPE_THRESHOLD
-  for (let t = min; t <= max + step / 100; t += step) {
-    const { find, union } = wordPartition(n)
-    // Manual groups are the learning signal and must be free to split here.
-    index = 0
-    for (let i = 0; i < n; i++) {
-      for (let j = i + 1; j < n; j++) {
-        if (scores[index++] >= t) union(i, j)
-      }
-    }
-
-    let tp = 0
-    let fp = 0
-    let fn = 0
-    for (let i = 0; i < n; i++) {
-      for (let j = i + 1; j < n; j++) {
-        const predSame = find(i) === find(j)
-        const trueSame = groupOf[i] === groupOf[j]
-        if (predSame && trueSame) tp++
-        else if (predSame) fp++
-        else if (trueSame) fn++
-      }
-    }
-    const f1 = tp === 0 ? 0 : (2 * tp) / (2 * tp + fp + fn)
+  for (const { threshold: t, f1 } of choices) {
     // prefer higher F1; on near-ties stay closer to the current threshold
     if (f1 > bestF1 + 1e-9 || (Math.abs(f1 - bestF1) <= 1e-9 && Math.abs(t - current) < Math.abs(bestT - current))) {
       bestF1 = f1

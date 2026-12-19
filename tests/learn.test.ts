@@ -50,3 +50,15 @@ test('threshold search uses homophones and transitive shape components, with tie
   assert.equal(suggestThreshold(words.map(w => ({ ...w, groupId: w.text })), .7), null)
   assert.deepEqual(suggestThreshold(words, .7), { suggested: .7, f1: 1, positivePairs: 7 })
 })
+
+test('pairwise F1 accounts for both kinds of partial overlap and breaks midpoint ties in ascending order', () => {
+  const groups = ['1:a', '1:a', 'b', 'a', 'b', ':', ':', ':']
+  const sample = ['adopt', 'adapt', 'adept', 'adapts', 'sew', 'so', 'sewer', 'slow']
+    .map((text, i) => ({ text, groupId: groups[i] }))
+  // Four true positives among 12 predicted and five known pairs.
+  assert.deepEqual(suggestThreshold(sample, .95), { suggested: .5, f1: 8 / 17, positivePairs: 5 })
+  // Equal pronunciation links all 28 pairs at every threshold. Five pairs agree.
+  assert.deepEqual(suggestThreshold(sample.map(word => ({ ...word, phonetic: '/x/' })), .785), {
+    suggested: .78, f1: 10 / 33, positivePairs: 5,
+  })
+})

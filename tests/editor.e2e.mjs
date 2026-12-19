@@ -160,31 +160,34 @@ async function checkDropLabels(page, target, transfer) {
   }
 }
 
+async function dragTo(source, selector, fraction, leaveBeforeDrop = false) {
+  return source.evaluate((word, { selector, fraction, leaveBeforeDrop }) => {
+    const target = document.querySelector(selector)
+    const dataTransfer = new DataTransfer()
+    const send = (element, type) => {
+      const { left, top, width } = element.getBoundingClientRect()
+      element.dispatchEvent(new DragEvent(type, {
+        bubbles: true, cancelable: true, dataTransfer, clientX: left + width * fraction, clientY: top + 16,
+      }))
+    }
+    send(word, 'dragstart')
+    send(target, 'dragenter')
+    const preview = !!target.querySelector('[data-drop-overlay]')
+    send(leaveBeforeDrop ? word.closest('[data-card-id]') : target, 'dragover')
+    send(target, 'drop')
+    if (leaveBeforeDrop) send(document.body, 'drop')
+    send(word, 'dragend')
+    return preview
+  }, { selector, fraction, leaveBeforeDrop })
+}
+
 async function checkImmediateDrag(page, source) {
   // Dragenter can arrive before the next paint. A drop with no matching preview
   // may restore focus, but it must never apply a plan for another target.
   const entry = page.getByRole('textbox', { name: '录入英文单词', exact: true })
   await source.waitFor()
   await entry.evaluate(input => input.blur())
-  const outcome = await source.evaluate(word => {
-    const own = word.closest('[data-card-id]')
-    const target = document.querySelector('[data-card-id=apple]')
-    const dataTransfer = new DataTransfer()
-    const send = (element, type) => {
-      const { left, top, width } = element.getBoundingClientRect()
-      element.dispatchEvent(new DragEvent(type, {
-        bubbles: true, cancelable: true, dataTransfer, clientX: left + width / 2, clientY: top + 20,
-      }))
-    }
-    send(word, 'dragstart')
-    send(target, 'dragenter')
-    const preview = !!target.querySelector('[data-drop-overlay]')
-    send(own, 'dragover')
-    send(target, 'drop')
-    send(document.body, 'drop')
-    send(word, 'dragend')
-    return preview
-  })
+  const outcome = await dragTo(source, '[data-card-id=apple]', .5, true)
   assert.equal(outcome, true, 'the first dragenter should show a preview')
   await page.waitForFunction(input => input === document.activeElement, await entry.elementHandle(), { timeout: 1500 })
   assert.equal(await page.locator('[data-card-id=pair] [data-drag-word=adapt]').count(), 1)
@@ -344,4 +347,52 @@ await withBrowser(async (page, origin) => {
   assert.match(await sort.textContent(), /晚 → 早/)
   assert.equal(await button('上一页').isEnabled(), true)
   console.log('Filter toggles, shared membership, list order and locating the requested card across pages passed.')
+})
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const words = {}, groups = {}, synonymSets = {}
+    for (let i = 0; i < 122; i++) {
+      const id = 'w' + i
+      words[id] = { id, text: 'word' + i, gloss: '词义' + i, meanings: [], groupId: id, source: 'manual', addedAt: i }
+      groups[id] = { id, wordIds: [id], manual: false, createdAt: i }
+      if (i > 1 && i % 2 === 1) {
+        synonymSets[id] = { id, wordIds: ['w' + (i - 1), id], notes: '', name: '词组' + i, createdAt: i }
+      }
+    }
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, synonymSets, stats: {} }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const filters = page.getByRole('group', { name: '筛选词库' })
+  const choose = name => filters.getByRole('button', { name, exact: true }).click()
+  const selected = () => filters.locator('[aria-pressed=true]').allTextContents()
+  const members = () => page.locator('[data-management-word]').evaluateAll(
+    nodes => nodes.map(node => node.dataset.managementWord).sort())
+  const source = page.locator('[data-drag-word=w0]')
+
+  await button('录入与管理词汇').click()
+  await choose('独立单词')
+  assert.deepEqual(await members(), ['w0', 'w1'])
+  assert.equal(await dragTo(source, '[data-card-id=w1]', .5), true)
+  await button('上一页').waitFor()
+  assert.equal(await button('上一页').isEnabled(), true)
+  assert.deepEqual(await selected(), ['近义组', '独立单词'])
+  assert.deepEqual(await members(), ['w0', 'w1'])
+  assert.equal(await page.locator('[data-card-kind=synonym]').count(), 1)
+  await button('撤销').click()
+  await page.locator('[data-card-id=w1]').waitFor()
+  await choose('近义组')
+  await button('列表视图').click()
+  assert.deepEqual(await selected(), ['独立单词'])
+  assert.equal(await dragTo(source, '[data-list-drop-target=w1]', .9), true)
+  await filters.getByRole('button', { name: '自定义组', pressed: true }).waitFor()
+  assert.deepEqual(await selected(), ['自定义组', '独立单词'])
+  assert.deepEqual(await members(), ['w0', 'w1'])
+  await button('瀑布流视图').click()
+  await page.locator('[data-card-kind=custom]').waitFor()
+  assert.deepEqual(await members(), ['w0', 'w1'])
+  console.log('A filtered drop reveals the new group, resolves its page, and retains both members in list view.')
 })

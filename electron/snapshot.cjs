@@ -34,27 +34,33 @@ async function replaceSnapshot(staged, destination, io = fs, wait = pause) {
  * at least as new as its own is on disk.
  */
 function createSnapshotWriter(write) {
-  let running = null
-  let pending = null
-  function drain() {
-    const job = pending
-    pending = null
-    running = write(job.raw).then(() => job.resolve(), error => job.reject(error)).finally(() => {
-      running = null
-      if (pending) drain()
-    })
+  let running = false
+  let pending
+
+  async function drain() {
+    running = true
+    while (pending) {
+      const job = pending
+      pending = undefined
+      try {
+        await write(job.raw)
+        job.resolve()
+      } catch (error) {
+        job.reject(error)
+      }
+    }
+    running = false
   }
+
   return raw => {
     if (pending) {
-      const replaced = pending
-      pending = { raw, waiters: replaced.waiters }
-    } else pending = { raw, waiters: [] }
-    const job = pending
-    const done = new Promise((resolve, reject) => job.waiters.push({ resolve, reject }))
-    job.resolve = () => job.waiters.forEach(waiter => waiter.resolve())
-    job.reject = error => job.waiters.forEach(waiter => waiter.reject(error))
-    if (!running) drain()
-    return done
+      pending.raw = raw
+      return pending.promise
+    }
+    const job = { raw, ...Promise.withResolvers() }
+    pending = job
+    if (!running) void drain()
+    return job.promise
   }
 }
 

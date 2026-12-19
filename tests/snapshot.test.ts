@@ -70,6 +70,28 @@ test('queued snapshots collapse to the newest one and every caller is told when 
   assert.deepEqual(recovered, ['bad', 'good'])
 })
 
+test('superseded callers share a single outcome and a failed batch cannot poison later saves', async () => {
+  const calls: string[] = []
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  const writer = createSnapshotWriter(async (raw: string) => {
+    calls.push(raw)
+    if (raw === 'start') await pending
+    if (raw === '999') throw failure('ENOSPC')
+  })
+  const first = writer('start')
+  const batch = Array.from({ length: 1000 }, (_, n) => writer(String(n)))
+  const done = Promise.allSettled(batch)
+  assert.deepEqual(calls, ['start'])
+  release()
+  await first
+  const results = await done
+  assert.ok(results.every(result => result.status === 'rejected' && result.reason.code === 'ENOSPC'))
+  await writer('next')
+  assert.deepEqual(calls, ['start', '999', 'next'])
+  assert.equal(new Set(batch).size, 1)
+})
+
 test('copy failure keeps the staged recovery file and reports the save failure', async () => {
   const error = failure('ENOSPC')
   await assert.rejects(replaceSnapshot('staged', 'latest', {

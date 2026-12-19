@@ -114,3 +114,26 @@ test('meaning removal leaves no draft slots or shared definition objects in the 
   saveManagementEdits(state, { ...original, edits: { a: { ...edit, meanings: [null] } } })
   assert.deepEqual(state.words.a.meanings, [])
 })
+
+test('multiple detachments recover the baseline independently of the order of undo', () => {
+  const state = fixture()
+  const initial = openManagementDraft(state, target)
+  const twice = removeDraftMember(removeDraftMember(initial, 'b', 'detach'), 'a', 'detach')
+  assert.deepEqual(twice.baselineIds, ['c'])
+  assert.equal(inspectManagementDraft(state, twice).dirty, false)
+
+  const reverse = restoreDraftMember(restoreDraftMember(twice, 'a', 0), 'b', 1)
+  assert.deepEqual(reverse.ids, initial.ids)
+  assert.deepEqual(reverse.baselineIds, initial.ids)
+  assert.equal(inspectManagementDraft(state, reverse).dirty, false)
+
+  // A later local ordering decision must remain visible to the discard check.
+  const first = restoreDraftMember(twice, 'b', 1)
+  assert.deepEqual(first.ids, ['c', 'b'])
+  assert.deepEqual(first.baselineIds, ['b', 'c'])
+  const inOrder = restoreDraftMember(first, 'a', 0)
+  assert.deepEqual(inOrder.ids, ['a', 'c', 'b'])
+  assert.deepEqual(inOrder.baselineIds, initial.ids)
+  assert.equal(inspectManagementDraft(state, inOrder).dirty, true)
+  assert.deepEqual(restoreDraftMember(inOrder, 'b', 1), inOrder)
+})

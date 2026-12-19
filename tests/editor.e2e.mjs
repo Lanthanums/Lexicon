@@ -32,7 +32,9 @@ await withBrowser(async (page, origin) => {
     await dialog.locator('.management-grip[data-armed=true]').waitFor()
     const box = await over.boundingBox()
     assert.ok(box)
-    await grip.dispatchEvent('pointermove', { pointerType: 'touch', clientX: box.x + 25, clientY: box.y + box.height - 5 })
+    for (const y of [5, 6, box.height - 5, box.height - 4]) {
+      await grip.dispatchEvent('pointermove', { pointerType: 'touch', clientX: box.x + 25, clientY: box.y + y })
+    }
     await grip.dispatchEvent(end, { pointerType: 'touch' })
     await dialog.locator('.management-grip[data-armed=true]').waitFor({ state: 'hidden' })
     assert.deepEqual(await rows(), end === 'pointercancel' ? ['adapt', 'adept', 'adopt'] : ['adept', 'adapt', 'adopt'])

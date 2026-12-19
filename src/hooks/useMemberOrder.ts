@@ -68,7 +68,9 @@ export function useMemberOrder(ids: string[], onChange: (next: string[]) => void
     if (active?.phase !== 'touch') return
     const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-editor-row-id]')
     const over = row?.dataset.editorRowId
-    if (row && over) track({ ...active, over, after: belowCenter(row, event.clientY) })
+    if (!row || !over) return
+    const after = belowCenter(row, event.clientY)
+    if (over !== active.over || after !== active.after) track({ ...active, over, after })
   }
 
   function release(cancel: boolean) {

@@ -25,6 +25,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   let learnedCycle = learningProgress(current.learning.addCount).cycle
   let importing = false
   const listeners = new Set<() => void>()
+  const openDrafts = new Set<symbol>()
 
   function subscribe(listener: () => void) {
     listeners.add(listener)
@@ -99,20 +100,21 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
 
   async function replaceLibrary(source: LibraryImport): Promise<LibraryImportResult> {
     if (!recovery) return 'invalid'
-    if (importing) return 'busy'
+    if (importing || openDrafts.size) return 'busy'
     importing = true
     try {
       // Capture before the async read so an edit during recovery cannot be replaced.
       const before = current
+      const stillCurrent = () => current === before && !openDrafts.size
       const json = source.operation === 'import' ? source.text : await recovery.loadBeforeImport()
-      if (current !== before) return 'stale'
+      if (!stillCurrent()) return 'stale'
       if (!json) return 'invalid'
       let parsed: LibraryState
       try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
       if (!recovery.importFits(parsed)) return 'too-large'
-      const result = await recovery.saveBeforeImport(before, () => current === before).catch(() => 'failed')
+      const result = await recovery.saveBeforeImport(before, stillCurrent).catch(() => 'failed')
       if (result === 'rollback-failed') return result
-      if (result === 'stale' || current !== before) return 'stale'
+      if (result === 'stale' || !stillCurrent()) return 'stale'
       if (result !== 'saved') return 'recovery-failed'
       publish(parsed, 'replace')
       return 'imported'
@@ -125,6 +127,12 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   const actions = {
     get librarySignal() { return lifetime.signal },
     getCurrentState: () => current,
+    // A draft has no published snapshot yet. Keep a pending replacement from silently retargeting it.
+    protectDraft() {
+      const token = Symbol()
+      openDrafts.add(token)
+      return () => { openDrafts.delete(token) }
+    },
     managementTransaction<T>(update: DraftEdit<T>) {
       return commitEdit(editLibrary(current, update))
     },

@@ -1,6 +1,6 @@
 import { useMemberOrder } from '@/hooks/useMemberOrder'
 import { clampMasteryLevel } from '@/lib/memorySchedule'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   CircleMinus,
@@ -166,7 +166,8 @@ function WordRowMenu({
  */
 export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId, practice }: ManagementEditorProps) {
   const guided = !!practice
-  const { state, managementTransaction, deleteManaged, librarySignal } = useLibrary()
+  const { state, managementTransaction, deleteManaged, librarySignal, protectDraft } = useLibrary()
+  useLayoutEffect(protectDraft, [protectDraft])
 
   const [draft, setDraft] = useState(() => openManagementDraft(state, target))
   const draftUndo = useDraftUndo(state.words)

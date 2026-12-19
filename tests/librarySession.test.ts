@@ -271,3 +271,28 @@ test('imports rebase learning cadence and late replies cannot consume a new libr
   assert.equal(session.prepareSuggestion(), undefined)
   assert.deepEqual(getCurrentState().learning.traces, [])
 })
+
+test('an open draft blocks replacement even before publishing, independently of other drafts', async () => {
+  const text = JSON.stringify(emptyLibrary())
+  let finish!: (text: string) => void
+  const saveBeforeImport = mock.fn(async () => 'saved' as const)
+  const { actions } = createLibrarySession(fixture(), feedback(), {
+    loadBeforeImport: () => new Promise<string>(resolve => { finish = resolve }),
+    saveBeforeImport,
+    importFits: () => true,
+  })
+  const active = actions.getCurrentState()
+  const pending = actions.replaceLibrary({ operation: 'restore' })
+  const first = actions.protectDraft()
+  const second = actions.protectDraft()
+  first()
+  first()
+  finish(text)
+  assert.equal(await pending, 'stale')
+  assert.equal(actions.getCurrentState(), active)
+  assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'busy')
+  assert.equal(saveBeforeImport.mock.callCount(), 0)
+  second()
+  assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'imported')
+  assert.equal(saveBeforeImport.mock.callCount(), 1)
+})

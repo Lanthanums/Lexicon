@@ -181,3 +181,42 @@ await withBrowser(async (page, origin) => {
   assert.deepEqual(observed, { messages: [], learning: fixture.learning })
 })
 console.log('Importing past milestones never synthesizes new learning history.')
+
+await withBrowser(async (page, origin) => {
+  const source = {
+    words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '原词库', source: 'manual', meanings: [], addedAt: 1 } },
+    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+  }
+  await page.addInitScript(initial => {
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(initial))
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    window.lexicon = {
+      loadSnapshot: async () => null, saveSnapshot: async () => {}, setTheme: async () => {},
+      hasBeforeImport: async () => false, loadBeforeImport: async () => null,
+      saveBeforeImport: () => new Promise(resolve => { window.finishBackup = resolve }),
+      finishBeforeImport: async accept => { window.accepted = accept },
+    }
+  }, source)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('设置与备份').click()
+  source.words.a.gloss = '另一份备份'
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'pending.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)),
+  })
+  await button('确认导入').click()
+  await page.waitForFunction(() => window.finishBackup)
+  await button('录入与管理词汇').click()
+  await page.locator('[data-card-id=a]').getByRole('button', { name: /^编辑 / }).click()
+  const gloss = page.getByLabel('编辑 able 的中文释义')
+  await gloss.fill('未保存的草稿')
+  await page.evaluate(() => window.finishBackup())
+  await page.waitForFunction(() => typeof window.accepted === 'boolean')
+  assert.equal(await page.evaluate(() => window.accepted), false)
+  assert.equal(await gloss.inputValue(), '未保存的草稿')
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), null)
+  await button('保存词条').click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.a.gloss === '未保存的草稿')
+})
+console.log('Starting a draft during a pending import keeps the draft and cancels the old replacement.')

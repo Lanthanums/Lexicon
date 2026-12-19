@@ -1,3 +1,4 @@
+import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
 import { scheduleAnswer } from '@/lib/memorySchedule'
 import { dayKey } from '@/lib/localCalendar'
 import { LibraryContext, type LibraryApi, type LibraryImportResult } from './libraryContext'
@@ -12,7 +13,6 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import type {
-  DictProviderConfig,
   LearningTrace,
   LibraryState,
   Settings,
@@ -150,51 +150,12 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }))
   }, [setState])
 
-  const updateDictProvider = useCallback(
-    (id: string, patch: Partial<DictProviderConfig>) => {
-      setState((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          dictProviders: prev.settings.dictProviders.map((p) =>
-            p.id === id ? { ...p, ...patch } : p,
-          ),
-        },
-      }))
-    },
-    [setState],
-  )
-
-  const addDictProvider = useCallback((cfg: DictProviderConfig) => {
-    setState((prev) => {
-      // custom providers slot in before the slow wiktionary fallback
-      const list = [...prev.settings.dictProviders]
-      const wIdx = list.findIndex((p) => p.id === 'wiktionary')
-      if (wIdx >= 0) list.splice(wIdx, 0, cfg)
-      else list.push(cfg)
-      return { ...prev, settings: { ...prev.settings, dictProviders: list } }
-    })
-  }, [setState])
-
-  const removeDictProvider = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        dictProviders: prev.settings.dictProviders.filter((p) => p.id !== id),
-      },
-    }))
-  }, [setState])
-
-  const setPrimaryProvider = useCallback((id: string) => {
-    setState((prev) => {
-      const list = prev.settings.dictProviders
-      const idx = list.findIndex((p) => p.id === id)
-      if (idx <= 0) return prev
-      const next = [...list]
-      const [p] = next.splice(idx, 1)
-      next.unshift(p)
-      return { ...prev, settings: { ...prev.settings, dictProviders: next } }
+  const changeDictionary = useCallback((change: DictionaryChange) => {
+    setState(prev => {
+      const dictProviders = changeProviders(prev.settings.dictProviders, change)
+      return dictProviders === prev.settings.dictProviders ? prev : {
+        ...prev, settings: { ...prev.settings, dictProviders },
+      }
     })
   }, [setState])
 
@@ -281,10 +242,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       getCurrentState, managementTransaction, deleteManaged,
       setThreshold,
       updateSynonymSettings,
-      updateDictProvider,
-      addDictProvider,
-      removeDictProvider,
-      setPrimaryProvider,
+      changeDictionary,
       recluster,
       setLearningEnabled,
       applyTrace,
@@ -300,10 +258,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       getCurrentState, managementTransaction, deleteManaged,
       setThreshold,
       updateSynonymSettings,
-      updateDictProvider,
-      addDictProvider,
-      removeDictProvider,
-      setPrimaryProvider,
+      changeDictionary,
       recluster,
       setLearningEnabled,
       applyTrace,

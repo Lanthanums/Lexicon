@@ -1,6 +1,7 @@
+import type { DictionaryChange } from '@/lib/dictionaryProviders'
 import type { ClusterPreview, DraftEdit, ManagedKind } from '@/lib/libraryEdits'
 import { createContext, useContext } from 'react'
-import type { DictProviderConfig, LibraryState, Settings } from '@/types'
+import type { LibraryState, Settings } from '@/types'
 
 export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed'
 
@@ -12,11 +13,7 @@ export interface LibraryApi {
   deleteManaged: (kind: ManagedKind, id: string) => () => void
   setThreshold: (t: number) => void
   updateSynonymSettings: (patch: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) => void
-  updateDictProvider: (id: string, patch: Partial<DictProviderConfig>) => void
-  addDictProvider: (cfg: DictProviderConfig) => void
-  removeDictProvider: (id: string) => void
-  /** move a provider to the front of the chain, making it the primary */
-  setPrimaryProvider: (id: string) => void
+  changeDictionary: (change: DictionaryChange) => void
   /** Returns an undo callback; throws when the library changed during the preview. */
   recluster: (preview: ClusterPreview) => () => void
   setLearningEnabled: (on: boolean) => void

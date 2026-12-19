@@ -2,6 +2,34 @@ import assert from 'node:assert/strict'
 import { withBrowser } from './browserFixture.mjs'
 import { importBrowserFixture } from './desktopFixture.cjs'
 
+async function checkDictionaryPreferences(page) {
+  const provider = name => page.locator('.provider-row').filter({ hasText: name })
+  const persisted = async () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders)
+  const form = page.getByRole('dialog')
+  await page.getByRole('button', { name: '+ 百度翻译', exact: true }).click()
+  await form.getByLabel('APP ID', { exact: true }).fill(' fixture ')
+  await form.getByLabel('密钥', { exact: true }).fill(' sample ')
+  await form.getByRole('button', { name: '保存并启用' }).click()
+  await page.getByRole('button', { name: '+ 自定义 API', exact: true }).click()
+  await form.getByLabel('名称', { exact: true }).fill(' Example ')
+  await form.getByLabel('接口地址模板').fill('https://example.invalid/{word}')
+  await form.getByRole('button', { name: '添加', exact: true }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders.length === 4)
+  const [first, second, custom, last] = await persisted()
+  assert.deepEqual([first.id, second.id, second.appId, second.apiKey, custom.label, last.id],
+    ['youdao-web', 'baidu', 'fixture', 'sample', 'Example', 'wiktionary'])
+  await provider('Example').getByRole('button', { name: /设为首选/ }).click()
+  await provider('Example').getByRole('switch').click()
+  assert.ok(await provider('网易有道').getByRole('button', { name: /设为首选/ }).isDisabled())
+  await provider('Example').getByRole('button', { name: '移除' }).click()
+  await provider('百度翻译').getByRole('button', { name: /设为首选/ }).click()
+  await provider('百度翻译').getByRole('button', { name: '修改密钥' }).click()
+  await form.getByLabel('密钥', { exact: true }).fill(' updated ')
+  await form.getByRole('button', { name: '保存并启用' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders[0].apiKey === 'updated')
+  assert.deepEqual(await persisted(), [{ ...second, apiKey: 'updated' }, first, last])
+}
+
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.goto(origin)
@@ -9,6 +37,8 @@ await withBrowser(async (page, origin) => {
   await nav.getByRole('button', { name: '设置与备份' }).click()
   assert.equal(await page.getByRole('button', { name: '打开数据文件夹' }).count(), 0)
   assert.equal(await page.evaluate(() => typeof window.lexicon), 'undefined')
+
+  await checkDictionaryPreferences(page)
 
   const legacy = {
     words: { probe: { id: 'probe', text: 'sample', gloss: '样例', meanings: [], source: 'manual', groupId: 'g', addedAt: 1 } },

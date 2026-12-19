@@ -38,3 +38,48 @@ export const CREDENTIAL_DICTIONARIES = {
     apiKeyLabel: '应用密钥',
   },
 } as const
+
+export const credentialPresets = Object.values(CREDENTIAL_DICTIONARIES)
+export type CredentialPreset = (typeof credentialPresets)[number]
+
+export function credentialPreset(id: string) {
+  return credentialPresets.find(preset => preset.id === id)
+}
+
+export type DictionaryChange =
+  | { type: 'credentials'; preset: CredentialPreset; appId: string; apiKey: string }
+  | { type: 'add'; provider: DictProviderConfig }
+  | { type: 'toggle'; id: string; enabled: boolean }
+  | { type: 'remove'; id: string }
+  | { type: 'prefer'; id: string }
+
+/** Provider order is persisted. A newly configured service precedes the slow fallback. */
+export function changeProviders(providers: DictProviderConfig[], change: DictionaryChange): DictProviderConfig[] {
+  function insert(provider: DictProviderConfig) {
+    const index = providers.findIndex(p => p.id === WIKTIONARY.configured.id)
+    const next = [...providers]
+    next.splice(index < 0 ? next.length : index, 0, provider)
+    return next
+  }
+  switch (change.type) {
+    case 'credentials': {
+      const { id, label } = change.preset
+      const keys = { enabled: true, appId: change.appId.trim(), apiKey: change.apiKey.trim() }
+      // Preserve imported labels and any additional provider attributes.
+      return providers.some(p => p.id === id)
+        ? providers.map(p => p.id === id ? { ...p, ...keys } : p)
+        : insert({ id, label, ...keys })
+    }
+    case 'add':
+      return insert(change.provider)
+    case 'toggle':
+      return providers.map(p => p.id === change.id ? { ...p, enabled: change.enabled } : p)
+    case 'remove':
+      return providers.filter(p => p.id !== change.id)
+    case 'prefer': {
+      const index = providers.findIndex(p => p.id === change.id)
+      if (index <= 0) return providers
+      return [providers[index], ...providers.slice(0, index), ...providers.slice(index + 1)]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import type { LookupResult, WordMeaning } from '@/types'
 import { normalizeEntryText } from '../../lib/entryText'
-import { fetchWithTimeout } from '../lexicalTransport'
+import { fetchLexical } from '../lexicalTransport'
 
 interface YoudaoTranslation {
   pos?: string
@@ -52,10 +52,9 @@ export async function youdaoLookup(
   word: string,
   signal?: AbortSignal,
 ): Promise<LookupResult | null> {
-  const res = await fetchWithTimeout(
+  const res = await fetchLexical(
     `/youdao/jsonapi_s?doctype=json&jsonversion=4&q=${encodeURIComponent(word)}`,
-    8000,
-    signal,
+    { route: 'direct', signal },
   )
   if (!res.ok) throw new Error(`Youdao request failed (${res.status})`)
   const data = (await res.json()) as YoudaoResponse

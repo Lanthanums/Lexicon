@@ -1,5 +1,5 @@
 import type { LookupResult, WordMeaning } from '@/types'
-import { fetchWithTimeout, fwdFetch } from '../lexicalTransport'
+import { fetchLexical } from '../lexicalTransport'
 
 const POS_ZH: Record<string, string> = {
   noun: 'n.',
@@ -99,10 +99,9 @@ async function wiktionaryMeanings(
   if (wiktionaryDown) return undefined
   let res: Response
   try {
-    res = await fetchWithTimeout(
+    res = await fetchLexical(
       `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`,
-      4000,
-      signal,
+      { route: 'direct', timeout: 4_000, signal },
     )
   } catch (e) {
     if (signal?.aborted) throw e // caller cancelled — don't trip the breaker
@@ -145,10 +144,9 @@ async function dictionaryApiLookup(
   signal?: AbortSignal,
 ): Promise<Pick<LookupResult, 'phonetic' | 'meanings'> | undefined> {
   try {
-    const res = await fwdFetch(
+    const res = await fetchLexical(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`,
-      12000,
-      signal,
+      { route: 'forward', timeout: 12_000, signal },
     )
     if (!res.ok) return undefined
     const entries = (await res.json()) as DictApiEntry[]
@@ -179,7 +177,7 @@ async function wiktionaryIpa(
     const url =
       `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(word)}` +
       `&prop=wikitext&format=json&formatversion=2&origin=*`
-    const res = await fetchWithTimeout(url, 4000, signal)
+    const res = await fetchLexical(url, { route: 'direct', timeout: 4_000, signal })
     if (!res.ok) return undefined
     const data = (await res.json()) as { parse?: { wikitext?: string } }
     const wt = data.parse?.wikitext
@@ -204,7 +202,7 @@ async function translateZh(text: string, signal?: AbortSignal): Promise<string> 
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
       text,
     )}&langpair=en|zh-CN`
-    const res = await fwdFetch(url, 12000, signal)
+    const res = await fetchLexical(url, { route: 'forward', timeout: 12_000, signal })
     if (!res.ok) return ''
     const data = (await res.json()) as {
       responseData?: { translatedText?: string }

@@ -1,7 +1,7 @@
 import type { EntryEvidence } from '../lib/entryPlan'
 import { normalizeLemma, sensesFor, type SynonymSense, type SynonymShard } from '../lib/wordnet'
 import { isRecord } from '../types'
-import { forwardedLookupUrl } from './lexicalTransport'
+import { fetchLexical } from './lexicalTransport'
 
 // A letter is absent, loading or ready. Dropping a failed request makes a later lookup retryable.
 const shards = new Map<string, Promise<SynonymShard> | SynonymShard>()
@@ -45,14 +45,12 @@ export async function lookupSynonyms(word: string): Promise<SynonymSense[]> {
   return sensesFor(word, await shard)
 }
 
-const VERIFY_TIMEOUT = 8000
-
 /** The API corroborates a lemma relation, not the selected sense or interchangeability. */
 export async function verifySynonyms(word: string, key: string, signal: AbortSignal, request: typeof fetch = fetch): Promise<Set<string>> {
   const params = new URLSearchParams({ rel_syn: normalizeLemma(word), max: '1000' })
   if (key.trim()) params.set('key', key.trim())
   const url = 'https://api.datamuse.com/words?' + params.toString()
-  const response = await request(forwardedLookupUrl(url), { signal: AbortSignal.any([signal, AbortSignal.timeout(VERIFY_TIMEOUT)]) })
+  const response = await fetchLexical(url, { route: 'forward', signal, request })
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'API 拒绝访问，请检查密钥或稍后重试。' : '联网校验暂时不可用，请稍后重试或切换离线候选。')
   const data: unknown = await response.json()
   if (!Array.isArray(data) || !data.every(row => row && typeof row === 'object' && typeof row.word === 'string')) throw new Error('API 返回了无法识别的结果，本次未完成校验。')

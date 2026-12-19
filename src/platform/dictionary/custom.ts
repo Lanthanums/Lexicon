@@ -1,5 +1,5 @@
 import type { DictProviderConfig, LookupResult } from '@/types'
-import { fwdFetch } from '../lexicalTransport'
+import { fetchLexical } from '../lexicalTransport'
 
 function getPath(obj: unknown, path: string): unknown {
   let cur = obj
@@ -20,7 +20,7 @@ export async function customLookup(
     .replace('{word}', encodeURIComponent(word))
     .replace('{appid}', encodeURIComponent(cfg.appId ?? ''))
     .replace('{key}', encodeURIComponent(cfg.apiKey ?? ''))
-  const res = await fwdFetch(url, 8000, signal)
+  const res = await fetchLexical(url, { route: 'forward', signal })
   if (!res.ok) return null
   const ct = res.headers.get('content-type') ?? ''
   let gloss = ''

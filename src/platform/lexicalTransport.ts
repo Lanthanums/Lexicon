@@ -1,30 +1,18 @@
-/** fetch with a hard timeout so a slow network fails fast into fallbacks */
-export async function fetchWithTimeout(
-  url: string,
-  ms: number,
-  signal?: AbortSignal,
-): Promise<Response> {
-  const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), ms)
-  const onAbort = () => ctrl.abort()
-  signal?.addEventListener('abort', onAbort)
-  if (signal?.aborted) ctrl.abort()
-  try {
-    return await fetch(url, { signal: ctrl.signal })
-  } finally {
-    clearTimeout(t)
-    signal?.removeEventListener('abort', onAbort)
-  }
+interface LexicalRequest {
+  route: 'direct' | 'forward'
+  signal?: AbortSignal
+  timeout?: number
+  request?: typeof fetch
 }
 
-export function forwardedLookupUrl(url: string) {
-  return '/fwd?url=' + encodeURIComponent(url)
-}
-
-export async function fwdFetch(
+/** Keep caller cancellation and the provider deadline active while the response body is read. */
+export async function fetchLexical(
   url: string,
-  ms: number,
-  signal?: AbortSignal,
+  { route, signal, timeout = 8_000, request = fetch }: LexicalRequest,
 ): Promise<Response> {
-  return fetchWithTimeout(forwardedLookupUrl(url), ms, signal)
+  signal?.throwIfAborted()
+  const deadline = AbortSignal.timeout(timeout)
+  return request(route === 'forward' ? '/fwd?url=' + encodeURIComponent(url) : url, {
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+  })
 }

@@ -21,8 +21,7 @@ export class WordLookupNetworkError extends Error {
   }
 }
 
-// Configured libraries start with the fallback disabled. An implicit lookup
-// (such as word-of-the-day) has no settings and starts with the full chain.
+// An omitted chain retains the implicit fallback. An explicit empty chain disables all providers.
 const WIKTIONARY_FALLBACK = { ...WIKTIONARY.configured, enabled: true }
 const DEFAULT_CHAIN = [YOUDAO_WEB.configured, WIKTIONARY_FALLBACK]
 
@@ -54,17 +53,15 @@ async function lookupWithProviders(
   accept: (result: LookupResult) => boolean = () => true,
   onYoudaoFallback?: () => void,
 ): Promise<LookupResult> {
+  signal?.throwIfAborted()
   const text = raw.trim().toLowerCase()
   if (!text) throw new WordNotFoundError(raw)
-  const chain = (providers ?? DEFAULT_CHAIN).filter(
-    (p) => p.enabled,
-  )
+  const chain = (providers ?? DEFAULT_CHAIN).filter(p => p.enabled)
   let sawMiss = false
   let sawError = false
   let needsVerifiedBackup = false
   let notifiedFallback = false
   for (const p of chain) {
-    if (signal?.aborted) break
     if (needsVerifiedBackup && !notifiedFallback && p.id !== YOUDAO_WEB.configured.id) {
       notifiedFallback = true
       onYoudaoFallback?.()
@@ -72,14 +69,15 @@ async function lookupWithProviders(
     // one retry for the fast primary provider — transient hiccups are common
     const attempts = p.id === YOUDAO_WEB.configured.id ? 2 : 1
     for (let i = 0; i < attempts; i++) {
-      if (signal?.aborted) break
+      signal?.throwIfAborted()
       try {
         const r = await runProvider(p, text, signal)
+        signal?.throwIfAborted()
         if (r && accept(r) && (!needsVerifiedBackup || isUsableBackup(r))) return r
         sawMiss = true // provider answered, but has no entry
         break
       } catch (e) {
-        if (signal?.aborted) break
+        signal?.throwIfAborted()
         if (e instanceof UnverifiedYoudaoEntry) {
           sawMiss = true
           needsVerifiedBackup = true
@@ -124,6 +122,8 @@ export function retryDefinition(word: string, providers: DictProviderConfig[], s
   return lookupWithProviders(word, signal, backups, isUsableBackup)
 }
 
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const CACHE_LIMIT = 500
 const lookupCache = new Map<string, { at: number; result: LookupResult }>()
 
 export async function lookupWord(
@@ -132,13 +132,14 @@ export async function lookupWord(
   providers?: DictProviderConfig[],
   onYoudaoFallback?: () => void,
 ): Promise<LookupResult> {
-  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  signal?.throwIfAborted()
   const key = JSON.stringify([raw.trim().toLowerCase(), providers])
   const cached = lookupCache.get(key)
-  if (cached && Date.now() - cached.at < 86400000) return structuredClone(cached.result)
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return structuredClone(cached.result)
+  if (cached) lookupCache.delete(key)
   const result = await lookupWithProviders(raw, signal, providers, undefined, onYoudaoFallback)
-  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-  if (lookupCache.size >= 500) lookupCache.delete(lookupCache.keys().next().value!)
+  signal?.throwIfAborted()
+  if (!lookupCache.has(key) && lookupCache.size >= CACHE_LIMIT) lookupCache.delete(lookupCache.keys().next().value!)
   lookupCache.set(key, { at: Date.now(), result })
   return structuredClone(result)
 }

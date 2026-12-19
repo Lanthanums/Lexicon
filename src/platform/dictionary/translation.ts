@@ -1,6 +1,6 @@
 import type { DictProviderConfig, LookupResult, WordMeaning } from '@/types'
 import { md5 } from 'js-md5'
-import { fwdFetch } from '../lexicalTransport'
+import { fetchLexical } from '../lexicalTransport'
 
 async function sha256Hex(text: string): Promise<string> {
   const buf = await crypto.subtle.digest(
@@ -25,7 +25,7 @@ export async function baiduLookup(
   const url =
     `https://fanyi-api.baidu.com/api/trans/vip/translate?q=${encodeURIComponent(word)}` +
     `&from=en&to=zh&appid=${cfg.appId}&salt=${salt}&sign=${sign}`
-  const res = await fwdFetch(url, 8000, signal)
+  const res = await fetchLexical(url, { route: 'forward', signal })
   if (!res.ok) return null
   const data = (await res.json()) as {
     trans_result?: Array<{ src: string; dst: string }>
@@ -58,7 +58,7 @@ export async function youdaoCloudLookup(
   const url =
     `https://openapi.youdao.com/api?q=${encodeURIComponent(word)}&from=en&to=zh-CHS` +
     `&appKey=${encodeURIComponent(cfg.appId)}&salt=${salt}&sign=${sign}&signType=v3&curtime=${curtime}`
-  const res = await fwdFetch(url, 8000, signal)
+  const res = await fetchLexical(url, { route: 'forward', signal })
   if (!res.ok) return null
   const data = (await res.json()) as {
     errorCode?: string

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lookupWord, retryDefinition, WordNotFoundError } from '../src/platform/dictionary'
+import { lookupWord, retryDefinition, WordLookupNetworkError, WordNotFoundError } from '../src/platform/dictionary'
 
 const youdaoOnly = [{ id: 'youdao-web', label: 'Youdao', enabled: true }]
 
@@ -122,4 +122,42 @@ test('configured custom providers receive the same encoded fields and nested glo
     text: 'field note', gloss: '现场笔记', meanings: [{ pos: '', en: '', zh: '现场笔记' }],
   })
   assert.equal(request.mock.callCount(), 1)
+})
+
+test('cancelling during a provider request preserves the abort and stops retries and fallbacks', async t => {
+  const controller = new AbortController()
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    controller.abort()
+    throw controller.signal.reason
+  })
+  const providers = [...youdaoOnly, { id: 'custom', label: 'Example', enabled: true, endpoint: 'https://example.invalid/{word}' }]
+  await assert.rejects(lookupWord('cancelled-word', controller.signal, providers), { name: 'AbortError' })
+  assert.equal(fetch.mock.callCount(), 1)
+  await assert.rejects(retryDefinition('cancelled-word', providers, controller.signal), { name: 'AbortError' })
+  assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('a provider network failure retries only the primary web provider, while a miss does not retry', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('offline') })
+  await assert.rejects(lookupWord('networkfixture', undefined, youdaoOnly), WordLookupNetworkError)
+  assert.equal(request.mock.callCount(), 2)
+  await assert.rejects(lookupWord('otherfixture', undefined, []), WordNotFoundError)
+  assert.equal(request.mock.callCount(), 2)
+})
+
+test('cached results are detached copies, scoped to the provider configuration, and valid for one day', async t => {
+  const providers = [{ id: 'custom-test', label: 'Test', enabled: true, endpoint: 'https://example.invalid/{word}' }]
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ translation: '词义' }))
+  let now = 100_000_000
+  t.mock.method(Date, 'now', () => now)
+  const initial = await lookupWord('Cacheprobe ', undefined, providers)
+  initial.meanings[0].zh = 'changed'
+  now += 86_400_000 - 1
+  assert.equal((await lookupWord(' cacheprobe', undefined, structuredClone(providers))).meanings[0].zh, '词义')
+  assert.equal(request.mock.callCount(), 1)
+  await lookupWord('cacheprobe', undefined, [{ ...providers[0], apiKey: 'synthetic' }])
+  assert.equal(request.mock.callCount(), 2)
+  now++
+  await lookupWord('cacheprobe', undefined, providers)
+  assert.equal(request.mock.callCount(), 3)
 })

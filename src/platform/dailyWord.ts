@@ -1,3 +1,4 @@
+import { fetchLexical } from './lexicalTransport'
 import { hasDefinition, isRecord, type DictProviderConfig, type LookupResult } from '../types'
 import { lookupWord } from './dictionary'
 
@@ -47,9 +48,7 @@ function readCache(storage: () => DailyStorage, key: string): DailyWordResult | 
 
 async function fetchArticle(signal: AbortSignal): Promise<DailyArticle | undefined> {
   try {
-    const response = await fetch(DAILY_URL, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-    })
+    const response = await fetchLexical(DAILY_URL, { route: 'direct', signal })
     if (response.ok) return parseArticle(await response.json())
   } catch { /* A missing remote article falls back to the user's library. */ }
 }

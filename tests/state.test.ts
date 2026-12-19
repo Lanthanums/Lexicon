@@ -89,3 +89,28 @@ test('empty, legacy and guide libraries cannot share mutable defaults', () => {
   assert.notEqual(emptyLibrary().settings.dictProviders[0].label, 'changed')
   assert.deepEqual(emptyLibrary().words, {})
 })
+
+test('only synonym imports migrate source notes and custom membership stays ordered', () => {
+  const library = createGuideLibrary()
+  const notes = '来源：Open English WordNet 2025 · example'
+  const group = library.synonymSets['guide-near']
+  group.notes = notes
+  group.wordIds.push(group.wordIds[0])
+  library.customSets = { c: { ...group, id: 'c' } }
+  const migrated = normalizeState(library)
+  assert.equal(migrated.synonymSets[group.id].provenance, notes)
+  assert.equal(migrated.synonymSets[group.id].notes, '')
+  assert.equal(migrated.customSets!.c.notes, notes)
+  assert.deepEqual(migrated.customSets!.c.wordIds, group.wordIds.slice(0, 2))
+  assert.equal(group.notes, notes)
+  assert.equal(group.wordIds.length, 3)
+})
+
+test('invalid shared definition fields and optional word fields retain distinct errors', () => {
+  const a = legacy.words.a
+  for (const meanings of [[{ en: 'x' }], [{ en: 'x', pos: 'v.', zh: {} }], [null]]) {
+    assert.throws(() => normalizeState({ ...legacy, words: { a: { ...a, meanings } } }), /单词数据不完整/)
+  }
+  assert.throws(() => normalizeState({ ...legacy, words: { a: { ...a, phonetic: [] } } }), /单词附加信息/)
+  assert.throws(() => normalizeState({ ...legacy, customSets: [] }), /自定义组格式错误/)
+})

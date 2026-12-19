@@ -9,13 +9,6 @@ export interface WordMeaning {
   zh?: string
 }
 
-export interface LookupResult {
-  text: string
-  phonetic?: string
-  gloss: string
-  meanings: WordMeaning[]
-}
-
 export interface Word {
   id: string
   /** lowercase normalized form, used for similarity */
@@ -29,6 +22,20 @@ export interface Word {
   source: 'api' | 'manual'
   usageNote?: string
   example?: string
+}
+
+export type LookupResult = Pick<Word, 'text' | 'phonetic' | 'gloss' | 'meanings'>
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** Shared dictionary payload. The library requires additional identity and history fields. */
+export function hasDefinition(row: Record<string, unknown>): row is Record<string, unknown> & Pick<Word, 'text' | 'gloss' | 'meanings'> {
+  return typeof row.text === 'string' && typeof row.gloss === 'string' &&
+    Array.isArray(row.meanings) && row.meanings.every(meaning =>
+      isRecord(meaning) && typeof meaning.pos === 'string' && typeof meaning.en === 'string' &&
+      (meaning.zh === undefined || typeof meaning.zh === 'string'))
 }
 
 export interface WordGroup {

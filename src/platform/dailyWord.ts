@@ -1,4 +1,4 @@
-import type { DictProviderConfig, LookupResult } from '../types'
+import { hasDefinition, isRecord, type DictProviderConfig, type LookupResult } from '../types'
 import { lookupWord } from './dictionary'
 
 interface DailyArticle {
@@ -18,14 +18,8 @@ type DailyStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length
 const CACHE_PREFIX = 'lexicon-daily-'
 const DAILY_URL = 'https://wordoftheday.freeapi.me/'
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown> : undefined
-}
-
-function parseArticle(value: unknown): DailyArticle | undefined {
-  const row = record(value)
-  if (!row || typeof row.word !== 'string' || !row.word.trim()) return undefined
+function parseArticle(row: unknown): DailyArticle | undefined {
+  if (!isRecord(row) || typeof row.word !== 'string' || !row.word.trim()) return undefined
   return {
     word: row.word,
     definition: typeof row.definition === 'string' ? row.definition : undefined,
@@ -36,22 +30,17 @@ function parseArticle(value: unknown): DailyArticle | undefined {
 }
 
 function isLookupResult(value: unknown): value is LookupResult {
-  const row = record(value)
-  return !!row && typeof row.text === 'string' && typeof row.gloss === 'string' &&
-    (row.phonetic === undefined || typeof row.phonetic === 'string') &&
-    Array.isArray(row.meanings) && row.meanings.every(value => {
-      const meaning = record(value)
-      return !!meaning && typeof meaning.pos === 'string' && typeof meaning.en === 'string' &&
-        (meaning.zh === undefined || typeof meaning.zh === 'string')
-    })
+  return isRecord(value) && hasDefinition(value) &&
+    (value.phonetic === undefined || typeof value.phonetic === 'string')
 }
 
 function readCache(storage: () => DailyStorage, key: string): DailyWordResult | undefined {
   try {
     const raw = storage().getItem(key)
-    const cached = raw ? record(JSON.parse(raw)) : undefined
-    const wotd = parseArticle(cached?.wotd)
-    const data = cached?.data
+    const cached: unknown = raw ? JSON.parse(raw) : undefined
+    if (!isRecord(cached)) return
+    const wotd = parseArticle(cached.wotd)
+    const data = cached.data
     if (wotd && (data == null || isLookupResult(data))) return { wotd, data: data ?? null }
   } catch { /* A missing or damaged cache is refreshed from the provider. */ }
 }

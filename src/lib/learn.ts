@@ -1,4 +1,4 @@
-import { SHAPE_THRESHOLD, wordPartition, wordSimilarity } from './similarity'
+import { prepareSpelling, SHAPE_THRESHOLD, similarityScore, wordPartition } from './similarity'
 import type { LearningState, LearningTrace, LibraryState, Word } from '../types'
 
 type ThresholdWord = Pick<Word, 'groupId' | 'text' | 'phonetic'>
@@ -78,12 +78,12 @@ export function suggestThreshold(
 
   // pairwise similarity, computed once
   // Store each upper-triangle row in iteration order. Homophones already score 1.
+  const spellings = words.map(prepareSpelling)
   const scores = new Float64Array((n * (n - 1)) / 2)
   let index = 0
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      const a = words[i], b = words[j]
-      scores[index++] = wordSimilarity(a.text, b.text, a.phonetic, b.phonetic).score
+      scores[index++] = similarityScore(spellings[i], spellings[j], SHAPE_THRESHOLD.min)
     }
   }
 

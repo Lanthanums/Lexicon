@@ -1,6 +1,6 @@
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word } from '../types'
 import { relationTable } from './relations'
-import { wordSimilarity } from './similarity'
+import { prepareSpelling, similarityScore } from './similarity'
 import { groupTitle, userNotes } from './groupNames'
 
 export type RelationFilter = GroupRef['kind']
@@ -110,12 +110,15 @@ export function memberCandidates(
     (!needle || `${word.text} ${word.gloss} ${word.phonetic ?? ''}`.toLocaleLowerCase().includes(needle)))
   const scores = new Map<string, number>()
   if (kind === 'shape' && selected.length) {
+    const members = selected.map(prepareSpelling)
     for (const word of matching) {
+      const spelling = prepareSpelling(word)
       let best = 0
-      for (const member of selected) {
-        best = Math.max(best, wordSimilarity(word.text, member.text, word.phonetic, member.phonetic).score)
+      for (const member of members) {
+        best = Math.max(best, similarityScore(spelling, member, Math.max(best, threshold - .1)))
+        if (best === 1) break
       }
-      if (best >= threshold - .1) scores.set(word.id, best)
+      if (best) scores.set(word.id, best)
     }
   }
   return matching.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||

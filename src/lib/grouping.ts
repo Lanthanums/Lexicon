@@ -1,7 +1,7 @@
 import type { DragItem, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
-import { canMatchShape, normalizePhonetic, wordSimilarity } from './similarity'
+import { prepareSpelling, shapeScore } from './similarity'
 import { readRelation, relationTable, repairRelations, type RelationTarget } from './relations'
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
@@ -152,9 +152,7 @@ export function recommendDropKinds(state: LibraryState, source: DragItem, target
     const targetIds = members(state, target)
     if (sourceIds.length * targetIds.length <= 64 && sourceIds.every(id => targetIds.some(other => {
       if (id === other) return false
-      const a = state.words[id], b = state.words[other], threshold = state.settings.threshold
-      return canMatchShape(a.text, b.text, normalizePhonetic(a.phonetic), normalizePhonetic(b.phonetic), threshold) &&
-        wordSimilarity(a.text, b.text, a.phonetic, b.phonetic).score >= threshold
+      return shapeScore(prepareSpelling(state.words[id]), prepareSpelling(state.words[other]), state.settings.threshold)
     }))) recommended.push('shape')
   }
   const synonym = plans.synonym

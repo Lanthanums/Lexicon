@@ -1,8 +1,10 @@
 import type { LibraryState, QuizMode, SynonymSet, Word } from '../types'
 import { groupTitle } from './groupNames'
 import { pickScheduled, type ReviewResult } from './memorySchedule'
-import { wordSimilarity } from './similarity'
+import { prepareSpelling, similarityScore } from './similarity'
 import { mergeExcluded, SPELL_HINT_LIMIT, synonymWordResults, type SynonymEvaluation } from './quizRules'
+
+const DISTRACTORS = 3
 
 type QMode = 'zh2en' | 'en2zh' | 'spell' | 'synonym'
 type WordMode = 'zh2en' | 'en2zh' | 'spell'
@@ -83,54 +85,6 @@ export function questionIsStale(state: LibraryState, q: Question): boolean {
     !!current.members?.some(({ id, text }, i) => id !== q.members?.[i].id || text !== q.members[i].text)
 }
 
-function distractorsFor(allWords: Word[], word: Word, labelOf: (w: Word) => string): Word[] {
-  const others = allWords.filter((w) => w.id !== word.id)
-  const sameGroup = others.filter((w) => w.groupId === word.groupId)
-  const scored = others
-    .filter((w) => w.groupId !== word.groupId)
-    .map((w) => ({
-      w,
-      s: wordSimilarity(word.text, w.text, word.phonetic, w.phonetic).score,
-    }))
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.w)
-  const ordered = [...shuffle(sameGroup), ...scored]
-  const seen = new Set<string>([labelOf(word)])
-  const out: Word[] = []
-  for (const w of ordered) {
-    const label = labelOf(w)
-    if (!seen.has(label) && label.trim()) {
-      seen.add(label)
-      out.push(w)
-    }
-    if (out.length >= 3) break
-  }
-  return out
-}
-
-
-function wordQuestion(words: Word[], word: Word, mode: WordMode): Question {
-  if (mode !== 'spell') {
-    const label = mode === 'zh2en' ? (w: Word) => w.text : meaningOf
-    const others = distractorsFor(words, word, label)
-    if (others.length === 3) {
-      return {
-        key: `${mode}:${word.id}`, mode, wordId: word.id,
-        prompt: mode === 'zh2en' ? meaningOf(word) : word.text,
-        sub: mode === 'zh2en' ? '选择对应的英文单词' : word.phonetic,
-        options: shuffle([word, ...others].map(w => ({ id: w.id, label: label(w) }))),
-        answer: label(word),
-      }
-    }
-  }
-  // A short pool falls back to spelling. Phonetics remain behind hints.
-  return {
-    key: `spell:${word.id}`, mode: 'spell', wordId: word.id,
-    prompt: meaningOf(word), sub: word.meanings[0]?.pos || undefined,
-    phonetic: word.phonetic, answer: word.text,
-  }
-}
-
 export interface RoundHistory {
   retries: AnswerRec[]
   words: string[]
@@ -146,6 +100,68 @@ export function quizPool(state: LibraryState) {
   const synonymGroups = Object.values(state.synonymSets)
     .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
     .sort((a, b) => b.createdAt - a.createdAt)
+
+  let candidates: { word: Word; spelling: ReturnType<typeof prepareSpelling> }[] | undefined
+
+  function distractorsFor(word: Word, labelOf: (w: Word) => string): Word[] {
+    const sameGroup = allWords.filter(w => w.id !== word.id && w.groupId === word.groupId)
+    const seen = new Set([labelOf(word)])
+    const out: Word[] = []
+    for (const peer of shuffle(sameGroup)) {
+      const label = labelOf(peer)
+      if (!seen.has(label) && label.trim()) {
+        seen.add(label)
+        out.push(peer)
+      }
+      if (out.length === DISTRACTORS) return out
+    }
+
+    // Only the best occurrence of each label matters. Stable ties preserve library order.
+    const needed = DISTRACTORS - out.length
+    const best: { word: Word; score: number; label: string }[] = []
+    const spelling = prepareSpelling(word)
+    candidates ??= allWords.map(w => ({ word: w, spelling: prepareSpelling(w) }))
+    for (const candidate of candidates) {
+      const other = candidate.word
+      if (other.groupId === word.groupId) continue
+      const floor = best[needed - 1]?.score ?? 0
+      const score = similarityScore(spelling, candidate.spelling, floor)
+      if (best.length === needed && score <= floor) continue
+      const label = labelOf(other)
+      if (seen.has(label) || !label.trim()) continue
+      const previous = best.findIndex(pick => pick.label === label)
+      if (previous >= 0) {
+        if (best[previous].score >= score) continue
+        best.splice(previous, 1)
+      }
+      best.push({ word: other, score, label })
+      best.sort((a, b) => b.score - a.score)
+      if (best.length > needed) best.pop()
+    }
+    return [...out, ...best.map(pick => pick.word)]
+  }
+
+  function wordQuestion(word: Word, mode: WordMode): Question {
+    if (mode !== 'spell') {
+      const label = mode === 'zh2en' ? (w: Word) => w.text : meaningOf
+      const others = distractorsFor(word, label)
+      if (others.length === DISTRACTORS) {
+        return {
+          key: `${mode}:${word.id}`, mode, wordId: word.id,
+          prompt: mode === 'zh2en' ? meaningOf(word) : word.text,
+          sub: mode === 'zh2en' ? '选择对应的英文单词' : word.phonetic,
+          options: shuffle([word, ...others].map(w => ({ id: w.id, label: label(w) }))),
+          answer: label(word),
+        }
+      }
+    }
+    // A short pool falls back to spelling. Phonetics remain behind hints.
+    return {
+      key: `spell:${word.id}`, mode: 'spell', wordId: word.id,
+      prompt: meaningOf(word), sub: word.meanings[0]?.pos || undefined,
+      phonetic: word.phonetic, answer: word.text,
+    }
+  }
 
   function wordsInScope(scope: string) {
     if (scope.startsWith('custom:')) {
@@ -176,14 +192,14 @@ export function quizPool(state: LibraryState) {
     const picked = pickScheduled(pool, word => [state.stats[word.id]], limit(pool.length))
     if (mode === 'progressive') {
       const warmUp = picked.map((word, i) => {
-        const q = wordQuestion(allWords, word, i % 2 === 0 ? 'zh2en' : 'en2zh')
+        const q = wordQuestion(word, i % 2 === 0 ? 'zh2en' : 'en2zh')
         if (q.mode !== 'spell') q.credit = 'wrong-only'
         return q
       })
-      return [...warmUp, ...shuffle(picked).map(word => wordQuestion(allWords, word, 'spell'))]
+      return [...warmUp, ...shuffle(picked).map(word => wordQuestion(word, 'spell'))]
     }
     const modes: WordMode[] = mode === 'mixed' ? ['zh2en', 'en2zh', 'spell'] : [mode]
-    return picked.map((word, i) => wordQuestion(allWords, word, modes[i % modes.length]))
+    return picked.map((word, i) => wordQuestion(word, modes[i % modes.length]))
   }
 
   function retry(records: AnswerRec[]) {
@@ -194,7 +210,7 @@ export function quizPool(state: LibraryState) {
         const next = set && synonymQuestion(state, set)
         if (next) questions.push(next)
       } else if (q.wordId && state.words[q.wordId]) {
-        questions.push(wordQuestion(allWords, state.words[q.wordId], q.mode))
+        questions.push(wordQuestion(state.words[q.wordId], q.mode))
       }
     }
     return questions

@@ -69,7 +69,7 @@ function commonSuffix(a: string, b: string): number {
 }
 
 /** Strip stress marks / length marks / separators so homophones compare equal. */
-export function normalizePhonetic(p?: string): string {
+function normalizePhonetic(p?: string): string {
   if (!p) return ''
   return p
     .normalize('NFD')
@@ -79,23 +79,55 @@ export function normalizePhonetic(p?: string): string {
     .toLowerCase()
 }
 
-export interface SimilarityResult {
-  score: number
-  homophone: boolean
+// Old imports can contain much longer strings. Automatic grouping has always skipped
+// their quadratic comparison, while still allowing identical spellings and homophones.
+const AUTOMATIC_LENGTH_LIMIT = 256
+
+export function prepareSpelling({ text, phonetic }: { text: string; phonetic?: string }) {
+  return {
+    text, pronunciation: normalizePhonetic(phonetic),
+    // Use UTF-16 units, as in editDistance, including punctuation and repeated letters.
+    ordered: text.length <= AUTOMATIC_LENGTH_LIMIT ? text.split('').sort().join('') : undefined,
+  }
 }
 
-export function wordSimilarity(
-  a: string,
-  b: string,
-  phonA?: string,
-  phonB?: string,
-): SimilarityResult {
-  const pa = normalizePhonetic(phonA)
-  const pb = normalizePhonetic(phonB)
-  const homophone = pa !== '' && pa === pb && a !== b
-  if (a === b || homophone) return { score: 1, homophone }
+type Spelling = ReturnType<typeof prepareSpelling>
 
+function equalSpellingOrSound(a: Spelling, b: Spelling) {
+  return a.text === b.text || (a.pronunciation !== '' && a.pronunciation === b.pronunciation)
+}
+
+function prefixBoost(base: number, sharedStart: number, length: number) {
+  return sharedStart >= 4 && sharedStart * 2 >= length
+    ? base + (1 - base) * (sharedStart / length) * 0.6
+    : base
+}
+
+function commonUnits(a: string, b: string) {
+  let i = 0, j = 0, count = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; count++ }
+    else if (a[i] < b[j]) i++
+    else j++
+  }
+  return count
+}
+
+/** Exact for all scores at or above the requested floor. Smaller scores return zero. */
+export function similarityScore(left: Spelling, right: Spelling, minimum = 0): number {
+  if (equalSpellingOrSound(left, right)) return 1
+  const a = left.text, b = right.text
   const maxLen = Math.max(a.length, b.length)
+  if (minimum > 0) {
+    // Every matching run and each edge fit inside the common multiset. Each edit can
+    // supply at most one absent unit. Apply the same prefix boost to this upper bound.
+    const shorter = Math.min(a.length, b.length)
+    if (prefixBoost(shorter / maxLen, shorter, maxLen) + Number.EPSILON < minimum) return 0
+    if (left.ordered !== undefined && right.ordered !== undefined) {
+      const common = commonUnits(left.ordered, right.ordered)
+      if (prefixBoost(common / maxLen, common, maxLen) + Number.EPSILON < minimum) return 0
+    }
+  }
   const levSim = 1 - editDistance(a, b) / maxLen
   const lcsRatio = longestCommonSubstring(a, b) / maxLen
   const prefix = commonPrefix(a, b)
@@ -110,22 +142,14 @@ export function wordSimilarity(
     commonPrefix(a, b, prefix + 1, prefix),
     commonPrefix(a, b, prefix, prefix + 1),
   )
-  const prefixScore = sharedStart >= 4 && sharedStart * 2 >= maxLen
-    ? levSim + (1 - levSim) * (sharedStart / maxLen) * 0.6
-    : levSim
-  const score = Math.max(prefixScore, blend)
-
-  return { score: homophone ? 1 : score, homophone }
+  const score = Math.max(prefixBoost(levSim, sharedStart, maxLen), blend)
+  return score >= minimum ? score : 0
 }
 
-/** A length mismatch bounds both edit similarity and the blended score. */
-export function canMatchShape(a: string, b: string, pa: string, pb: string, threshold: number): boolean {
-  if (a === b || (pa && pa === pb)) return true
-  // Preserve old long entries; skip quadratic spelling comparison for them.
-  if (Math.max(a.length, b.length) > 256) return false
-  const max = Math.max(a.length, b.length)
-  const ratio = Math.min(a.length, b.length) / max
-  return ratio + (1 - ratio) * ratio * 0.6 + Number.EPSILON >= threshold
+/** The same eligibility and threshold apply to automatic entry, drag suggestions and reclustering. */
+export function shapeScore(a: Spelling, b: Spelling, threshold: number) {
+  if (a.ordered === undefined || b.ordered === undefined) return equalSpellingOrSound(a, b) ? 1 : 0
+  return similarityScore(a, b, threshold)
 }
 
 /* ---------------- clustering ---------------- */
@@ -183,18 +207,12 @@ export function clusterWords(
 
   // Explicitly curated groups retain their members and order.
   const locked = new Set(lockedSets.flat())
-  const pronunciations = words.map(word => normalizePhonetic(word.phonetic))
+  const spellings = words.map(prepareSpelling)
   for (let i = 0; i < words.length; i++) {
     if (locked.has(words[i].id)) continue
     for (let j = i + 1; j < words.length; j++) {
-      if (locked.has(words[j].id) || find(i) === find(j) || !canMatchShape(words[i].text, words[j].text, pronunciations[i], pronunciations[j], threshold)) continue
-      const { score, homophone } = wordSimilarity(
-        words[i].text,
-        words[j].text,
-        words[i].phonetic,
-        words[j].phonetic,
-      )
-      if (homophone || score >= threshold) union(i, j)
+      if (locked.has(words[j].id) || find(i) === find(j)) continue
+      if (shapeScore(spellings[i], spellings[j], threshold)) union(i, j)
     }
   }
 

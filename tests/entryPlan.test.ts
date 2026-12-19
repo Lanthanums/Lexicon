@@ -1,16 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { planEntry as planWithEvidence, isTie, createEntryPrefetch } from '../src/lib/entryPlan'
+import { createEntryPlanner, isTie, createEntryPrefetch } from '../src/lib/entryPlan'
 import { createEntryEvidence } from '../src/platform/synonyms'
 import { insertPlanned } from '../src/lib/batchEntry'
 import { deriveManagementView } from '../src/lib/managementView'
 import { reconcileRelations } from '../src/lib/relations'
-import { wordSimilarity } from '../src/lib/similarity'
+import { prepareSpelling, similarityScore } from '../src/lib/similarity'
 import type { LibraryState } from '../src/types/index'
 
-const planEntry = (input: Parameters<typeof planWithEvidence>[0], state: Parameters<typeof planWithEvidence>[1], signal: AbortSignal) =>
-  planWithEvidence(input, state, signal, createEntryEvidence(state.settings.synonymApiKey ?? '', signal))
+type Planner = ReturnType<typeof createEntryPlanner>
+const planEntry = (input: Parameters<Planner['planEntry']>[0], state: LibraryState, signal: AbortSignal) =>
+  createEntryPlanner(state, signal, createEntryEvidence(state.settings.synonymApiKey ?? '', signal)).planEntry(input)
 
 function fixture(): LibraryState {
   const words = Object.fromEntries(['calm', 'serene', 'unagitated', 'tranquill', 'balm'].map((text,i) => [text, {id:text,text,gloss:text,meanings:[],groupId:text,addedAt:i,source:'manual' as const}]))
@@ -72,9 +73,9 @@ test('successive entries create both relations in either order at the default th
    assert.deepEqual(view.relations.lethal.synonymIds,view.relations.fatal.synonymIds)
    assert.match(Object.values(state.synonymSets)[0].provenance!,/00996879-a~00997235-s/)
  }
- assert.ok(wordSimilarity('lethal','leather').score >= .7)
- assert.ok(wordSimilarity('lethal','leather').score < .8)
- assert.ok(wordSimilarity('lethal','fatal').score < .7)
+ assert.ok(similarityScore(prepareSpelling({text:'lethal'}), prepareSpelling({text:'leather'})) >= .7)
+ assert.ok(similarityScore(prepareSpelling({text:'lethal'}), prepareSpelling({text:'leather'})) < .8)
+ assert.ok(similarityScore(prepareSpelling({text:'lethal'}), prepareSpelling({text:'fatal'})) < .7)
 })
 
 test('a new sense may reuse a member from an incompatible existing group',async()=>{
@@ -148,12 +149,12 @@ test('prefetch and planning share eligibility for the batch synonym source', asy
   }
   const signal = new AbortController().signal
   await createEntryPrefetch(state, evidence, [], signal)('tranquil')
-  assert.deepEqual((await planWithEvidence({ text: 'tranquil' }, state, signal, evidence)).near, [])
+  assert.deepEqual((await createEntryPlanner(state, signal, evidence).planEntry({ text: 'tranquil' })).near, [])
   assert.deepEqual(verified, [])
 
   await createEntryPrefetch(state, evidence, ['contented'], signal)('tranquil')
   assert.deepEqual(verified, ['tranquil'])
   state.words.calm = { ...state.words.calm, text: 'contented' }
-  const plan = await planWithEvidence({ text: 'tranquil' }, state, signal, evidence)
+  const plan = await createEntryPlanner(state, signal, evidence).planEntry({ text: 'tranquil' })
   assert.deepEqual(plan.near.map(option => option.ids), [['calm']])
 })

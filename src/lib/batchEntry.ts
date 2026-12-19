@@ -1,6 +1,6 @@
 import type { LibraryState } from '../types'
 import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
-import { isTie, planEntry, type EntryEvidence, type EntryPlan } from './entryPlan'
+import { createEntryPlanner, isTie, type EntryEvidence, type EntryPlan } from './entryPlan'
 import type { EntryBatch, EntryInput } from './entryLookup'
 import { indexEntryWords, normalizeEntryText } from './entryText'
 
@@ -149,6 +149,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
     const baseline = getCurrentState()
     const draft = structuredClone(baseline)
     const words = indexEntryWords(draft)
+    const planner = createEntryPlanner(draft, signal, evidence)
     const excludedShape = new Set<string>()
     const entries: PlannedEntry[] = []
     const duplicates: string[] = [], missing: string[] = []
@@ -162,7 +163,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
       if (!input) { missing.push(item.text); continue }
 
       const finish = planning(index + 1, item.text, draft.settings.synonymMode === 'verified')
-      const plan = await planEntry(input, draft, signal, evidence, excludedShape).finally(finish)
+      const plan = await planner.planEntry(input, excludedShape).finally(finish)
       signal.throwIfAborted()
       const previous = choices.get(id)
       let shapeId = plan.shape[0]?.id ?? ''
@@ -181,6 +182,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
       }
       const entry = { id, input, plan, shapeId, now: batch.startedAt + index, date: batch.date }
       insertPlanned(draft, entry, words)
+      planner.include(draft.words[id])
       entries.push(entry)
     }
 

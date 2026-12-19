@@ -70,3 +70,23 @@ test('passing a partial synonym set still queues it, and retries read current me
   state.synonymSets.s.wordIds = ['a']
   assert.deepEqual(quizPool(state).retry(history.retries), [])
 })
+
+test('distractors preserve shuffled peers, the strongest distinct labels and original order on ties', () => {
+  const state = emptyLibrary()
+  const rows = [
+    ['prompt', 'fare', '费用'], ['peer', 'wrong', '已有组员'],
+    ['distant', 'telephone', '关心'], ['short', 'sky', '天空'],
+    ['closer', 'care', '关心'], ['tied', 'dare', '敢于'], ['later', 'mare', '母马'],
+    ['duplicate', 'rare', '费用'],
+  ]
+  for (const [id, text, gloss] of rows) {
+    const groupId = id === 'peer' ? 'prompt' : id
+    state.words[id] = { id, text, gloss, groupId, source: 'manual', meanings: [], addedAt: 1 }
+    state.groups[groupId] ??= { id: groupId, manual: false, createdAt: 1, wordIds: [] }
+    state.groups[groupId].wordIds.push(id)
+  }
+  state.customSets = { x: { id: 'x', name: 'quiz', notes: '', wordIds: ['prompt', 'peer'], createdAt: 1 } }
+  const round = quizPool(state).draw({ mode: 'en2zh', count: 'all', scope: 'custom:x' })
+  const prompt = round.find(q => q.wordId === 'prompt')
+  assert.deepEqual(prompt?.options?.map(option => option.id).sort(), ['closer', 'peer', 'prompt', 'tied'])
+})

@@ -1,5 +1,5 @@
 import type { LibraryState, Word } from '../types/index'
-import { canMatchShape, normalizePhonetic, wordSimilarity } from './similarity'
+import { prepareSpelling, shapeScore } from './similarity'
 import { normalizeLemma, WORDNET_LABEL, type SynonymSense } from './wordnet'
 
 export interface EntryEvidence {
@@ -25,76 +25,84 @@ export interface EntryPlan {
 }
 export const isTie = (items: {score:number}[]) => items.length > 1 && items[0].score-items[1].score <= .05
 
-export async function planEntry(
-  input: Pick<Word, 'text' | 'phonetic'>,
-  state: LibraryState,
-  signal: AbortSignal,
-  evidence: EntryEvidence,
-  excludedShape?: ReadonlySet<string>,
-): Promise<EntryPlan> {
-  const shapeMap = new Map<string, number>()
-  const pronunciation = normalizePhonetic(input.phonetic)
-  const threshold = state.settings.threshold
-  for (const word of Object.values(state.words)) {
-    if (excludedShape?.has(word.id)) continue
-    if (!canMatchShape(input.text, word.text, pronunciation, normalizePhonetic(word.phonetic), threshold)) continue
-    const {score} = wordSimilarity(input.text, word.text, input.phonetic, word.phonetic)
-    if (score >= threshold && score > (shapeMap.get(word.groupId) ?? -1)) shapeMap.set(word.groupId, score)
+export function createEntryPlanner(state: LibraryState, signal: AbortSignal, evidence: EntryEvidence) {
+  const library: { word: Word; spelling: ReturnType<typeof prepareSpelling> }[] = []
+  const byLemma = new Map<string, string>()
+
+  // A draft only appends words during an attempt. Replanning starts with a fresh index.
+  function include(word: Word) {
+    library.push({ word, spelling: prepareSpelling(word) })
+    byLemma.set(normalizeLemma(word.text), word.id)
   }
-  const shape = [...shapeMap].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score)
-  const plan: EntryPlan = { shape, near: [] }
-  try {
-    const senses = await evidence.lookup(input.text)
-    if (signal.aborted) throw new DOMException('Aborted','AbortError')
-    if (!senses.length) return plan
-    const lemma = normalizeLemma(input.text)
-    const byLemma = new Map(Object.values(state.words).map(word => [normalizeLemma(word.text), word.id]))
-    const candidates = senses.map(sense => ({
-      sense, terms: matchingTerms(sense, lemma, byLemma),
-    })).filter(candidate => candidate.terms.length)
-    // Verification can only remove offline candidates, so skip the network when none exist.
-    if (!candidates.length) return plan
-    const supported = state.settings.synonymMode === 'verified'
-      ? await evidence.verify(input.text, signal)
-      : undefined
-    if (signal.aborted) throw new DOMException('Aborted','AbortError')
-    const groupsByWord = new Map<string, string[]>()
-    for (const group of Object.values(state.synonymSets)) {
-      for (const id of group.wordIds) {
-        const groups = groupsByWord.get(id) ?? []
-        groups.push(group.id)
-        groupsByWord.set(id, groups)
-      }
+  Object.values(state.words).forEach(include)
+
+  async function planEntry(
+    input: Pick<Word, 'text' | 'phonetic'>,
+    excludedShape?: ReadonlySet<string>,
+  ): Promise<EntryPlan> {
+    const shapeMap = new Map<string, number>()
+    const spelling = prepareSpelling(input)
+    const threshold = state.settings.threshold
+    for (const { word, spelling: candidate } of library) {
+      if (excludedShape?.has(word.id)) continue
+      const score = shapeScore(spelling, candidate, threshold)
+      if (score > (shapeMap.get(word.groupId) ?? 0)) shapeMap.set(word.groupId, score)
     }
-    const matchesBySense = candidates.map(({sense, terms}) => ({
-      sense,
-      ids: new Set(terms.filter(term => !supported || supported.has(term)).map(term => byLemma.get(term)!)),
-    })).filter(match => match.ids.size)
-    const existing = new Map<string, NearOption>()
-    const newGroups = new Map<string, NearOption>()
-    // Prefer the direct sense when two WordNet entries describe the same members.
-    matchesBySense.sort((a, b) => Number(!!a.sense.related) - Number(!!b.sense.related))
-    for (const {sense, ids} of matchesBySense) {
-      const targets = new Set([...ids].flatMap(id => groupsByWord.get(id) ?? []))
-      const compatible = [...targets].filter(id => state.synonymSets[id].wordIds.every(wid => ids.has(wid)))
-      const note = makeNote(sense, !!supported)
-      if (compatible.length) {
-        for (const groupId of compatible) {
-          if (!existing.has(groupId)) existing.set(groupId, {groupId, ids: [...state.synonymSets[groupId].wordIds], note})
+    const shape = [...shapeMap].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score)
+    const plan: EntryPlan = { shape, near: [] }
+    try {
+      const senses = await evidence.lookup(input.text)
+      signal.throwIfAborted()
+      if (!senses.length) return plan
+      const lemma = normalizeLemma(input.text)
+      const candidates = senses.map(sense => ({
+        sense, terms: matchingTerms(sense, lemma, byLemma),
+      })).filter(candidate => candidate.terms.length)
+      // Verification can only remove offline candidates, so skip the network when none exist.
+      if (!candidates.length) return plan
+      const supported = state.settings.synonymMode === 'verified'
+        ? await evidence.verify(input.text, signal)
+        : undefined
+      signal.throwIfAborted()
+      const groupsByWord = new Map<string, string[]>()
+      for (const group of Object.values(state.synonymSets)) {
+        for (const id of group.wordIds) {
+          const groups = groupsByWord.get(id) ?? []
+          groups.push(group.id)
+          groupsByWord.set(id, groups)
         }
-        continue
       }
-      if (sense.related && matchesBySense.some(match => !match.sense.related && [...ids].every(id => match.ids.has(id)))) continue
-      const key = JSON.stringify([...ids].sort())
-      if (!newGroups.has(key)) newGroups.set(key, {ids: [...ids], note})
+      const matchesBySense = candidates.map(({sense, terms}) => ({
+        sense,
+        ids: new Set(terms.filter(term => !supported || supported.has(term)).map(term => byLemma.get(term)!)),
+      })).filter(match => match.ids.size)
+      const existing = new Map<string, NearOption>()
+      const newGroups = new Map<string, NearOption>()
+      // Prefer the direct sense when two WordNet entries describe the same members.
+      matchesBySense.sort((a, b) => Number(!!a.sense.related) - Number(!!b.sense.related))
+      for (const {sense, ids} of matchesBySense) {
+        const targets = new Set([...ids].flatMap(id => groupsByWord.get(id) ?? []))
+        const compatible = [...targets].filter(id => state.synonymSets[id].wordIds.every(wid => ids.has(wid)))
+        const note = makeNote(sense, !!supported)
+        if (compatible.length) {
+          for (const groupId of compatible) {
+            if (!existing.has(groupId)) existing.set(groupId, {groupId, ids: [...state.synonymSets[groupId].wordIds], note})
+          }
+          continue
+        }
+        if (sense.related && matchesBySense.some(match => !match.sense.related && [...ids].every(id => match.ids.has(id)))) continue
+        const key = JSON.stringify([...ids].sort())
+        if (!newGroups.has(key)) newGroups.set(key, {ids: [...ids], note})
+      }
+      plan.near = [...existing.values(), ...newGroups.values()]
+    } catch(error) {
+      if (signal.aborted) throw error
+      const verified = state.settings.synonymMode === 'verified'
+      plan.nearIssue = verified ? 'verify' : 'offline'
     }
-    plan.near = [...existing.values(), ...newGroups.values()]
-  } catch(error) {
-    if (signal.aborted) throw error
-    const verified = state.settings.synonymMode === 'verified'
-    plan.nearIssue = verified ? 'verify' : 'offline'
+    return plan
   }
-  return plan
+  return { planEntry, include }
 }
 
 // Snapshot only the membership used to warm the network cache. The final plan always uses the live draft.

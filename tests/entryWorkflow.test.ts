@@ -115,3 +115,16 @@ test('manual glosses and missing words use a private draft and cancellation disc
   assert.equal(fresh.actions.getCurrentState().words['new-rose'].source, 'manual')
   assert.deepEqual(submitted, before)
 })
+
+test('later entries can find newly indexed lemmas and extend a group created earlier in this batch', async () => {
+  const { options, actions } = fixture()
+  options.evidence.lookup = async () => [{
+    id: 'still', pos: 'adj', definition: 'still', terms: ['calm', 'peaceful', 'tranquil'],
+  }]
+  const result = await saveEntryBatch(batch('calm', 'peaceful', 'tranquil'), options)
+  assert.equal(result?.synonymGroups, 1)
+  assert.equal(result?.synonymWords, 3)
+  assert.equal(result?.isolated, 0)
+  assert.deepEqual(Object.values(actions.getCurrentState().synonymSets).map(group => group.wordIds),
+    [['new-calm', 'new-peaceful', 'new-tranquil']])
+})

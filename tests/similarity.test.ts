@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canMatchShape, clusterWords, editDistance, normalizePhonetic, wordSimilarity } from '../src/lib/similarity'
+import { clusterWords, editDistance, prepareSpelling, shapeScore, similarityScore } from '../src/lib/similarity'
 
 test('linear-memory edit distance preserves transpositions in both directions', () => {
   assert.equal(editDistance('abdc', 'abcd'), 1)
@@ -9,15 +9,29 @@ test('linear-memory edit distance preserves transpositions in both directions', 
   assert.equal(editDistance('a'.repeat(20000), 'ab'), 19999)
 })
 
-test('shape pruning never excludes valid scores or homophones', () => {
-  const words = ['a', 'abb', 'affluent', 'effluent', 'lethal', 'leather', 'catholic', 'cat', 'a'.repeat(20)]
+test('pruning preserves every qualifying exact score including repeats and the shared prefix boost', () => {
+  const samples = ['a', 'abb', 'affluent', 'effluent', 'lethal', 'leather', 'catholic', 'cat', 'a'.repeat(20),
+    'aaabaaaa', 'baaabaaa', 'shelf', 'shelves', 'co-op', 'café', 'cafe', 'a b', 'a🐈']
+  for (let length = 1; length < 7; length++) {
+    for (let n = 0; n < 2 ** length; n++) samples.push(n.toString(2).padStart(length, '0'))
+  }
+  const words = samples.map(text => prepareSpelling({ text }))
   for (const a of words) for (const b of words) {
-    for (const threshold of [.5, .7, .85, .95]) {
-      if (wordSimilarity(a,b).score >= threshold) assert.equal(canMatchShape(a,b,'','',threshold), true)
+    const exact = similarityScore(a, b)
+    for (const threshold of [.4, .5, .7, .85, .95, exact]) {
+      assert.equal(shapeScore(a, b, threshold), exact >= threshold ? exact : 0)
     }
   }
-  const pronunciation = normalizePhonetic('/səʊ/')
-  assert.equal(canMatchShape('sew', 'so', pronunciation, pronunciation, .95), true)
+})
+
+test('legacy long spelling limits are specific to auto-grouping and exempt identical spellings and sound', () => {
+  const a = prepareSpelling({ text: 'a'.repeat(257) })
+  const b = prepareSpelling({ text: 'a'.repeat(256) + 'b' })
+  assert.ok(similarityScore(a, b, .95) > .95)
+  assert.equal(shapeScore(a, b, .5), 0)
+  assert.equal(shapeScore(a, a, .95), 1)
+  assert.equal(shapeScore(prepareSpelling({ text: 'sew', phonetic: '/səʊ/' }),
+    prepareSpelling({ text: 'so', phonetic: 'ˈsəʊ' }), .95), 1)
 })
 
 test('curated groups retain their precise order and are not joined by a bridging word', () => {

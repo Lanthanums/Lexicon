@@ -4,3 +4,11 @@ export function dayKey(date = new Date()): string {
   const day = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${month}-${day}`
 }
+
+/** Use calendar offsets across daylight saving transitions. Review intervals still use elapsed time. */
+export function localDayStart(timestamp: number, offset = 0) {
+  const date = new Date(timestamp)
+  if (offset) date.setDate(date.getDate() + offset)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
+}

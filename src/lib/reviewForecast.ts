@@ -1,5 +1,5 @@
 import { clampMasteryLevel, MAX_MASTERY_LEVEL, reviewDueAt, scheduleAnswer } from './memorySchedule'
-import { dayKey } from './localCalendar'
+import { dayKey, localDayStart } from './localCalendar'
 import type { WordStats } from '../types/index'
 
 /**
@@ -97,22 +97,9 @@ export function summarizeMastery(
   return distribution
 }
 
-function startOfLocalDay(timestamp: number): number {
-  const date = new Date(timestamp)
-  date.setHours(0, 0, 0, 0)
-  return date.getTime()
-}
-
-function addLocalDays(timestamp: number, days: number): number {
-  const date = new Date(timestamp)
-  date.setDate(date.getDate() + days)
-  date.setHours(0, 0, 0, 0)
-  return date.getTime()
-}
-
 function labelFor(timestamp: number, today: number): string {
   if (timestamp === today) return '今天'
-  if (timestamp === addLocalDays(today, 1)) return '明天'
+  if (timestamp === localDayStart(today, 1)) return '明天'
   const date = new Date(timestamp)
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
@@ -128,22 +115,22 @@ export function buildReviewForecast(
   const now = options.now ?? Date.now()
   const dayCount = Math.max(1, Math.min(14, Math.floor(options.days ?? 7)))
   const ids = wordIds(words)
-  const today = startOfLocalDay(now)
+  const today = localDayStart(now)
 
   const states = ids.map((id) => {
     const level = clampMasteryLevel(stats[id]?.level)
     return { id, level, stat: stats[id], dueAt: reviewDueAt(stats[id]) }
   })
   const scheduledWords = states.filter((state) => state.dueAt !== undefined).length
-  const horizonEnd = addLocalDays(today, dayCount) - 1
+  const horizonEnd = localDayStart(today, dayCount) - 1
   const dueWithinHorizon = states.filter(
     (state) => state.dueAt !== undefined && state.dueAt <= horizonEnd,
   ).length
 
   const days: ForecastDay[] = []
   for (let index = 0; index < dayCount; index++) {
-    const dayStart = addLocalDays(today, index)
-    const dayEnd = addLocalDays(today, index + 1) - 1
+    const dayStart = localDayStart(today, index)
+    const dayEnd = localDayStart(today, index + 1) - 1
     let reviewed = 0
 
     for (const state of states) {

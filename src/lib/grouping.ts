@@ -1,6 +1,6 @@
 import type { DragItem, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
 import { RELATION_KINDS } from '../types'
-import { RELATION_LABELS, coreGloss, userNotes } from './groupNames'
+import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { canMatchShape, normalizePhonetic, wordSimilarity } from './similarity'
 import { readRelation, relationTable, repairRelations, type RelationTarget } from './relations'
 
@@ -45,13 +45,8 @@ export function removeGroupMember(state: LibraryState, ref: GroupRef, wordId: st
   if (!state.words[wordId] || !group.wordIds.includes(wordId)) throw new Error('这个单词已不在本组中')
   consume(state, ref, wordId)
 }
-function groupName(state:LibraryState,kind:GroupKind,ids:string[],name?:string):string {
-  if(name?.trim())return name.trim().replace(/^(?:形近组|近义组|自定义组)\s*[·•:：]?\s*/,'').replace(/\s*[·•]\s*近义词\s*$/,'')
-  return kind==='synonym'?(ids.map(id=>coreGloss(state.words[id].gloss)).find(Boolean)||'未命名'):''
-}
 function write(state:LibraryState,kind:GroupKind,id:string,ids:string[],source:Partial<SynonymSet&WordGroup>) {
-  const derived=groupName(state,kind,ids,source.name)
-  const name=source.nameSource==='auto' && source.name ? (coreGloss(derived)||groupName(state,kind,ids)) : derived
+  const name = storedGroupName(state, kind, ids, source)
   const common={id,wordIds:[...new Set(ids)],createdAt:source.createdAt??Date.now(),notes:source.notes??'',provenance:source.provenance}
   if(kind==='shape')state.groups[id]={...common,name:name||undefined,manual:true,kind:'confusable'}
   else {

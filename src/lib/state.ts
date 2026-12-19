@@ -1,3 +1,4 @@
+import { isWordNetSource } from './groupNames'
 import { reconcileRelations } from './relations'
 import { SHAPE_THRESHOLD } from './similarity'
 import type { ArchivedRelation, LibraryState, Word, WordGroup, WordStats, SynonymSet } from '../types/index'
@@ -46,7 +47,7 @@ export function normalizeState(value: unknown, defaults: LibraryState, reconcile
     if (!validId(id) || !record(g) || g.id !== id || typeof g.name !== 'string' || typeof g.notes !== 'string' || !finite(g.createdAt) ||
       !Array.isArray(g.wordIds) || !g.wordIds.every(w => typeof w === 'string' && Object.hasOwn(words, w))) throw new Error('近义词群关系错误')
     validateExtra(g)
-    const legacySource = typeof g.notes === 'string' && /^来源[：:]\s*Open English WordNet/.test(g.notes)
+    const legacySource = isWordNetSource(g.notes)
     synonymSets[id] = { ...g, ...(legacySource ? {notes:'', provenance:g.provenance ?? g.notes, nameSource:g.nameSource ?? 'auto'} : {}), wordIds: [...new Set(g.wordIds)] } as unknown as SynonymSet
   }
   const customSets: NonNullable<LibraryState['customSets']> = {}

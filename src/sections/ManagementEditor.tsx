@@ -16,11 +16,11 @@ import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
 import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
 import { wordSimilarity } from '@/lib/similarity'
-import { RELATION_LABELS, groupTitle, userNotes } from '@/lib/groupNames'
+import { RELATION_LABELS, editableName, groupTitle, userNotes } from '@/lib/groupNames'
 import type { WordRelations } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
 import { readRelation, type RelationTarget } from '@/lib/relations'
-import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word, type WordMeaning } from '@/types'
+import { RELATION_KINDS, type GroupKind, type GroupRef, type Word, type WordMeaning } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -62,16 +62,6 @@ export interface ManagementEditorProps {
 }
 
 type WordField = keyof WordEdit
-type GroupRecord = { id: string; name?: string; notes?: string; wordIds: string[]; nameSource?: 'auto' | 'manual' }
-
-const KIND_PREFIX = /^(?:形近组|近义组|近义词群|自定义组)\s*[·•:：-]?\s*/
-
-/** Only a name the person typed belongs in the field; derived titles stay a placeholder. */
-function editableName(group: GroupRecord | undefined): string {
-  const name = group?.name?.trim() ?? ''
-  if (!name || group?.nameSource === 'auto' || /[·•]\s*近义词(?:群|组)?\s*$/.test(name)) return ''
-  return name.replace(KIND_PREFIX, '')
-}
 
 interface EditorDraft {
   name: string
@@ -83,16 +73,6 @@ interface EditorDraft {
 }
 
 const CANDIDATE_LIMIT = 80
-
-function safeGroupTitle(state: LibraryState, ref: GroupRef): string {
-  try {
-    return groupTitle(state, ref)
-  } catch {
-    if (ref.kind === 'isolated') return state.words[ref.id]?.text ?? '独立单词'
-    const group = readRelation(state, ref)
-    return group?.name?.trim() || `${RELATION_LABELS[ref.kind]} · ${group?.wordIds.map(id => state.words[id]?.text).filter(Boolean).join(' / ') || '未命名'}`
-  }
-}
 
 function membershipsOf(relation?: WordRelations): GroupKind[] {
   if (!relation) return []
@@ -269,14 +249,14 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     : sourceMissing
       ? '该关系组'
       : initialGroup
-        ? `「${safeGroupTitle(state, { kind: target.kind as GroupKind, id: target.id as string })}」`
+        ? `「${groupTitle(state, { kind: target.kind, id: initialGroup.id })}」`
         : `「${draft.name.trim() || RELATION_LABELS[draft.kind]}」`
 
   const singleWorkspace=draft.ids.length===1 && (target.kind==='isolated'||ownMembershipChange)
   const headerTitle = singleWorkspace ? `管理「${state.words[draft.ids[0]]?.text??'单词'}」` : sourceMissing
     ? '关系已不存在'
     : initialGroup
-      ? safeGroupTitle(state, { kind: target.kind as GroupKind, id: target.id as string })
+      ? groupTitle(state, { kind: target.kind, id: initialGroup.id })
       : target.kind === 'isolated'
         ? `管理「${anchorWord?.text ?? '单词'}」`
         : `新建${RELATION_LABELS[draft.kind]}`

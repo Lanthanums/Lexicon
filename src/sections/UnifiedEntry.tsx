@@ -6,7 +6,7 @@ import {planEntry,prefetchEntry,isTie,type EntryEvidence,type EntryPlan} from '@
 import {createEntryEvidence} from '@/platform/synonyms'
 import {indexEntryWords,insertPlanned,type EntryInput} from '@/lib/batchEntry'
 import {parseEntries} from '@/lib/entryText'
-import {groupTitle} from '@/lib/groupNames'
+import { groupTitle, titleWithoutKind } from '@/lib/groupNames'
 import type {LibraryState} from '@/types'
 import {Plus} from '@/components/ui/icons'
 import {Button} from '@/components/ui/button'
@@ -169,7 +169,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       const multiple = prepared.filter(({id}) => (nearCounts.get(id) ?? 0) > 1)
       const synonymDetail = nearGroups.length === 0 ? '' : prepared.length === 1
         ? `「${prepared[0].input.text}」已加入 ${nearGroups.length} 个近义组：${summarize(nearGroups.map(group =>
-          groupTitle(saved, {kind: 'synonym', id: group.id}).replace(/^近义组 · /, '')))}`
+          titleWithoutKind(groupTitle(saved, {kind: 'synonym', id: group.id}))))}`
         : `${nearCounts.size} 个词已加入 ${nearGroups.length} 个近义组${multiple.length ? `，含 ${summarize(multiple.map(({id, input}) =>
           `「${input.text}」加入 ${nearCounts.get(id)} 组`))}` : ''}`
       const repeated = duplicates.length + batch.repeated

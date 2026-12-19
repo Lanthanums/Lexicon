@@ -1,6 +1,7 @@
+import { EMPTY } from '../src/lib/libraryDefaults'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {coreGloss,synonymName,userNotes} from '../src/lib/groupNames'
+import {coreGloss,synonymName,userNotes,editableName,cardHeading,storedGroupName,titleWithoutKind} from '../src/lib/groupNames'
 import type {Word} from '../src/types/index'
 const gloss='（尤指《圣经》中耶稣所讲的）（道德或宗教）寓言'
 const word:Word={id:'p',text:'parable',gloss,meanings:[],groupId:'p',addedAt:1,source:'api'}
@@ -15,4 +16,26 @@ test('nested balanced qualifiers and POS prefixes are handled; unmatched prefixe
  assert.equal(synonymName('旅行中的表达',[word],'manual'),'近义组 · 旅行中的表达')
  assert.equal(userNotes('来源：Open English WordNet 2025 · id\n义项：example'),'')
  assert.equal(userNotes('来源：我的课堂笔记'),'来源：我的课堂笔记')
+})
+
+test('cards and editor hide generated names while preserving the manual title', () => {
+  const title = '近义组 · 最新释义'
+  for (const group of [undefined, { name: '自动', nameSource: 'auto' as const }, { name: '寓言 • 近义词群' }]) {
+    assert.equal(editableName(group), '')
+    assert.equal(cardHeading(group, title), '')
+  }
+  const manual = { name: '  近义词群：最新释义 ' }
+  assert.equal(editableName(manual), '最新释义')
+  assert.equal(cardHeading(manual, title), '最新释义')
+  assert.equal(titleWithoutKind('近义组长'), '近义组长')
+  assert.equal(titleWithoutKind('自定义组 · 近义组长'), '近义组长')
+})
+
+test('stored labels retain historical punctuation and fallback behavior independently of display', () => {
+  const state = { ...EMPTY, words: { p: word } }
+  assert.equal(storedGroupName(state, 'synonym', ['p'], {}), '寓言')
+  assert.equal(storedGroupName(state, 'shape', ['p'], {}), '')
+  assert.equal(storedGroupName(state, 'custom', ['p'], { name: '自定义组-词组' }), '-词组')
+  assert.equal(storedGroupName(state, 'synonym', ['p'], { name: '近义词群：标题' }), '近义词群：标题')
+  assert.equal(storedGroupName(state, 'synonym', ['p'], { name: '近义组：称呼 · 近义词' }), '称呼')
 })

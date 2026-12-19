@@ -1,5 +1,5 @@
 import type {LibraryState, Word} from '../types/index'
-import {coreGloss} from './groupNames'
+import { firstCoreGloss } from './groupNames'
 import type {EntryPlan} from './entryPlan'
 import { normalizeEntryText } from './entryText'
 
@@ -42,7 +42,7 @@ export function insertPlanned(draft:LibraryState,input:EntryInput,plan:EntryPlan
       newGroupCount++
       sid = newGroupCount === 1 ? prefix : `${prefix}-${newGroupCount}`
     } while (Object.hasOwn(draft.synonymSets, sid))
-    const name = option.ids.map(wid => coreGloss(draft.words[wid].gloss)).find(Boolean) || coreGloss(input.gloss)
+    const name = firstCoreGloss([...option.ids.map(wid => draft.words[wid]), draft.words[id]])
     draft.synonymSets[sid] = {id:sid,name,nameSource:'auto',notes:'',provenance:option.note,wordIds:[...option.ids,id],createdAt:now}
   }
   const activity=draft.activity[date]??{added:0,reviewed:0}

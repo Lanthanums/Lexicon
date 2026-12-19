@@ -3,7 +3,7 @@ import {
   finishRound, masteryResults, meaningOf, questionIsStale, quizPool,
   type AnswerRec, type Question, type RoundConfig, type RoundHistory,
 } from '@/lib/quizRound'
-import {groupTitle} from '@/lib/groupNames'
+import { groupTitle, titleWithoutKind } from '@/lib/groupNames'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
 import type { QuizMode } from '@/types'
@@ -714,7 +714,7 @@ export default function Quiz({
             </div>
           ) : q.mode === 'synonym' ? (
             <div className="quiz-prompt-text">
-              <p className="quiz-headline-lg">{q.prompt.replace(/^近义组\s*·\s*/, '')}</p>
+              <p className="quiz-headline-lg">{titleWithoutKind(q.prompt)}</p>
             </div>
           ) : (
             <GlossPrompt gloss={q.prompt} meanings={liveWord?.meanings} />

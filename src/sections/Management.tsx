@@ -9,7 +9,7 @@ import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibrarySt
 import {deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
 import {needsDefinitionRetry,retryDefinition} from '@/platform/dictionary'
-import {RELATION_LABELS,groupTitle} from '@/lib/groupNames'
+import {RELATION_LABELS,cardHeading,groupTitle} from '@/lib/groupNames'
 import {RelationTag} from './RelationTag'
 import {hasCachedSynonymEvidence} from '@/platform/synonyms'
 import UnifiedEntry from '@/sections/UnifiedEntry'
@@ -51,8 +51,6 @@ function Highlight({text,query}:{text:string;query:string}){
  }
  return parts.length ? <>{parts}{text.slice(from)}</> : <>{text}</>
 }
-/** The tag already names the relation, so the card heading drops the repeated prefix. */
-const cardLabel = (name: string) => name.replace(/^(?:形近组|近义组|自定义组)\s*·\s*/, '')
 function PageControls({page,count,onChange}:{page:number;count:number;onChange:(page:number)=>void}) {
  const pages = Math.ceil(count / PAGE_SIZE)
  return <div className="flex items-center justify-center gap-3 py-2" aria-label="分页">
@@ -485,9 +483,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
  function renderCard(card:ManagementCard){
   const ref:GroupRef={kind:card.kind,id:card.id}
   const hint=editHint===key(ref),isSource=drag&&!drag.wordId&&key(drag.ref)===key(ref)
-  const group=card.kind==='isolated'?null:readRelation(state,ref)
-  const title=group?.name?.trim() && !('nameSource' in group && group.nameSource==='auto') &&
-    !/[·•]\s*近义词(?:群|组)?\s*$/.test(group.name) ? cardLabel(card.name) : ''
+  const title = cardHeading(readRelation(state, ref), card.name)
   return <article key={key(ref)} data-card-id={card.id} data-card-kind={card.kind} draggable={!practice || card.id==='guide-shape'}
    onDragStart={event=>startDrag(event,{ref})} onDragEnd={endDrag}
    onDragEnter={event=>dragOver(event,ref)} onDragOver={event=>dragOver(event,ref)} onDrop={event=>drop(event,ref)}

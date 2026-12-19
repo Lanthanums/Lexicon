@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import {
-  editableWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
+  editableWord, inspectManagementDraft, moveMember, openManagementDraft, pruneMissingWords,
   removeDraftMember, restoreDraftMember, saveManagementEdits,
 } from '../src/lib/managementEdits'
 
@@ -87,4 +87,17 @@ test('deletions clear member fields and ratings, and unchanged automatic titles 
   saveManagementEdits(state, { ...original, notes: '新笔记' })
   assert.equal(state.synonymSets.group.nameSource, 'auto')
   assert.equal(state.synonymSets.group.notes, '新笔记')
+})
+
+test('row-relative moves agree in both directions and ignore a vanished target', () => {
+  const ids = ['a', 'b', 'c', 'd']
+  assert.deepEqual(moveMember(ids, 'a', 'c', false), ['b', 'a', 'c', 'd'])
+  assert.deepEqual(moveMember(ids, 'a', 'c', true), ['b', 'c', 'a', 'd'])
+  assert.deepEqual(moveMember(ids, 'd', 'b', true), ['a', 'b', 'd', 'c'])
+  assert.deepEqual(moveMember(ids, 'd', 'a', false), ['d', 'a', 'b', 'c'])
+  assert.equal(moveMember(ids, 'c', 'c', false), ids)
+  assert.equal(moveMember(ids, 'c', 'b', true), ids)
+  assert.equal(moveMember(ids, 'b', 'missing', true), ids)
+  assert.equal(moveMember(ids, 'missing', 'c', false), ids)
+  assert.deepEqual(ids, ['a', 'b', 'c', 'd'])
 })

@@ -79,6 +79,18 @@ export function pruneMissingWords(draft: EditorDraft, words: LibraryState['words
   return { ...draft, ids: draft.ids.filter(id => !!words[id]), ...discardWordFields(draft, missing) }
 }
 
+/** Insert relative to a live row. Moving the source also shifts any following destination. */
+export function moveMember(ids: string[], source: string, target: string, after: boolean) {
+  const from = ids.indexOf(source), anchor = ids.indexOf(target)
+  if (from < 0 || anchor < 0 || from === anchor) return ids
+  const to = anchor + (after ? 1 : 0) - (from < anchor ? 1 : 0)
+  if (from === to) return ids
+  const next = [...ids]
+  next.splice(from, 1)
+  next.splice(to, 0, source)
+  return next
+}
+
 /** Local removals are still unsaved. Persisted detachments and deletions change the discard baseline immediately. */
 export function removeDraftMember(draft: EditorDraft, id: string, operation: 'local' | 'detach' | 'delete'): EditorDraft {
   const ids = draft.ids.filter(current => current !== id)

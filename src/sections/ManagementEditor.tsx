@@ -1,5 +1,6 @@
+import { useMemberOrder } from '@/hooks/useMemberOrder'
 import { clampMasteryLevel } from '@/lib/memorySchedule'
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   CircleMinus,
@@ -197,18 +198,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? (target.kind==='isolated'?target.id:null))
   const [discardOpen, setDiscardOpen] = useState(false)
   const [announce, setAnnounce] = useState('')
-  const [armedId, setArmedId] = useState<string | null>(null)
-  const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [overId, setOverId] = useState<string | null>(null)
-
-  const pressTimer = useRef<number | null>(null)
   const addSearch = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const pressPointerType = useRef<string>('mouse')
-  const armedRef = useRef<string | null>(null)
-  const draggingRef = useRef(false)
-  const dragSourceRef = useRef<string | null>(null)
-  const touchDragRef = useRef<{ source: string; over: string | null; after: boolean } | null>(null)
 
   const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word),
     [draft.ids, state.words])
@@ -249,10 +240,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty, guided])
 
-  useEffect(() => () => {
-    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current)
-  }, [])
-
   function requestClose() {
     if (dirty && !guided) setDiscardOpen(true)
     else onClose()
@@ -280,136 +267,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     updateWordEdit(word, 'meanings', meanings)
   }
 
-  function announceOrder(ids: string[]) {
+  const order = useMemberOrder(draft.ids, ids => {
+    setDraft(current => ({ ...current, ids }))
     const names = ids.map(id => state.words[id]?.text).filter(Boolean)
     setAnnounce(`顺序已更新：${names.join('、')}`)
-  }
-
-  function moveBy(wordId: string, direction: -1 | 1) {
-    const from = draft.ids.indexOf(wordId)
-    const to = from + direction
-    if (from < 0 || to < 0 || to >= draft.ids.length) {
-      if (from >= 0) setAnnounce(direction < 0 ? '已经是第一位' : '已经是最后一位')
-      return
-    }
-    const ids = [...draft.ids]
-    ;[ids[from], ids[to]] = [ids[to], ids[from]]
-    setDraft(current => ({ ...current, ids }))
-    announceOrder(ids)
-  }
-
-  function reorderTo(sourceId: string, insertIndex: number) {
-    const from = draft.ids.indexOf(sourceId)
-    if (from < 0) return
-    let to = insertIndex
-    if (from < to) to -= 1
-    to = Math.max(0, Math.min(draft.ids.length - 1, to))
-    if (to === from) {
-      setAnnounce('顺序未改变')
-      return
-    }
-    const ids = [...draft.ids]
-    ids.splice(from, 1)
-    ids.splice(to, 0, sourceId)
-    setDraft(current => ({ ...current, ids }))
-    announceOrder(ids)
-  }
-
-  function clearPressTimer() {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current)
-      pressTimer.current = null
-    }
-  }
-
-  function startPress(word: Word, pointerType: string) {
-    clearPressTimer()
-    pressPointerType.current = pointerType
-    const arm = () => {
-      armedRef.current = word.id
-      setArmedId(word.id)
-      if (pointerType === 'touch') {
-        touchDragRef.current = { source: word.id, over: null, after: false }
-        setAnnounce(`已按住「${word.text}」。拖动可排序，按上下方向键也可以调整顺序。`)
-      }
-    }
-    // A mouse or pen drags straight from the handle. Touch keeps a short hold so a
-    // swipe over the handle still scrolls the list.
-    if (pointerType === 'touch') pressTimer.current = window.setTimeout(arm, 200)
-    else arm()
-  }
-
-  function endPress() {
-    clearPressTimer()
-    if (!draggingRef.current) {
-      armedRef.current = null
-      setArmedId(null)
-    }
-  }
-
-  function pointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (pressPointerType.current === 'mouse' || !touchDragRef.current) return
-    const element = document.elementFromPoint(event.clientX, event.clientY)
-    const row = element?.closest<HTMLElement>('[data-editor-row-id]')
-    if (!row) return
-    const id = row.dataset.editorRowId ?? null
-    if (!id) return
-    const rect = row.getBoundingClientRect()
-    touchDragRef.current = { ...touchDragRef.current, over: id, after: event.clientY > rect.top + rect.height / 2 }
-    setOverId(id)
-  }
-
-  function pointerUp() {
-    const touchDrag = touchDragRef.current
-    clearPressTimer()
-    if (touchDrag?.over) {
-      const targetIndex = draft.ids.indexOf(touchDrag.over) + (touchDrag.after ? 1 : 0)
-      if (targetIndex >= 0) reorderTo(touchDrag.source, targetIndex)
-    }
-    touchDragRef.current = null
-    setOverId(null)
-    if (!draggingRef.current) {
-      armedRef.current = null
-      setArmedId(null)
-    }
-  }
-
-  function dragStart(event: ReactDragEvent<HTMLButtonElement>, word: Word) {
-    if (armedRef.current !== word.id) {
-      event.preventDefault()
-      return
-    }
-    draggingRef.current = true
-    dragSourceRef.current = word.id
-    setDraggingId(word.id)
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', word.id)
-  }
-
-  function dragEnd() {
-    draggingRef.current = false
-    armedRef.current = null
-    dragSourceRef.current = null
-    setDraggingId(null)
-    setOverId(null)
-    setArmedId(null)
-  }
-
-  function dropOn(event: ReactDragEvent<HTMLLIElement>, word: Word) {
-    event.preventDefault()
-    const source = dragSourceRef.current ?? draggingId ?? armedId
-    if (!source) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const after = event.clientY > rect.top + rect.height / 2
-    const insertIndex = draft.ids.indexOf(word.id) + (after ? 1 : 0)
-    reorderTo(source, insertIndex)
-    draggingRef.current = false
-    armedRef.current = null
-    dragSourceRef.current = null
-    setDraggingId(null)
-    setOverId(null)
-    setArmedId(null)
-  }
+  }, setAnnounce)
 
   function save() {
     if (sourceMissing) {
@@ -511,12 +373,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     return <span className="member-chip" key={word.id}>
       <button type="button" className="font-word truncate" data-hint-overflow="" data-hint={word.text} aria-label={`编辑「${word.text}」`}
         onClick={() => inspectMember(word.id)}
-        onKeyDown={event => {
-          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            event.preventDefault()
-            moveBy(word.id, event.key === 'ArrowUp' ? -1 : 1)
-          }
-        }}>{word.text}</button>
+        onKeyDown={event => order.onKeyDown(event, word.id)}>{word.text}</button>
       {!anchor && !(persisted && draft.ids.length === 1) && (persisted
         ? <ConfirmManagement title={`从${groupLabel}移出「${word.text}」？`} description="保留单词与学习记录。"
             successMessage={`已从${groupLabel}移出「${word.text}」`} confirmText="移出本组" onConfirm={remove}>{close}</ConfirmManagement>
@@ -543,23 +400,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
           return (
             <li
               key={word.id}
-              data-editor-row-id={word.id}
-              data-dragging={draggingId === word.id ? 'true' : 'false'}
-              data-over={overId === word.id && draggingId !== word.id ? 'true' : 'false'}
+              {...order.rowProps(word.id)}
               className="management-editor-row min-w-0"
               aria-posinset={index + 1}
               aria-setsize={selectedWords.length}
-              onDragOver={event => {
-                event.preventDefault()
-                event.dataTransfer.dropEffect = 'move'
-                setOverId(word.id)
-              }}
-              onDragLeave={event => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setOverId(current => current === word.id ? null : current)
-                }
-              }}
-              onDrop={event => dropOn(event, word)}
             >
               <div className="flex min-w-0 items-start gap-2 py-3 sm:gap-3">
                 <button
@@ -567,25 +411,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                   className="management-grip mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   disabled={practice?.id === 'mastery'}
                   draggable={practice?.id !== 'mastery'}
-                  data-armed={armedId === word.id ? 'true' : 'false'}
+                  {...order.handleProps(word)}
                   aria-label={`拖动「${word.text}」排序，或按上下方向键调整`}
                   data-hint="拖动排序；方向键也可排序"
-                  onPointerDown={event => {
-                    if (event.button !== 0) return
-                    startPress(word, event.pointerType || 'mouse')
-                  }}
-                  onPointerUp={pointerUp}
-                  onPointerMove={pointerMove}
-                  onPointerCancel={() => { touchDragRef.current = null; armedRef.current = null; endPress(); setOverId(null) }}
-                  onPointerLeave={() => { if (!armedRef.current) endPress() }}
-                  onKeyDown={event => {
-                    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                      event.preventDefault()
-                      moveBy(word.id, event.key === 'ArrowUp' ? -1 : 1)
-                    }
-                  }}
-                  onDragStart={event => dragStart(event, word)}
-                  onDragEnd={dragEnd}
                 >
                   <Menu className="size-4" />
                 </button>

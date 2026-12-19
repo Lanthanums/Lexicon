@@ -281,6 +281,22 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
   const dialog = page.getByRole('dialog')
+  const rows = () => dialog.locator('[data-editor-row-id]').evaluateAll(items => items.map(item => item.dataset.editorRowId))
+  const grip = dialog.locator('[data-editor-row-id="adapt"] .management-grip')
+  const over = dialog.locator('[data-editor-row-id="adept"]')
+  await grip.hover()
+  for (const end of ['pointercancel', 'pointerup']) {
+    await grip.dispatchEvent('pointerdown', { pointerType: 'touch', button: 0 })
+    await dialog.locator('.management-grip[data-armed=true]').waitFor()
+    const box = await over.boundingBox()
+    assert.ok(box)
+    await grip.dispatchEvent('pointermove', { pointerType: 'touch', clientX: box.x + 25, clientY: box.y + box.height - 5 })
+    await grip.dispatchEvent(end, { pointerType: 'touch' })
+    await dialog.locator('.management-grip[data-armed=true]').waitFor({ state: 'hidden' })
+    assert.deepEqual(await rows(), end === 'pointercancel' ? ['adapt', 'adept', 'adopt'] : ['adept', 'adapt', 'adopt'])
+  }
+  await grip.press('ArrowUp')
+  assert.deepEqual(await rows(), ['adapt', 'adept', 'adopt'])
   const operation = async (text, title) => {
     await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
     const popover = page.locator('[data-slot=popover-content]')
@@ -300,7 +316,7 @@ await withBrowser(async (page, origin) => {
     const word = state.words.adapt
     return word && word.groupId !== 'g' && state.groups[word.groupId]?.wordIds.length === 1
   })
-  assert.deepEqual(await dialog.locator('[data-editor-row-id]').evaluateAll(rows => rows.map(row => row.dataset.editorRowId)), ['adopt'])
+  assert.deepEqual(await rows(), ['adopt'])
   assert.ok(await dialog.getByRole('button', { name: '保存词条' }).isEnabled())
 })
-console.log('A conflicting delete undo recovers the word independently without rejoining the open group draft.')
+console.log('Touch cancellation, touch release and keyboard ordering passed. A conflicting delete undo recovers the word independently without rejoining the open group draft.')

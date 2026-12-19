@@ -161,3 +161,57 @@ test('prefetch and planning share eligibility for the batch synonym source', asy
   const plan = await createEntryPlanner(state, signal, evidence).planEntry({ text: 'tranquil' })
   assert.deepEqual(plan.near.map(option => option.ids), [['calm']])
 })
+
+test('later senses see appended and extended groups in table order, even when evidence ordered them differently', async () => {
+  const state = fixture()
+  state.synonymSets['near-quiet'] = {
+    id: 'near-quiet', name: 'second', notes: '', createdAt: 1, wordIds: ['balm', 'tranquill'],
+  }
+  const first = ['calm', 'serene', 'unagitated']
+  const second = ['balm', 'tranquill']
+  const evidence = {
+    lookup: async (text: string) => (text === 'quiet'
+      ? [second, first, ['balm']]
+      : [['quiet', ...second, ...first]]
+    ).map((terms, i) => ({ id: 'sense-' + i, terms: [text, ...terms], pos: 'adj', definition: 'demo' })),
+    verify: async () => new Set<string>(),
+  }
+  const signal = new AbortController().signal
+  const planner = createEntryPlanner(state, signal, evidence)
+  const input = { text: 'quiet', gloss: '安静', meanings: [], source: 'api' as const }
+  const plan = await planner.planEntry(input)
+  assert.deepEqual(plan.near.map(group => group.groupId), ['near-quiet', 's', undefined])
+  const added = insertPlanned(state, { input, plan, shapeId: '', id: 'quiet', now: 11, date: '2026-11-15' })
+  assert.equal(added.duplicate, false)
+  planner.include(state.words.quiet, added.nearGroupIds)
+  const next = await planner.planEntry({ text: 'hushed' })
+  assert.deepEqual(next.near.map(group => group.groupId), ['s', 'near-quiet', 'near-quiet-2'])
+  assert.deepEqual(next, await createEntryPlanner(state, signal, evidence).planEntry({ text: 'hushed' }))
+})
+
+test('each planning attempt indexes the live synonym table only once, after verification finds a candidate', async () => {
+  const state = fixture()
+  state.settings.synonymMode = 'verified'
+  let scans = 0
+  state.synonymSets = new Proxy(state.synonymSets, {
+    ownKeys(table) { scans++; return Reflect.ownKeys(table) },
+  })
+  const terms = ['calm', 'serene', 'unagitated']
+  const evidence = {
+    lookup: async (text: string) => [{ id: 'test', terms: [text, ...terms], pos: 'adj', definition: 'demo' }],
+    verify: async (text: string) => new Set(text === 'miss' ? [] : terms),
+  }
+  const signal = new AbortController().signal
+  const planner = createEntryPlanner(state, signal, evidence)
+  await planner.planEntry({ text: 'miss' })
+  assert.equal(scans, 0)
+  for (const text of ['hushed', 'quiet', 'still']) {
+    const plan = await planner.planEntry({ text })
+    assert.equal(plan.near[0].groupId, 's')
+  }
+  assert.equal(scans, 1)
+  delete state.synonymSets.s
+  const next = await createEntryPlanner(state, signal, evidence).planEntry({ text: 'tranquil' })
+  assert.equal(scans, 2)
+  assert.equal(next.near[0].groupId, undefined)
+})

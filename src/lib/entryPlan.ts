@@ -25,16 +25,52 @@ export interface EntryPlan {
 }
 export const isTie = (items: {score:number}[]) => items.length > 1 && items[0].score-items[1].score <= .05
 
+// A planning attempt only appends words and synonym groups. A new attempt gets a fresh index.
+function indexSynonyms(groups: LibrarySnapshot['synonymSets']) {
+  const byWord = new Map<string, string[]>()
+  const order = new Map<string, number>()
+
+  function link(wordId: string, groupId: string) {
+    const ids = byWord.get(wordId)
+    if (ids) ids.push(groupId)
+    else byWord.set(wordId, [groupId])
+  }
+
+  function addGroup(groupId: string) {
+    order.set(groupId, order.size)
+    for (const wordId of groups[groupId].wordIds) link(wordId, groupId)
+  }
+  Object.keys(groups).forEach(addGroup)
+
+  return {
+    groupsFor: (wordId: string) => byWord.get(wordId) ?? [],
+    include(wordId: string, groupIds: readonly string[]) {
+      for (const id of groupIds) {
+        if (order.has(id)) link(wordId, id)
+        else addGroup(id)
+      }
+      // Sense order may differ from the library's group order for the new word.
+      byWord.get(wordId)?.sort((a, b) => order.get(a)! - order.get(b)!)
+    },
+  }
+}
+
 export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, evidence: EntryEvidence) {
   const library: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] = []
   const byLemma = new Map<string, string>()
 
-  // A draft only appends words during an attempt. Replanning starts with a fresh index.
-  function include(word: WordSnapshot) {
+  let synonyms: ReturnType<typeof indexSynonyms> | undefined
+
+  function addWord(word: WordSnapshot) {
     library.push({ word, spelling: prepareSpelling(word) })
     byLemma.set(normalizeLemma(word.text), word.id)
   }
-  Object.values(state.words).forEach(include)
+  Object.values(state.words).forEach(addWord)
+
+  function include(word: WordSnapshot, nearGroupIds: readonly string[]) {
+    addWord(word)
+    synonyms?.include(word.id, nearGroupIds)
+  }
 
   async function planEntry(
     input: Pick<WordSnapshot, 'text' | 'phonetic'>,
@@ -64,24 +100,18 @@ export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, 
         ? await evidence.verify(input.text, signal)
         : undefined
       signal.throwIfAborted()
-      const groupsByWord = new Map<string, string[]>()
-      for (const group of Object.values(state.synonymSets)) {
-        for (const id of group.wordIds) {
-          const groups = groupsByWord.get(id) ?? []
-          groups.push(group.id)
-          groupsByWord.set(id, groups)
-        }
-      }
       const matchesBySense = candidates.map(({sense, terms}) => ({
         sense,
         ids: new Set(terms.filter(term => !supported || supported.has(term)).map(term => byLemma.get(term)!)),
       })).filter(match => match.ids.size)
+      if (!matchesBySense.length) return plan
+      synonyms ??= indexSynonyms(state.synonymSets)
       const existing = new Map<string, NearOption>()
       const newGroups = new Map<string, NearOption>()
       // Prefer the direct sense when two WordNet entries describe the same members.
       matchesBySense.sort((a, b) => Number(!!a.sense.related) - Number(!!b.sense.related))
       for (const {sense, ids} of matchesBySense) {
-        const targets = new Set([...ids].flatMap(id => groupsByWord.get(id) ?? []))
+        const targets = new Set([...ids].flatMap(synonyms.groupsFor))
         const compatible = [...targets].filter(id => state.synonymSets[id].wordIds.every(wid => ids.has(wid)))
         const note = makeNote(sense, !!supported)
         if (compatible.length) {

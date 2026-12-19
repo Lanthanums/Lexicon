@@ -43,7 +43,7 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
   const { id, input, plan, shapeId, now, date } = entry
   const text = normalizeEntryText(input.text)
   const existing = words.get(text)
-  if (existing) return { id: existing.id, duplicate: true }
+  if (existing) return { id: existing.id, duplicate: true as const }
   const groupId = shapeId || 'single-' + id
   if (shapeId && !draft.groups[shapeId]) throw new Error('词库已发生变化，请重新确认归组')
   for (const option of plan.near) {
@@ -57,11 +57,13 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
   words.set(text, draft.words[id])
   draft.groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: now }
   draft.groups[groupId].wordIds.push(id)
+  const nearGroupIds: string[] = []
   let newGroupCount = 0
   for (const option of plan.near) {
     if (option.groupId) {
       const group = draft.synonymSets[option.groupId]
       group.wordIds = [...new Set([...group.wordIds, id])]
+      nearGroupIds.push(group.id)
       continue
     }
     const prefix = 'near-' + id
@@ -70,6 +72,7 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
       newGroupCount++
       sid = newGroupCount === 1 ? prefix : `${prefix}-${newGroupCount}`
     } while (Object.hasOwn(draft.synonymSets, sid))
+    nearGroupIds.push(sid)
     const wordIds = [...option.ids, id]
     const name = firstCoreGloss(wordIds.map(wid => draft.words[wid]))
     draft.synonymSets[sid] = {
@@ -79,7 +82,7 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
   const activity = draft.activity[date] ?? { added: 0, reviewed: 0 }
   draft.activity[date] = { ...activity, added: activity.added + 1 }
   if (draft.learning.enabled) draft.learning.addCount++
-  return { id, duplicate: false }
+  return { id, duplicate: false as const, nearGroupIds }
 }
 
 function reviewCandidates(plan: EntryPlan, draft: LibraryState): Candidate[] {
@@ -183,8 +186,12 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
         if (!shapeId) excludedShape.add(id)
       }
       const entry = { id, input, plan, shapeId, now: batch.startedAt + index, date: batch.date }
-      insertPlanned(draft, entry, words)
-      planner.include(draft.words[id])
+      const added = insertPlanned(draft, entry, words)
+      if (added.duplicate) {
+        duplicates.push(added.id)
+        continue
+      }
+      planner.include(draft.words[id], added.nearGroupIds)
       entries.push(entry)
     }
 

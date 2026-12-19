@@ -46,6 +46,62 @@ test('each provider has one current snapshot, synchronous results, isolated subs
   assert.equal(renders, 3)
 })
 
+test('published snapshots and references retained by edits cannot change between notifications', () => {
+  const source = fixture()
+  const { actions, subscribe } = createLibrarySession(source, feedback())
+  const { getCurrentState, managementTransaction, recordAnswers } = actions
+  const onChange = mock.fn()
+  subscribe(onChange)
+  const original = getCurrentState()
+  source.words.a.gloss = 'outside'
+  assert.equal(original.words.a.gloss, '能够')
+  assert.equal(Reflect.set(original.words.a, 'gloss', 'outside'), false)
+  assert.equal(Reflect.deleteProperty(original.groups.g.wordIds, '0'), false)
+  assert.equal(onChange.mock.callCount(), 0)
+
+  const { value, undo } = managementTransaction(draft => {
+    draft.words.a.gloss = '能'
+    draft.words.a.meanings = [{ pos: 'adj', en: 'capable' }]
+    Object.freeze(draft.words.a.meanings)
+    return draft.words.a
+  })
+  assert.equal(Reflect.set(value, 'gloss', 'outside'), false)
+  assert.equal(Reflect.set(value.meanings[0], 'en', 'outside'), false)
+  assert.equal(getCurrentState().words.a.gloss, '能')
+  assert.equal(undo(), 'restored')
+  assert.deepEqual(getCurrentState().words, original.words)
+  const restored = getCurrentState()
+  recordAnswers([{ wordId: 'a', correct: true }])
+  assert.equal(getCurrentState().words, restored.words)
+  assert.equal(Reflect.set(getCurrentState().stats.a.memory!, 'stability', -1), false)
+  assert.equal(onChange.mock.callCount(), 3)
+})
+
+test('settings actions own the provider copy and apply only requested synonym fields', () => {
+  const { actions } = createLibrarySession(fixture(), feedback())
+  const { changeDictionary, getCurrentState, setSynonymApiKey, setSynonymMode } = actions
+  const provider = { id: 'x', label: 'original', enabled: true }
+  changeDictionary({ type: 'add', provider })
+  const signal = actions.dictionarySignal
+  provider.label = 'changed'
+  const previous = getCurrentState().settings
+  assert.equal(previous.dictProviders.find(p => p.id === 'x')!.label, 'original')
+  setSynonymApiKey(' updated ')
+  assert.deepEqual(getCurrentState().settings, { ...previous, synonymApiKey: 'updated' })
+  setSynonymMode('verified')
+  assert.deepEqual(getCurrentState().settings, { ...previous, synonymApiKey: 'updated', synonymMode: 'verified' })
+  assert.equal(actions.dictionarySignal, signal)
+})
+
+test('reclustering does not retain or freeze the preview worker response', () => {
+  const { actions } = createLibrarySession(fixture(), feedback())
+  const { words, groups, settings } = actions.getCurrentState()
+  const clusters = [['a']]
+  actions.recluster({ words, groups, threshold: settings.threshold, clusters })
+  clusters[0].push('outside')
+  assert.deepEqual(actions.getCurrentState().groups.g.wordIds, ['a'])
+})
+
 test('invalid edits and undo conflicts cannot publish partial state', () => {
   const events = feedback()
   const { actions } = createLibrarySession(fixture(), events)

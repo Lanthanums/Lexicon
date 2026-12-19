@@ -71,7 +71,7 @@ export function changeProviders(providers: DictProviderConfig[], change: Diction
         : insert({ id, label, ...keys })
     }
     case 'add':
-      return insert(change.provider)
+      return insert(structuredClone(change.provider))
     case 'toggle':
       return providers.map(p => p.id === change.id ? { ...p, enabled: change.enabled } : p)
     case 'remove':

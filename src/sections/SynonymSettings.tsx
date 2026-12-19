@@ -10,14 +10,14 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 
 export default function SynonymSettings() {
-  const { state, librarySignal, updateSynonymSettings } = useLibrary()
+  const { state, librarySignal, setSynonymMode, setSynonymApiKey } = useLibrary()
   const mode = state.settings.synonymMode ?? DEFAULT_SYNONYM_MODE
   const [draft, setDraft] = useState<{ owner: AbortSignal; key: string }>()
   if (draft && draft.owner !== librarySignal) setDraft(undefined)
   const key = draft?.key ?? state.settings.synonymApiKey ?? ''
 
   function saveKey() {
-    updateSynonymSettings({ synonymApiKey: key.trim() })
+    setSynonymApiKey(key)
     setDraft(undefined)
     toast.success('近义词 API 设置已保存')
   }
@@ -29,12 +29,12 @@ export default function SynonymSettings() {
         <div role="radiogroup" aria-label="近义词模式" className="inline-flex shrink-0 rounded-lg border bg-background p-1">
           {([['offline', '离线候选'], ['verified', '联网校验']] as const).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={mode === value}
             className={`rounded-md px-3 py-2 text-sm transition-colors ${mode === value ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:text-foreground'}`}
-            onClick={() => { if (mode !== value) updateSynonymSettings({ synonymMode: value }) }}
+            onClick={() => { if (mode !== value) setSynonymMode(value) }}
             onKeyDown={event => {
               if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
               event.preventDefault()
               const next = value === 'offline' ? 'verified' : 'offline'
-              updateSynonymSettings({ synonymMode: next })
+              setSynonymMode(next)
               ;(event.currentTarget.parentElement?.querySelector(`[data-mode="${next}"]`) as HTMLButtonElement | null)?.focus()
             }}
             data-mode={value} tabIndex={mode === value ? 0 : -1}>{label}</button>)}

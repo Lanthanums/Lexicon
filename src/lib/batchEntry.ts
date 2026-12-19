@@ -51,7 +51,7 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
       throw new Error('近义组已发生变化，请重试录入')
     }
   }
-  draft.words[id] = { ...input, id, groupId, addedAt: now }
+  draft.words[id] = { ...structuredClone(input), id, groupId, addedAt: now }
   words.set(text, draft.words[id])
   draft.groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: now }
   draft.groups[groupId].wordIds.push(id)

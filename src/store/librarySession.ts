@@ -21,9 +21,33 @@ interface Feedback {
   applied(threshold: number): void
 }
 
+// Freeze only the new JSON graph. A transaction may retain draft rows, even inside shallow-frozen inputs.
+function snapshot(state: LibraryState, previous?: LibraryState) {
+  const seen = new Set<object>()
+  const pending: object[] = []
+  function visit<T extends object>(node: T, prior?: T) {
+    Object.freeze(node)
+    for (const key in node) {
+      const child = node[key]
+      if (child && typeof child === 'object' && child !== prior?.[key] && Object.hasOwn(node, key)) {
+        pending.push(child)
+      }
+    }
+  }
+  visit(state, previous)
+  while (pending.length) {
+    const node = pending.pop()!
+    if (seen.has(node)) continue
+    seen.add(node)
+    // A review copies the stats table but retains every untouched word's stats.
+    visit(node, node === state.stats ? previous?.stats : undefined)
+  }
+  return state
+}
+
 /** One private snapshot per provider. Reads during the same event see every committed change immediately. */
 export function createLibrarySession(initialState: LibraryState, feedback: Feedback, recovery?: Recovery) {
-  let current = structuredClone(initialState)
+  let current = snapshot(structuredClone(initialState))
   // A replacement ends the lifetime of work issued against the previous library, even if IDs match.
   let lifetime = new AbortController()
   let dictionaryLifetime = new AbortController()
@@ -44,7 +68,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
     const previous = current.settings.dictProviders
     const resetDictionary = change === 'replace' ||
       (providers !== previous && JSON.stringify(providers) !== JSON.stringify(previous))
-    current = next
+    current = snapshot(next, current)
     if (change === 'replace' || !next.learning.enabled) {
       learnedCycle = learningProgress(next.learning.addCount).cycle
     }
@@ -161,7 +185,8 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
       if (dictProviders !== current.settings.dictProviders) changeSettings({ dictProviders })
     },
     setThreshold: (threshold: number) => changeSettings({ threshold }),
-    updateSynonymSettings: (patch: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) => changeSettings(patch),
+    setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSettings({ synonymMode }),
+    setSynonymApiKey: (key: string) => changeSettings({ synonymApiKey: key.trim() }),
     setLearningEnabled: (enabled: boolean) => changeLearning({ enabled }),
     applyTrace(id: string) {
       const trace = current.learning.traces.find(t => t.id === id)

@@ -53,6 +53,16 @@ test('the final report counts same-batch shape joins and overlapping senses once
   assert.equal(saved.words['new-instrument'].addedAt, 104)
 })
 
+test('committing an entry takes a private copy of its lookup meanings', async () => {
+  const { options, actions } = fixture()
+  const submitted = batch('able')
+  const meanings = [{ pos: 'adj', en: 'capable' }]
+  submitted.items[0].input!.meanings = meanings
+  await saveEntryBatch(submitted, options)
+  meanings[0].en = 'outside'
+  assert.equal(actions.getCurrentState().words['new-able'].meanings[0].en, 'capable')
+})
+
 test('a review is reused only while the visible group membership and definitions still match', async () => {
   const { options, actions } = fixture('dare', 'care')
   const decisions: [boolean, string][] = []

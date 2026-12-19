@@ -73,10 +73,9 @@ body:has(.notifications [data-front="true"]) .management-editor-dialog[data-pick
 .management-kind-option:is(:hover,:focus-visible) { color: hsl(var(--foreground)); }
 .management-kind-option[aria-checked="true"] {
   color: hsl(var(--foreground));
-  background: hsl(var(--background));
+  background: hsl(var(--selected-option));
   font-weight: 600;
 }
-.dark .management-kind-option[aria-checked="true"] { background: hsl(0 0% 27%); }
 .group-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .group-fields > *, .member-search {
   height: var(--editor-field);
@@ -235,7 +234,7 @@ body:has(.notifications [data-front="true"]) .management-editor-dialog[data-pick
 .management-editor-dialog [data-slot="dialog-footer"] { padding-top: 24px; }
 .group-actions .group-save[data-slot="button"] {
   background: hsl(var(--primary));
-  color: #181818;
+  color: hsl(var(--primary-foreground));
   font-weight: 500;
   border-radius: 12px;
   transition: opacity 160ms;

@@ -25,6 +25,12 @@ const packages = new Set(Object.keys({ ...manifest.dependencies, ...manifest.dev
 const external = new Set()
 const failures = []
 
+// Raw palette values live in theme custom properties. System colors and alpha masks stay local.
+const literalColor = /(?:^|[\s,(])(?:#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\(\s*[-+.\d])/i
+function checkColor(file, value) {
+  if (literalColor.test(value)) failures.push(`${relative(file)} must use theme colors for ${value}`)
+}
+
 const layers = {
   types: [],
   lib: ['types'],
@@ -105,7 +111,12 @@ for (const file of files) {
   if (file.endsWith('.json')) continue
   const text = ts.sys.readFile(file)
   if (file.endsWith('.css')) {
-    postcss.parse(text, { from: file }).walkAtRules('import', rule => {
+    const sheet = postcss.parse(text, { from: file })
+    sheet.walkDecls(decl => {
+      const theme = relative(file) === 'src/index.css' && [':root', ':root.dark'].includes(decl.parent.selector)
+      if (!theme || !decl.prop.startsWith('--')) checkColor(file, decl.value)
+    })
+    sheet.walkAtRules('import', rule => {
       const target = /^(?:url\(\s*)?["']?([^"')\s]+)/.exec(rule.params)?.[1]
       add(file, target && !target.startsWith('@/') && !target.startsWith('.') ? './' + target : target)
     })
@@ -115,7 +126,11 @@ for (const file of files) {
   const literal = node => add(file, node && ts.isStringLiteralLike(node) ? node.text : undefined)
   visit(source)
   function visit(node) {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    if (ts.isJsxAttribute(node) && ['fill', 'stroke', 'color'].includes(node.name.getText())) {
+      const input = node.initializer
+      const value = input && ts.isJsxExpression(input) ? input.expression : input
+      if (value && ts.isStringLiteralLike(value)) checkColor(file, value.text)
+    } else if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier) literal(node.moduleSpecifier)
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       literal(node.argument.literal)

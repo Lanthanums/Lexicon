@@ -38,14 +38,9 @@
   background: hsl(var(--popover));
   border: 0;
   border-radius: 16px;
-  box-shadow: 0 8px 32px rgb(0 0 0 / .12);
+  box-shadow: var(--popover-shadow);
   font-size: 14px;
   line-height: 20px;
-}
-.dark :is(.menu-sheet,[data-slot=dropdown-menu-content],[data-slot=select-content],
-  [data-slot=popover-content],.ui-hint,.chart-hint) {
-  background: #303030;
-  box-shadow: 0 8px 32px rgb(0 0 0 / .24);
 }
 .topbar nav button:hover { background: transparent; }
 .topbar .menu-sheet button, [data-slot=dropdown-menu-item], [data-slot=select-item] {

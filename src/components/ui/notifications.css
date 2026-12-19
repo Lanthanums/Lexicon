@@ -10,15 +10,11 @@ ol.notifications[data-sonner-toaster][data-x-position="center"] {
 
 .learning-notice, .notifications .notification {
   border-radius: 16px;
-  background: hsl(var(--popover));
+  background: hsl(var(--notification));
   color: hsl(var(--foreground));
   font-size: 14px;
   line-height: 20px;
-  box-shadow: 0 4px 20px rgb(0 0 0 / .12);
-}
-.dark :is(.learning-notice, .notifications .notification) {
-  background: hsl(0 0% 17%);
-  box-shadow: 0 4px 20px rgb(0 0 0 / .2);
+  box-shadow: var(--notification-shadow);
 }
 
 .notifications li.notification {

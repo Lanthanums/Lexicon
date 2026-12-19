@@ -10,6 +10,10 @@
     --card: 0 0% 100%;
     --card-foreground: 0 0% 9.41%;
     --popover: 0 0% 100%;
+    --notification: var(--popover);
+    --selected-option: var(--background);
+    --popover-shadow: 0 8px 32px rgb(0 0 0 / .12);
+    --notification-shadow: 0 4px 20px rgb(0 0 0 / .12);
     --popover-foreground: 0 0% 9.41%;
     /* #A3C9C2 for surfaces and indicators. Use dark text on light backgrounds. */
     --primary: 168.9474 26.0274% 71.3725%;
@@ -26,11 +30,8 @@
     --border: 0 0% 90%;
     --input: 0 0% 84%;
     --ring: var(--primary);
-    --radius: 12px;
     /* design-engineering motion tokens */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
-    --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
-    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   }
   :root.dark {
     color-scheme: dark;
@@ -38,7 +39,11 @@
     --foreground: 0 0% 94.90%;
     --card: 0 0% 14%;
     --card-foreground: 0 0% 94.90%;
-    --popover: 0 0% 14%;
+    --popover: 0 0% 18.82353%;
+    --notification: 0 0% 17%;
+    --selected-option: 0 0% 27%;
+    --popover-shadow: 0 8px 32px rgb(0 0 0 / .24);
+    --notification-shadow: 0 4px 20px rgb(0 0 0 / .2);
     --popover-foreground: 0 0% 94.90%;
     --action-text: var(--primary);
     --secondary: 0 0% 22%;
@@ -51,7 +56,6 @@
     --destructive-foreground: 0 0% 9%;
     --border: 0 0% 24%;
     --input: 0 0% 32%;
-    --radius: 12px;
   }
 }
 

@@ -40,7 +40,7 @@ export default function GuideGesture({ id }: { id: GuideTask }) {
       <g key={path}>
         <animateMotion path={path} dur={reduced ? '1ms' : '1.6s'} fill="freeze" calcMode="spline"
           keyTimes="0;0.2;0.85;1" keyPoints="0;0;1;1" keySplines="0 0 1 1;.4 0 .2 1;0 0 1 1"/>
-        <circle r="16" fill="#A3C9C2" fillOpacity=".48"/>
+        <circle r="16" fill="hsl(var(--primary))" fillOpacity=".48"/>
         <path d="M0 0l4 20 4-7 6 9 4-3-6-8 8-1Z" fill="currentColor" stroke="var(--guide-paper)" strokeWidth="1.5" strokeLinejoin="round"/>
       </g>
     </>}

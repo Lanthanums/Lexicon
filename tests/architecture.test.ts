@@ -24,8 +24,9 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   } }))
   put('package.json', JSON.stringify({ main: 'electron/main.cjs', devDependencies: { 'reicon-react': '1' } }))
   put('src/main.tsx', "import './base.css'; import('@/pages/Home')")
-  put('src/base.css', "@import url('theme.css');")
-  put('src/theme.css', 'body { margin: 0 }')
+  put('src/base.css', "@import url('theme.css'); @import './index.css';")
+  put('src/index.css', ':root { --primary: #fff } :root.dark { --primary: rgb(15 20 24) }')
+  put('src/theme.css', 'body { color: var(--primary); background: hsl(var(--primary) / .3) }')
   put('src/pages/Home.tsx', "export * from '../lib/words'; import '../platform/libraryWorkers'")
   put('src/platform/libraryWorkers.ts', "new Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('src/platform/tool.worker.ts', "type T = import('../types').T")
@@ -41,14 +42,15 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(graph.dependencies['src/pages/Home.tsx'], ['src/lib/words.ts', 'src/platform/libraryWorkers.ts'])
   assert.deepEqual(graph.dependencies['src/platform/libraryWorkers.ts'], ['src/platform/tool.worker.ts'])
   assert.deepEqual(graph.dependencies['src/platform/tool.worker.ts'], ['src/types/index.ts'])
-  assert.deepEqual(graph.dependencies['src/base.css'], ['src/theme.css'])
+  assert.deepEqual(graph.dependencies['src/base.css'], ['src/index.css', 'src/theme.css'])
   assert.deepEqual(graph.dependencies['electron/disk.cjs'], ['shared/limits.json'])
   put('src/theme.css', "@import './base.css';")
   put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
   put('src/platform/storage.ts', "export interface Storage {}; new Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('src/store/librarySession.ts', "import 'reicon-react'; import type { Storage } from '../platform/storage'")
   put('src/sections/Card.tsx', "import Check from 'reicon-react/icons/Check'")
-  put('src/orphan.css', 'body {}')
+  put('src/orphan.css', 'body { color: #abc; background: hsl(5 0% 20%); border: 1px solid rgba(0,0,0,.1) }')
+  put('src/components/Badge.tsx', `const badge = <path fill="#1188ff" stroke={'#fff'} />`)
   put('src/extra/file.ts', "import './missing'")
   put('electron/preload.cjs', "require('node:fs'); require('./disk.cjs')")
   put('electron/disk.cjs', "require('electron'); require('../shared/limits.json')")
@@ -66,6 +68,9 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     'src/store/librarySession.ts cannot import UI package', 'src/sections/Card.tsx must use the shared icon frame',
     'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',
     'electron/disk.cjs cannot import electron',
+    'src/orphan.css must use theme colors for #abc', 'must use theme colors for hsl(5 0% 20%)',
+    'must use theme colors for 1px solid rgba(0,0,0,.1)',
+    'src/components/Badge.tsx must use theme colors for #1188ff', 'must use theme colors for #fff',
   ]) assert.ok(failures.includes(message), message + '\n' + failures)
 })
 

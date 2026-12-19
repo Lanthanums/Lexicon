@@ -98,7 +98,7 @@ export default function MasteryControl({ value, onChange, label, className, prev
         </div>
         <div className="mt-5 flex items-center justify-between gap-3">
           <span className="management-mastery-preview" aria-hidden="true"><Dots level={level} /></span>
-          <button type="button" className="text-sm text-[hsl(var(--action-text))] underline-offset-2 hover:underline" onClick={() => setOpen(false)}>
+          <button type="button" className="text-sm text-primary underline-offset-2 hover:underline" onClick={() => setOpen(false)}>
             完成
           </button>
         </div>

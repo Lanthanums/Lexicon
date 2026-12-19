@@ -4,7 +4,7 @@ import {createPortal,flushSync} from 'react-dom'
 import {LayoutGrid,List,Pencil,Plus,RotateCw,Search,LibraryBig,Unlink} from '@/components/ui/icons'
 import {toast} from 'sonner'
 import {useLibrary} from '@/store/libraryContext'
-import type {GuidePractice} from '@/sections/tutorial'
+import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
 import {memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
@@ -39,7 +39,6 @@ interface DropHover {
  recommended: GroupKind[]
  snapshot: LibraryState
 }
-let editHintShown = false
 function Highlight({text,query}:{text:string;query:string}){
  const needle = query.trim().toLocaleLowerCase()
  if (!needle) return <>{text}</>
@@ -64,6 +63,8 @@ function excerpt(text:string,query:string){const at=text.toLocaleLowerCase().ind
 export default function Management({practice,active=true,locateRequest}:{practice?:GuidePractice;active?:boolean;locateRequest?:{id:string}|null}){
  const {state,getCurrentState,managementTransaction}=useLibrary()
  const guideTask=practice?.id
+ const board=practice?.screen==='board'?practice:undefined
+ const editHintShown=useRef(false)
  const [choosing,setChoosing]=useState(false)
  const surfaceRef=useRef<HTMLDivElement>(null)
  const toolbarRef=useRef<HTMLDivElement>(null)
@@ -385,9 +386,9 @@ export default function Management({practice,active=true,locateRequest}:{practic
   if((event.target as Element).closest('button,input,textarea,select')){event.preventDefault();return}
   if(practice){
    setChoosing(false)
-   if(guideTask==='card' && item.wordId){
+   if(board?.id==='card' && item.wordId){
     event.preventDefault()
-    practice.report(false,'请从词卡顶部的空白区域开始拖动。')
+    practice.report(false,board.wordDragHint)
     return
    }
   }
@@ -428,7 +429,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     const nextCards=sortManagementCards(filterManagementCards(deriveManagementView(getCurrentState()).cards,nextFilters),sort)
     const index=nextCards.findIndex(card=>key(card)===resultKey)
     if(index>=0&&Math.floor(index/PAGE_SIZE)!==page)setPageIndex(Math.floor(index/PAGE_SIZE))
-    if(!guideTask&&!editHintShown){editHintShown=true;setEditHint(resultKey)}
+    if(!editHintShown.current){editHintShown.current=true;setEditHint(resultKey)}
    }
    notifyUndo(
     plan.action==='join'||plan.action==='extend' ? `已加入${RELATION_LABELS[kind]}` :
@@ -439,15 +440,14 @@ export default function Management({practice,active=true,locateRequest}:{practic
  }
  // Both input methods use the production transaction, scoped to the temporary provider.
  function practiceDrop(source:DragItem, target:GroupRef, kind:GroupKind){
-  if(!practice)return
-  const expected=guideTask==='word'?'shape':'custom'
-  if(kind!==expected){
-   practice.report(false,`已选择「${RELATION_LABELS[kind]}」。请选择${expected==='shape'?'左侧':'右侧'}的「${RELATION_LABELS[expected]}」。`)
+  if(!board)return
+  if(kind!==board.kind){
+   board.report(false,wrongDrop(board,kind))
    return
   }
   managementTransaction(draft=>mergeGroups(draft,source,target,kind))
   setChoosing(false)
-  practice.report(true,expected==='shape'?'scout 已加入形近组。':'已创建自定义组，包含 4 个单词。')
+  board.report(true,board.success)
  }
  function dropOverlay(target:GroupRef){
   return hover&&key(hover.target)===key(target)
@@ -459,7 +459,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const item:DragItem={ref,wordId:word.id}
   const relation=model.relations[word.id]
   const located=locate?.id===word.id && (!card || (locate.group?.kind===card.kind && locate.group.id===card.id))
-  return <div data-located={located||undefined} data-management-word={word.id} data-drag-word={word.id} draggable={!practice || word.id==='guide-scout' || card?.id==='guide-shape'} onDragStart={event=>startDrag(event,item)} onDragEnd={endDrag}
+  return <div data-located={located||undefined} data-management-word={word.id} data-drag-word={word.id} draggable={!board || word.id===board.dragWord || (!board.dragWord && card?.id===board.from)} onDragStart={event=>startDrag(event,item)} onDragEnd={endDrag}
     className={'management-word min-w-0 px-2 py-3 '+(drag?.wordId===word.id?'is-dragging':'')}>
    <div className="flex min-w-0 items-center justify-between gap-3">
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -484,7 +484,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const ref:GroupRef={kind:card.kind,id:card.id}
   const hint=editHint===key(ref),isSource=drag&&!drag.wordId&&key(drag.ref)===key(ref)
   const title = cardHeading(readRelation(state, ref), card.name)
-  return <article key={key(ref)} data-card-id={card.id} data-card-kind={card.kind} draggable={!practice || card.id==='guide-shape'}
+  return <article key={key(ref)} data-card-id={card.id} data-card-kind={card.kind} draggable={!board || (!board.dragWord && card.id===board.from)}
    onDragStart={event=>startDrag(event,{ref})} onDragEnd={endDrag}
    onDragEnter={event=>dragOver(event,ref)} onDragOver={event=>dragOver(event,ref)} onDrop={event=>drop(event,ref)}
    className={'management-card drop-zone-surface min-w-0 rounded-2xl bg-muted '+(isSource?'is-dragging':'')}>
@@ -496,33 +496,30 @@ export default function Management({practice,active=true,locateRequest}:{practic
    {dropOverlay(ref)}
   </article>
  }
- if(practice){
-  if(guideTask==='sort'||guideTask==='mastery'){
-   return <ManagementEditor target={{kind:'shape',id:'guide-letters'}} practice={practice}
-    relations={model.relations} onClose={()=>{}}/>
-  }
-  const wordLesson=guideTask==='word'
-  const from=cards.find(card=>card.id===(wordLesson?'guide-scout':'guide-shape'))
-  const to=cards.find(card=>card.id===(wordLesson?'guide-letters':'guide-near'))
-  const result=wordLesson?to?.words.some(word=>word.id==='guide-scout')&&to:cards.find(card=>card.kind==='custom')
+ if(practice?.screen==='members'){
+  return <ManagementEditor target={practice.target} practice={practice}
+   relations={model.relations} onClose={()=>{}}/>
+ }
+ if(board){
+  const {from,to,result}=guideBoard(board,cards)
   if(result)return <div className="guide-result" inert>{renderCard(result)}</div>
   if(!from||!to)return null
-  const pick=(kind:GroupKind)=>practiceDrop({ref:from,wordId:wordLesson?'guide-scout':undefined},to,kind)
+  const pick=(kind:GroupKind)=>practiceDrop({ref:from,wordId:board.dragWord},to,kind)
   const choose=()=>{
    setChoosing(value=>!value)
-   practice.report(false,'')
+   board.report(false,'')
   }
   return <div className="guide-board" ref={surfaceRef}>
    <div data-guide-source role="button" tabIndex={0} aria-pressed={choosing}
-     aria-label={wordLesson?'选择单词 scout':'选择词组 adapt 和 adopt'}
+     aria-label={board.selection}
      onClick={choose} onKeyDown={event=>{
       if(event.key==='Enter'||event.key===' '){event.preventDefault();choose()}
      }}>{renderCard(from)}</div>
    <div data-guide-destination>
     {renderCard(to)}
-    {!drag&&(choosing||practice.preview)&&<div className="guide-choices" aria-label="选择关系类型" role="group">
+    {!drag&&(choosing||board.preview)&&<div className="guide-choices" aria-label="选择关系类型" role="group">
      {RELATION_KINDS.map(kind=><button type="button" key={kind}
-      data-demo={practice.preview&&kind===(wordLesson?'shape':'custom')||undefined}
+      data-demo={board.preview&&kind===board.kind||undefined}
       onClick={()=>pick(kind)}>{RELATION_LABELS[kind]}</button>)}
     </div>}
    </div>

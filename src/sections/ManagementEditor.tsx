@@ -11,7 +11,7 @@ import {
   Trash2,
 } from '@/components/ui/icons'
 import { toast } from 'sonner'
-import type { GuidePractice } from '@/sections/tutorial'
+import { memberFeedback, type MemberPractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
 import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
@@ -57,7 +57,7 @@ export interface ManagementEditorProps {
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
   focusWordId?: string
-  practice?: GuidePractice
+  practice?: MemberPractice
 }
 
 type WordField = keyof WordEdit
@@ -591,15 +591,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
   const lesson = practice?.id
   const report = practice?.report
-  const level = draft.mastery['guide-stout']
+  const level = practice?.masteryId ? draft.mastery[practice.masteryId] : undefined
   useEffect(() => {
-    if (!report) return
-    if (lesson === 'sort') {
-      const sorted = draft.ids[0] === 'guide-spout'
-      if (announce) report(sorted, sorted ? 'stout 已移动至第二位。' : '请将 stout 移动至 spout 下方。')
-    } else if (lesson === 'mastery' && level !== undefined) {
-      report(level !== 2, level === 2 ? '请选择其他熟练度。' : `熟练度已调整为 ${level} 级。`)
-    }
+    if (!report || !lesson) return
+    const feedback = memberFeedback(lesson, draft.ids, !!announce, level)
+    if (feedback) report(...feedback)
   }, [draft.ids, lesson, level, report, announce])
 
   function renderMembers() {
@@ -685,9 +681,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <MasteryControl
-                    previewLevel={word.id === 'guide-stout' ? practice?.previewLevel : undefined}
+                    previewLevel={word.id === practice?.masteryId ? practice.previewLevel : undefined}
                     value={draft.mastery[word.id] ?? clampMasteryLevel(state.stats[word.id]?.level ?? 0)}
-                    onChange={practice && (practice.id !== 'mastery' || word.id !== 'guide-stout') ? undefined : level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampMasteryLevel(level) } }))}
+                    onChange={practice && word.id !== practice.masteryId ? undefined : level => setDraft(current => ({ ...current, mastery: { ...current.mastery, [word.id]: clampMasteryLevel(level) } }))}
                     label={word.text}
                   />
                   <div hidden={guided} className="member-tools flex items-center">

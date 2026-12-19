@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { LibraryProvider } from '@/store/library'
-import { createGuideLibrary, LESSONS, type GuideTask } from './tutorial'
+import { createGuideLibrary, GUIDE_INITIAL_LEVEL, LESSONS, type GuideTask } from './tutorial'
 import { TABS } from './navigation'
 import { tourDone } from '@/platform/preferences'
 import GuideBook from './GuideBook'
@@ -39,10 +39,10 @@ function Practice({ id, onResult }: { id: GuideTask; onResult: (id: GuideTask, c
     const timers = [setTimeout(() => setDemo(false), 3400)]
     if (id === 'mastery') {
       if (!reduced) timers.push(
-        setTimeout(() => setPreviewLevel(2), 1440),
-        setTimeout(() => setPreviewLevel(3), 2040),
+        setTimeout(() => setPreviewLevel(GUIDE_INITIAL_LEVEL), 1440),
+        setTimeout(() => setPreviewLevel(GUIDE_INITIAL_LEVEL + 1), 2040),
       )
-      timers.push(setTimeout(() => setPreviewLevel(4), reduced ? 480 : 2480))
+      timers.push(setTimeout(() => setPreviewLevel(GUIDE_INITIAL_LEVEL + 2), reduced ? 480 : 2480))
     }
     return () => {
       timers.forEach(clearTimeout)
@@ -67,7 +67,7 @@ function Practice({ id, onResult }: { id: GuideTask; onResult: (id: GuideTask, c
     <div className="guide-practice" onPointerDownCapture={takeControl} onKeyDownCapture={takeControl}>
       <Suspense fallback={<span role="status">正在加载示例词库…</span>}>
         <LibraryProvider key={attempt} initialState={library} persist={false}>
-          <Management practice={{ id, report, preview: demo, previewLevel: demo ? previewLevel : undefined }} />
+          <Management practice={{ ...lesson, report, preview: demo, previewLevel: demo ? previewLevel : undefined }} />
         </LibraryProvider>
         {demo && previewLevel === undefined && <GuideGesture id={id}/>}
       </Suspense>

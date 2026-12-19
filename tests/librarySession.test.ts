@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
-import { thresholdRequest } from '../src/lib/learn'
 import { createLibrarySession } from '../src/store/librarySession'
 
 function fixture() {
@@ -69,11 +68,21 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   const events = feedback()
   const session = createLibrarySession(fixture(), events)
   const { getCurrentState, applyTrace, ackTrace, removeTrace, clearTraces } = session.actions
-  const request = thresholdRequest(getCurrentState())
   const suggestion = { suggested: .93, f1: .8, positivePairs: 3 }
-  session.receiveSuggestion(1, request, suggestion)
+  const add = (n: number) => session.actions.managementTransaction(draft => { draft.learning.addCount += n })
+  add(49)
+  assert.equal(session.prepareSuggestion(), undefined)
+  add(1)
+  const first = session.prepareSuggestion()!
+  assert.equal(first.request.words[0].text, 'able')
+  add(1)
+  first.complete(suggestion)
   assert.equal(getCurrentState().learning.traces.length, 0)
-  session.receiveSuggestion(0, request, suggestion)
+  const latest = session.prepareSuggestion()!
+  latest.complete(suggestion)
+  latest.complete(suggestion)
+  assert.equal(session.prepareSuggestion(), undefined)
+  assert.equal(getCurrentState().learning.traces.length, 1)
   const id = getCurrentState().learning.traces[0].id
   ackTrace(id)
   assert.equal(getCurrentState().learning.traces[0].ack, true)
@@ -84,7 +93,9 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   assert.deepEqual(events.applied.mock.calls.map(c => c.arguments), [[.93]])
   removeTrace(id)
   assert.equal(getCurrentState().learning.traces.length, 0)
-  session.receiveSuggestion(0, request, null)
+  add(49)
+  session.prepareSuggestion()!.complete(null)
+  assert.equal(getCurrentState().learning.traces.length, 1)
   clearTraces()
   assert.equal(getCurrentState().learning.traces.length, 0)
 })
@@ -221,4 +232,42 @@ test('definition retries detect concurrent content edits while preserving new no
   replaceDefinition(latest, original, result)
   assert.deepEqual(latest.words.a, { ...original, ...result, usageNote: 'later', groupId: 'new' })
   assert.notEqual(latest.words.a.meanings, result.meanings)
+})
+
+test('imports rebase learning cadence and late replies cannot consume a new library’s cycle', async () => {
+  const stored = fixture()
+  stored.learning.addCount = 99
+  const session = createLibrarySession(fixture(), feedback(), {
+    loadBeforeImport: async () => JSON.stringify(stored),
+    saveBeforeImport: async () => 'saved' as const,
+    importFits: () => true,
+  })
+  const { getCurrentState, managementTransaction, replaceLibrary, clearAll } = session.actions
+  const add = (n: number) => managementTransaction(draft => { draft.learning.addCount += n })
+  add(100)
+  const stale = session.prepareSuggestion()!
+  assert.equal(await replaceLibrary({ operation: 'restore' }), 'imported')
+  assert.equal(session.prepareSuggestion(), undefined)
+  add(1)
+  const live = session.prepareSuggestion()!
+  stale.complete(null)
+  assert.deepEqual(getCurrentState().learning.traces, [])
+  live.complete(null)
+  assert.equal(getCurrentState().learning.traces.length, 1)
+  clearAll()
+  add(50)
+  const failed = session.prepareSuggestion()!
+  assert.equal(failed.fail(), true)
+  assert.equal(failed.fail(), false)
+  failed.complete(null)
+  assert.deepEqual(getCurrentState().learning.traces, [])
+  add(1)
+  assert.equal(session.prepareSuggestion(), undefined)
+  add(49)
+  const disabled = session.prepareSuggestion()!
+  session.actions.setLearningEnabled(false)
+  session.actions.setLearningEnabled(true)
+  disabled.complete(null)
+  assert.equal(session.prepareSuggestion(), undefined)
+  assert.deepEqual(getCurrentState().learning.traces, [])
 })

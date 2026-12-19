@@ -156,3 +156,29 @@ await withBrowser(async (page, origin) => {
   await card.getByText('银行', { exact: true }).waitFor()
 })
 console.log('Replacing the library cancels a definition retry even for a byte-identical word.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    window.thresholdMessages = []
+    const RealWorker = window.Worker
+    window.Worker = class extends RealWorker {
+      postMessage(message) {
+        if (message.words && !message.locked) window.thresholdMessages.push({ count: message.words.length })
+        super.postMessage(message)
+      }
+    }
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.getByRole('button', { name: '设置与备份' }).click()
+  const fixture = { words: {}, groups: {}, stats: {}, learning: { enabled: true, addCount: 100, traces: [] } }
+  await importBrowserFixture(page, 'hundred.json', fixture)
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.learning.addCount === 100)
+  const observed = await page.evaluate(() => ({
+    messages: window.thresholdMessages,
+    learning: JSON.parse(localStorage.getItem('lexicon-state-v1')).learning,
+  }))
+  assert.deepEqual(observed, { messages: [], learning: fixture.learning })
+})
+console.log('Importing past milestones never synthesizes new learning history.')

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { learningProgress, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
+import type { ThresholdSuggestion } from '@/lib/learn'
 import { librarySnapshots } from '@/platform/librarySnapshots'
 import type { LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
@@ -60,22 +60,26 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }
   }, [state, persist, session])
 
-  const lastLearned = useRef(state.learning.addCount)
+  const { librarySignal } = session.actions
   useEffect(() => {
-    const count = state.learning.addCount
-    if (!state.learning.enabled) { lastLearned.current = count; return }
-    if (!count || learningProgress(count).cycle <= learningProgress(lastLearned.current).cycle) return
-    lastLearned.current = count
-    const request = thresholdRequest(session.actions.getCurrentState())
-    const worker = new Worker(new URL('../lib/threshold.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (event: MessageEvent<ThresholdSuggestion | null>) => {
-      session.receiveSuggestion(count, request, event.data)
-      worker.terminate()
+    const job = session.prepareSuggestion()
+    if (!job) return
+    let worker: Worker | undefined
+    function failed() {
+      worker?.terminate()
+      if (job?.fail()) toast.info('本次阈值建议未生成，录入与复习已保存')
     }
-    worker.onerror = () => { worker.terminate(); toast.info('本次阈值建议未生成，录入与复习已保存') }
-    worker.postMessage(request)
-    return () => worker.terminate()
-  }, [state.learning.addCount, state.learning.enabled, session])
+    try {
+      worker = new Worker(new URL('../lib/threshold.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = (event: MessageEvent<ThresholdSuggestion | null>) => {
+        worker?.terminate()
+        job.complete(event.data)
+      }
+      worker.onerror = failed
+      worker.postMessage(job.request)
+    } catch { failed() }
+    return () => worker?.terminate()
+  }, [state.learning.addCount, state.learning.enabled, librarySignal, session])
 
   const api = useMemo(() => ({ state, ...session.actions }), [state, session])
   return <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>

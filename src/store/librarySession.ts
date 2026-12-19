@@ -1,5 +1,5 @@
 import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
-import { recordSuggestion, type ThresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
+import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { emptyLibrary } from '@/lib/libraryDefaults'
 import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
@@ -22,6 +22,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   let current = structuredClone(initialState)
   // A replacement ends the lifetime of work issued against the previous library, even if IDs match.
   let lifetime = new AbortController()
+  let learnedCycle = learningProgress(current.learning.addCount).cycle
   let importing = false
   const listeners = new Set<() => void>()
 
@@ -33,6 +34,9 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   function publish(next: LibraryState, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
     current = next
+    if (change === 'replace' || !next.learning.enabled) {
+      learnedCycle = learningProgress(next.learning.addCount).cycle
+    }
     if (change === 'replace') {
       const previous = lifetime
       lifetime = new AbortController()
@@ -70,9 +74,27 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
     publish({ ...current, learning: { ...current.learning, ...patch } })
   }
 
-  function receiveSuggestion(count: number, request: ThresholdRequest, result: ThresholdSuggestion | null) {
-    if (current.learning.addCount !== count || !current.learning.enabled) return
-    publish({ ...current, learning: recordSuggestion(current.learning, request, result) })
+  /** Only settling a live request consumes a cycle. If another addition interrupts it, resample. */
+  function prepareSuggestion() {
+    const { enabled, addCount } = current.learning
+    const cycle = learningProgress(addCount).cycle
+    if (!enabled || !addCount || cycle <= learnedCycle) return
+    const { signal } = lifetime
+    const request = thresholdRequest(current)
+    function settle() {
+      if (signal.aborted || !current.learning.enabled || current.learning.addCount !== addCount || cycle <= learnedCycle) {
+        return false
+      }
+      learnedCycle = cycle
+      return true
+    }
+    return {
+      request,
+      complete(result: ThresholdSuggestion | null) {
+        if (settle()) publish({ ...current, learning: recordSuggestion(current.learning, request, result) })
+      },
+      fail: settle,
+    }
   }
 
   async function replaceLibrary(source: LibraryImport): Promise<LibraryImportResult> {
@@ -146,7 +168,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
     replaceLibrary,
     clearAll: () => publish(emptyLibrary(), 'replace'),
   }
-  return { actions, subscribe, receiveSuggestion }
+  return { actions, subscribe, prepareSuggestion }
 }
 
 export type LibraryApi = ReturnType<typeof createLibrarySession>['actions'] & { state: LibraryState }

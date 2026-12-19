@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { toast } from 'sonner'
 import { learnThreshold } from '@/platform/libraryWorkers'
 import { createDictionary } from '@/platform/dictionary'
-import { librarySnapshots } from '@/platform/librarySnapshots'
+import { librarySnapshots, type LibraryBootstrap } from '@/platform/librarySnapshots'
 import type { LibrarySnapshot, LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
 import { createLibrarySession } from './librarySession'
@@ -25,17 +25,29 @@ const feedback = {
   },
 }
 
-export function LibraryProvider({ children, initialState, snapshotAt = 0, preserveUnreadable = false, warnUnreadable = false, persist = true }: {
-  children: ReactNode; initialState: LibraryState; snapshotAt?: number; preserveUnreadable?: boolean; warnUnreadable?: boolean; persist?: boolean
-}) {
+type LibraryProviderProps = { children: ReactNode } & (
+  | { bootstrap: LibraryBootstrap }
+  | { practice: LibraryState }
+)
+
+export function LibraryProvider(props: LibraryProviderProps) {
+  const { children } = props
+  const persist = 'bootstrap' in props
+  const { state: initialState, snapshotAt, readIssue }: LibraryBootstrap = persist
+    ? props.bootstrap
+    : { state: props.practice, snapshotAt: 0 }
   const [session] = useState(() => createLibrarySession(initialState, feedback, persist ? librarySnapshots : undefined))
   const state = useSyncExternalStore(session.subscribe, session.actions.getCurrentState)
   const latestSnapshotAt = useRef(snapshotAt)
-  const lastFlush = useRef<LibrarySnapshot | null>(preserveUnreadable ? state : null)
+  const lastFlush = useRef<LibrarySnapshot | null>(readIssue ? state : null)
 
   useEffect(() => {
-    if (warnUnreadable) toast.error('未能读取词库，请在设置中检查备份。', { id: 'load-error', duration: 15000 })
-  }, [warnUnreadable])
+    const notice = { id: 'load-error', duration: 15000 }
+    if (readIssue === 'unreadable') toast.error('未能读取词库，请在设置中检查备份。', notice)
+    if (readIssue === 'desktop-unavailable') {
+      toast.warning('未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。', notice)
+    }
+  }, [readIssue])
 
   useEffect(() => {
     if (!persist) return

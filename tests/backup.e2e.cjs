@@ -122,6 +122,34 @@ let app
   const protectedWords = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words)
   assert.deepEqual(protectedWords, legacy.words)
   report.checks.push('Valid import reports a recovery write failure and keeps the original library')
+  // The file exists but this one startup cannot inspect it. Do not replace it with the mirror.
+  const latest = path.join(profile, 'backups', 'latest.json')
+  await page.waitForFunction(enabled =>
+    JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.enabled === enabled, !originalSetting)
+  const mirror = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
+  await page.waitForFunction(async raw => await window.lexicon.loadSnapshot() === raw, mirror)
+  const newer = JSON.parse(mirror)
+  newer.snapshotAt += 1000
+  newer.words.old.gloss = '较新的磁盘副本'
+  const protectedDisk = JSON.stringify(newer)
+  await fs.writeFile(latest, protectedDisk, 'utf8')
+  await app.evaluate((_, latest) => {
+    const disk = process.getBuiltinModule('node:fs/promises')
+    const original = disk.readFile
+    disk.readFile = async (file, ...options) => {
+      if (file !== latest) return original(file, ...options)
+      disk.readFile = original
+      throw Object.assign(Error('Injected snapshot read failure'), { code: 'EACCES' })
+    }
+  }, latest)
+  await page.reload()
+  await page.getByText('未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。', { exact: true }).waitFor()
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), mirror)
+  assert.equal(await fs.readFile(latest, 'utf8'), protectedDisk)
+  await page.reload()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.old.gloss === '较新的磁盘副本')
+  report.checks.push('A locked desktop snapshot survives startup and wins on the next successful read')
   assert.equal(report.errors.length,0)
   report.passed=true
 })().catch(e=>{report.passed=false;report.failure=e.stack;console.error(e);process.exitCode=1}).finally(async()=>{

@@ -37,8 +37,7 @@ function WorkspaceClock({ children }: { children: ReactNode }) {
 export default function App({ bootstrap }: { bootstrap: LibraryBootstrap }) {
   const showWorkspace = useSyncExternalStore(observeHistory, isWorkspace)
   return (
-    <LibraryProvider initialState={bootstrap.state} snapshotAt={bootstrap.snapshotAt}
-      preserveUnreadable={bootstrap.preserveUnreadable} warnUnreadable={bootstrap.warnUnreadable}>
+    <LibraryProvider bootstrap={bootstrap}>
       {showWorkspace && <WorkspaceClock><Home /></WorkspaceClock>}
       <HintLayer />
       <Toaster />

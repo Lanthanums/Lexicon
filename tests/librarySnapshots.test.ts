@@ -45,14 +45,13 @@ test('snapshot selection prefers the newest valid copy and the browser on ties',
 test('failed recovery retains the unreadable mirror and distinguishes an empty profile', async () => {
   const corrupt = fixture('bad mirror', 'bad disk')
   const recovery = await corrupt.snapshots.load()
-  assert.equal(recovery.preserveUnreadable, true)
-  assert.equal(recovery.warnUnreadable, true)
+  assert.equal(recovery.readIssue, 'unreadable')
   assert.equal(corrupt.data.get(key), 'bad mirror')
   assert.equal(corrupt.data.get(unreadableKey), 'bad mirror')
 
-  assert.equal((await fixture(null).snapshots.load()).preserveUnreadable, false)
-  assert.equal((await fixture('', null).snapshots.load()).preserveUnreadable, true)
-  assert.equal((await fixture(null, 'bad disk').snapshots.load()).preserveUnreadable, true)
+  assert.equal((await fixture(null).snapshots.load()).readIssue, undefined)
+  assert.equal((await fixture('', null).snapshots.load()).readIssue, 'unreadable')
+  assert.equal((await fixture(null, 'bad disk').snapshots.load()).readIssue, 'unreadable')
 })
 
 test('a failed browser storage read can recover from disk', async () => {
@@ -60,7 +59,7 @@ test('a failed browser storage read can recover from disk', async () => {
   const snapshots = createLibrarySnapshots(() => { throw Error('storage blocked') }, () => files)
   const loaded = await snapshots.load()
   assert.equal(loaded.snapshotAt, 20)
-  assert.equal(loaded.warnUnreadable, false)
+  assert.equal(loaded.readIssue, 'browser-unavailable')
   assert.equal(await snapshots.save(emptyLibrary(), 21), 'saved')
   assert.equal((await snapshots.load()).snapshotAt, 21)
 })
@@ -140,5 +139,19 @@ test('a stalled decoder releases its worker and checks both copies locally despi
   assert.equal(closed, 1)
   assert.equal(restored.state.settings.threshold, .8)
   assert.equal(restored.snapshotAt, 12)
-  assert.equal(restored.preserveUnreadable, false)
+  assert.equal(restored.readIssue, undefined)
+})
+
+test('an inaccessible copy never authorizes a startup overwrite, even when the other copy is valid', async () => {
+  for (const mirror of [null, rawAt(12, .6), 'invalid']) {
+    const { snapshots, files, data } = fixture(mirror)
+    files.loadSnapshot = async () => { throw Error('access denied') }
+    const boot = await snapshots.load()
+    assert.equal(boot.readIssue, mirror && mirror !== 'invalid' ? 'desktop-unavailable' : 'unreadable')
+    assert.equal(boot.snapshotAt, mirror && mirror !== 'invalid' ? 12 : 0)
+    assert.equal(data.get(key), mirror ?? undefined)
+  }
+  const { files } = fixture(null)
+  const blocked = createLibrarySnapshots(() => { throw Error('access denied') }, () => files)
+  assert.equal((await blocked.load()).readIssue, 'unreadable')
 })

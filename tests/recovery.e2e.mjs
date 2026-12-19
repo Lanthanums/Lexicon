@@ -449,3 +449,31 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.locator('.headword').textContent(), 'sunday')
 }, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
 console.log('A delayed daily request shows the current local fallback and never replaces a later day.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    window.writes = []
+    window.lexicon = {
+      setTheme: async () => {},
+      loadSnapshot: async () => { throw Error('Synthetic read failure') },
+      saveSnapshot: async raw => { window.writes.push(JSON.parse(raw)) },
+      hasBeforeImport: async () => false,
+    }
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  await page.getByText('未能读取词库，请在设置中检查备份。', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
+  await toggle.waitFor()
+  assert.deepEqual(await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'))
+    return [localStorage.getItem('lexicon-state-v1'), window.writes.length]
+  }), [null, 0])
+  // The write guard must not suppress a subsequent, explicit user edit.
+  const initial = await toggle.isChecked()
+  await toggle.click()
+  await page.waitForFunction(() => window.writes.length > 0)
+  assert.deepEqual(await page.evaluate(() => window.writes.map(state => state.learning.enabled)), [!initial])
+})
+console.log('A failed desktop read does not write a fresh library until the user edits it.')

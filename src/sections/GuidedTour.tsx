@@ -66,7 +66,7 @@ function Practice({ id, onResult }: { id: GuideTask; onResult: (id: GuideTask, c
     </div>
     <div className="guide-practice" onPointerDownCapture={takeControl} onKeyDownCapture={takeControl}>
       <Suspense fallback={<span role="status">正在加载示例词库…</span>}>
-        <LibraryProvider key={attempt} initialState={library} persist={false}>
+        <LibraryProvider key={attempt} practice={library}>
           <Management practice={{ ...lesson, report, preview: demo, previewLevel: demo ? previewLevel : undefined }} />
         </LibraryProvider>
         {demo && previewLevel === undefined && <GuideGesture id={id}/>}

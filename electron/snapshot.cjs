@@ -65,6 +65,16 @@ function validSnapshot(raw) {
   return state
 }
 
+// Only absence is a fresh profile. Access errors must not authorize a startup write.
+async function readOptional(file, encoding) {
+  try {
+    return await fs.readFile(file, encoding)
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw new Error('无法读取词库文件')
+  }
+}
+
 /** One store per desktop profile. The daily archive keeps its first write,
  * while pre-import archives are exclusive and never coalesced. */
 function createSnapshotStore(profile) {
@@ -112,10 +122,7 @@ function createSnapshotStore(profile) {
     validSnapshot(raw)
     await fs.mkdir(directory, { recursive: true })
     const dated = path.join(directory, 'before-import-' + Date.now() + '.json')
-    const previous = await fs.readFile(recovery).catch(error => {
-      if (error.code === 'ENOENT') return null
-      throw error
-    })
+    const previous = await readOptional(recovery)
     await fs.writeFile(dated, raw, { encoding: 'utf8', flag: 'wx' })
     await publish(recovery, raw)
     pendingRecovery = { ticket: randomUUID(), previous, raw }
@@ -134,14 +141,13 @@ function createSnapshotStore(profile) {
     else await publish(recovery, previous)
   }
 
-  const read = file => fs.readFile(file, 'utf8').catch(() => null)
   return {
     save,
     saveBeforeImport: raw => enqueueRecovery(() => saveBeforeImport(raw)),
     finishBeforeImport: request => enqueueRecovery(() => finishBeforeImport(request)),
     settled: () => Promise.all([settled, recoveryWrites]),
-    load: () => read(latest),
-    loadBeforeImport: () => read(recovery),
+    load: () => readOptional(latest, 'utf8'),
+    loadBeforeImport: () => readOptional(recovery, 'utf8').catch(() => null),
     async hasBeforeImport() {
       try { await fs.access(recovery); return true } catch { return false }
     },

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -108,4 +108,13 @@ test('desktop store keeps first daily and separate recovery files across restart
   await assert.rejects(reopened.saveBeforeImport('{}'), /格式/)
   assert.equal(await reopened.loadBeforeImport(), first)
   assert.equal(await reopened.load(), last)
+})
+
+test('a missing desktop head differs from a head that could not be read', async t => {
+  const profile = await mkdtemp(join(tmpdir(), 'lexicon-snapshot-read-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  const store = createSnapshotStore(profile)
+  assert.equal(await store.load(), null)
+  await mkdir(join(profile, 'backups', 'latest.json'), { recursive: true })
+  await assert.rejects(store.load())
 })

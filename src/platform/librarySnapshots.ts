@@ -16,29 +16,33 @@ type SnapshotFiles = Pick<NonNullable<Window['lexicon']>,
 export interface LibraryBootstrap {
   state: LibraryState
   snapshotAt: number
-  preserveUnreadable: boolean
-  warnUnreadable: boolean
+  /** Do not write an untouched fallback over a copy we could not inspect. */
+  readIssue?: 'unreadable' | 'desktop-unavailable' | 'browser-unavailable'
 }
 
 export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: () => SnapshotFiles | undefined) {
-  // null means a key is absent; undefined means browser storage was inaccessible.
+  // Both stores distinguish a missing copy (null) from an inaccessible one (undefined).
   function readBrowser(key: string) {
     try { return storage().getItem(key) } catch { return undefined }
   }
 
   async function load(onRead?: () => void): Promise<LibraryBootstrap> {
-    const pending = desktop()?.loadSnapshot().catch(() => null)
+    const pending = desktop()?.loadSnapshot().catch(() => undefined) ?? null
     const mirror = readBrowser(STORAGE_KEY)
-    const disk = await pending ?? null
+    const disk = await pending
     onRead?.()
-    const chosen = await restoreSnapshot(mirror, disk)
-    if (chosen) return { ...chosen, preserveUnreadable: false, warnUnreadable: false }
+    const chosen = await restoreSnapshot(mirror, disk ?? null)
+    if (chosen) {
+      if (disk === undefined) return { ...chosen, readIssue: 'desktop-unavailable' }
+      if (mirror === undefined) return { ...chosen, readIssue: 'browser-unavailable' }
+      return chosen
+    }
 
     if (mirror) {
       try { storage().setItem(UNREADABLE_KEY, mirror) } catch { /* keep the original in place */ }
     }
-    const preserveUnreadable = mirror != null || disk !== null
-    return { state: emptyLibrary(), snapshotAt: 0, preserveUnreadable, warnUnreadable: preserveUnreadable || mirror === undefined }
+    const fresh = mirror === null && disk === null
+    return { state: emptyLibrary(), snapshotAt: 0, readIssue: fresh ? undefined : 'unreadable' }
   }
 
   async function save(state: LibrarySnapshot, snapshotAt: number) {

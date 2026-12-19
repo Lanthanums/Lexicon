@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { checkOffline, out, skipGuide } = require('./pageFixture.cjs')
+const { checkOffline, checkStartup, out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop, profile } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
@@ -13,6 +13,7 @@ async function launch() {
   page = await app.firstWindow()
   page.on('pageerror', error => report.errors.push(error.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
+  await checkStartup(page, process.env.LEXICON_PROFILE === '1')
   const runtime = await app.evaluate(({ app, BrowserWindow }) => {
     const [window] = BrowserWindow.getAllWindows()
     const { contextIsolation, nodeIntegration, sandbox } = window.webContents.getLastWebPreferences()

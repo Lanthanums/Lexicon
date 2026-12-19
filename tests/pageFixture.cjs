@@ -14,6 +14,15 @@ async function skipGuide(page) {
   if (changed) await page.reload()
 }
 
+async function checkStartup(page, enabled) {
+  if (enabled) await page.waitForFunction(() => performance.getEntriesByName('startup:second-frame').length > 0)
+  const stages = await page.evaluate(() => performance.getEntriesByType('mark')
+    .filter(mark => mark.name.startsWith('startup:')).map(mark => mark.name.slice('startup:'.length)))
+  assert.deepEqual(stages, enabled
+    ? ['modules', 'shell', 'read', 'loaded', 'decoded', 'app', 'today', 'second-frame']
+    : [])
+}
+
 /** Exercise both transport boundaries and a real, bundled shard in the running app. */
 async function checkOffline(page) {
   const routes = await page.evaluate(async () => {
@@ -57,4 +66,4 @@ async function importAndWaitForMirror(page, name, fixture) {
   }, { previousAt, expected, addCount: learning?.addCount })
 }
 
-module.exports = { checkComposition, checkOffline, completedGuide, importAndWaitForMirror, out, skipGuide }
+module.exports = { checkComposition, checkOffline, checkStartup, completedGuide, importAndWaitForMirror, out, skipGuide }

@@ -190,3 +190,18 @@ test('new features and adapters must go through the platform owners for effects'
     }
   }
 })
+
+test('only the startup profilers can write production console logs', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  for (const [filePath, allowed] of [
+    ['src/platform/startup.ts', true],
+    ['electron/main.cjs', true],
+    ['electron/snapshot.cjs', false],
+    ['src/platform/dictionary/translation.ts', false],
+    ['src/components/ui/button.tsx', false],
+    ['src/lib/example.ts', false],
+  ] as const) {
+    const [report] = await lint.lintText('console.info(value)', { filePath })
+    assert.equal(report.messages.some(message => message.ruleId === 'no-console'), !allowed, filePath)
+  }
+})

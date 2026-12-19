@@ -18,9 +18,11 @@ for (const chunk of ['App', 'librarySnapshots']) {
         sessionStorage.setItem('seeded', '1')
       }
     }, mirror)
-    await page.goto(origin)
+    await page.goto(origin + '/?profile=1')
     await page.getByRole('heading', { name: '无法打开学习空间' }).waitFor()
     assert.equal(await page.getByRole('navigation').count(), 0)
+    assert.equal(await page.evaluate(() => performance.getEntriesByName('startup:failed').length), 1)
+    assert.equal(await page.evaluate(() => performance.getEntriesByName('startup:app').length), 0)
     const snapshot = () => page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
     assert.equal(await snapshot(), mirror)

@@ -38,15 +38,18 @@ async function boot() {
 const root = createRoot(document.getElementById('root')!)
 void boot().then(
   workspace => root.render(workspace),
-  () => root.render(
-    <main className="shell pt-12">
-      <div role="alert" className="mb-5 space-y-2">
-        <h1 className="text-xl font-semibold">无法打开学习空间</h1>
-        <p className="text-sm text-muted-foreground">请重新加载。如果问题仍然存在，请检查应用文件或网络连接。</p>
-      </div>
-      <button type="button" className={buttonVariants()} onClick={() => window.location.reload()}>
-        重新加载
-      </button>
-    </main>,
-  ),
+  () => {
+    startup('failed')
+    root.render(
+      <main className="shell pt-12">
+        <div role="alert" className="mb-5 space-y-2">
+          <h1 className="text-xl font-semibold">无法打开学习空间</h1>
+          <p className="text-sm text-muted-foreground">请重新加载。如果问题仍然存在，请检查应用文件或网络连接。</p>
+        </div>
+        <button type="button" className={buttonVariants()} onClick={() => window.location.reload()}>
+          重新加载
+        </button>
+      </main>,
+    )
+  },
 )

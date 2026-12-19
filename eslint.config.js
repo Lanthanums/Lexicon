@@ -33,6 +33,11 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.cjs'],
+    ignores: ['src/platform/startup.ts', 'electron/main.cjs'],
+    rules: { 'no-console': 'error' },
+  },
+  {
     files: ['tests/*.e2e.*', 'tests/library-performance.mjs', 'scripts/icons.mjs'],
     languageOptions: { globals: globals.browser },
   },

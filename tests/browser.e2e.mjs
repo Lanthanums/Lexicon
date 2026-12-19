@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, checkOffline, importAndWaitForMirror } from './pageFixture.cjs'
+import { checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
 async function checkRadioKeys(group, names) {
@@ -53,6 +53,7 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.getByRole('button', { name: '打开数据文件夹' }).count(), 0)
   assert.equal(await page.evaluate(() => typeof window.lexicon), 'undefined')
   await checkOffline(page)
+  await checkStartup(page, false)
 
   await checkRadioKeys(page.getByRole('radiogroup', { name: '近义词模式' }), ['离线候选', '联网校验'])
   await checkDictionaryPreferences(page)
@@ -288,8 +289,17 @@ await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(5000)
   const nav = page.getByRole('navigation')
   const url = origin + '/?profile=1#learning'
+  const logs = []
+  page.on('console', message => {
+    if (message.text().startsWith('[startup]')) logs.push(message.text())
+  })
   await page.goto(url)
   await nav.waitFor()
+  await checkStartup(page, true)
+  assert.ok(logs.some(line => line.includes(' second-frame ')))
+  for (const line of logs) {
+    assert.match(line, /^\[startup\] [a-z-]+ \d+ \d+$/)
+  }
   const historyLength = await page.evaluate(() => history.length)
   await nav.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.getByRole('button', { name: '搜索词库' }).waitFor()

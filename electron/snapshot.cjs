@@ -1,3 +1,5 @@
+const path = require('node:path')
+const { maxBytes: snapshotMaxBytes } = require('../shared/snapshot-limits.json')
 const fs = require('node:fs/promises')
 
 // Antivirus, indexers and sync clients can hold the destination open for a moment.
@@ -55,4 +57,63 @@ function createSnapshotWriter(write) {
   }
 }
 
-module.exports = { replaceSnapshot, createSnapshotWriter }
+function validSnapshot(raw) {
+  if (typeof raw !== 'string' || Buffer.byteLength(raw) > snapshotMaxBytes) throw new Error('词库文件过大或格式错误')
+  const state = JSON.parse(raw)
+  if (!state || !state.words || !state.groups || typeof state.words !== 'object' || Array.isArray(state.words) || typeof state.groups !== 'object' || Array.isArray(state.groups)) throw new Error('词库文件格式错误')
+  return state
+}
+
+/** One store per desktop profile. The daily archive keeps its first write,
+ * while pre-import archives are exclusive and never coalesced. */
+function createSnapshotStore(profile) {
+  const directory = path.join(profile, 'backups')
+  const latest = path.join(directory, 'latest.json')
+  const recovery = path.join(directory, 'before-import-latest.json')
+  let settled = Promise.resolve()
+
+  async function publish(file, raw) {
+    const staged = file + '.tmp'
+    await fs.writeFile(staged, raw, 'utf8')
+    await replaceSnapshot(staged, file)
+  }
+
+  const write = createSnapshotWriter(async raw => {
+    await fs.mkdir(directory, { recursive: true })
+    const day = new Date().toLocaleDateString('sv-SE')
+    try {
+      await fs.writeFile(path.join(directory, day + '.json'), raw, { flag: 'wx' })
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+    await publish(latest, raw)
+  })
+
+  function save(raw) {
+    validSnapshot(raw)
+    const result = write(raw)
+    // IPC reports the failure. Shutdown waits for settlement even on failure.
+    settled = result.catch(() => {})
+    return result
+  }
+
+  async function saveBeforeImport(raw) {
+    validSnapshot(raw)
+    await fs.mkdir(directory, { recursive: true })
+    const dated = path.join(directory, 'before-import-' + Date.now() + '.json')
+    await fs.writeFile(dated, raw, { encoding: 'utf8', flag: 'wx' })
+    await publish(recovery, raw)
+  }
+
+  const read = file => fs.readFile(file, 'utf8').catch(() => null)
+  return {
+    save, saveBeforeImport, settled: () => settled,
+    load: () => read(latest),
+    loadBeforeImport: () => read(recovery),
+    async hasBeforeImport() {
+      try { await fs.access(recovery); return true } catch { return false }
+    },
+  }
+}
+
+module.exports = { replaceSnapshot, createSnapshotWriter, createSnapshotStore }

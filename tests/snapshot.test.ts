@@ -1,8 +1,11 @@
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
-const { replaceSnapshot, createSnapshotWriter } = createRequire(import.meta.url)('../electron/snapshot.cjs')
+const { replaceSnapshot, createSnapshotWriter, createSnapshotStore } = createRequire(import.meta.url)('../electron/snapshot.cjs')
 const failure = (code: string) => Object.assign(new Error(code), { code })
 
 test('snapshot replacement prefers atomic rename without copying', async () => {
@@ -74,4 +77,35 @@ test('copy failure keeps the staged recovery file and reports the save failure',
     copyFile: async () => { throw error },
     unlink: async () => { assert.fail('recovery file must remain') },
   }), error)
+})
+
+test('desktop store keeps first daily and separate recovery files across restart', async t => {
+  const profile = await mkdtemp(join(tmpdir(), 'lexicon-snapshots-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  const store = createSnapshotStore(profile)
+  assert.equal(await store.load(), null)
+  assert.equal(await store.hasBeforeImport(), false)
+  assert.equal(await store.loadBeforeImport(), null)
+  const first = JSON.stringify({ words: {}, groups: {}, note: '中文' })
+  const last = JSON.stringify({ words: {}, groups: {}, snapshotAt: 2 })
+  await store.save(first)
+  const pending = store.save(last)
+  await store.settled()
+  assert.equal(await store.load(), last)
+  await pending
+  await store.saveBeforeImport(first)
+  const reopened = createSnapshotStore(profile)
+  assert.equal(await reopened.hasBeforeImport(), true)
+  assert.equal(await reopened.loadBeforeImport(), first)
+  assert.equal(await reopened.load(), last)
+  const dir = join(profile, 'backups')
+  const files = await readdir(dir)
+  assert.ok(files.some(name => /^before-import-\d+\.json$/.test(name)))
+  assert.ok(!files.some(name => name.endsWith('.tmp')))
+  const daily = files.filter(name => /^\d{4}-\d{2}-\d{2}\.json$/.test(name)).sort()
+  assert.equal(await readFile(join(dir, daily[0]), 'utf8'), first)
+  assert.throws(() => reopened.save('{"words":[],"groups":{}}'), /格式/)
+  await assert.rejects(reopened.saveBeforeImport('{}'), /格式/)
+  assert.equal(await reopened.loadBeforeImport(), first)
+  assert.equal(await reopened.load(), last)
 })

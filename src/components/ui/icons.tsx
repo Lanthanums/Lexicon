@@ -15,7 +15,6 @@ import BaseChevronDown from 'reicon-react/icons/ChevronDown'
 import BaseChevronLeft from 'reicon-react/icons/ChevronLeft'
 import BaseChevronUp from 'reicon-react/icons/ChevronUp'
 import BaseCloseCircle from 'reicon-react/icons/CloseCircle'
-import BaseCrosshairs from 'reicon-react/icons/Crosshairs'
 import BaseDatabase from 'reicon-react/icons/Database'
 import BaseDownload from 'reicon-react/icons/Download'
 import BaseEdit from 'reicon-react/icons/Edit'
@@ -31,7 +30,6 @@ import BaseLinkBroken from 'reicon-react/icons/LinkBroken'
 import BaseList from 'reicon-react/icons/List'
 import BaseLoader from 'reicon-react/icons/Loader'
 import BaseMenu from 'reicon-react/icons/Menu'
-import BaseMinus from 'reicon-react/icons/Minus'
 import BaseMinusCircle from 'reicon-react/icons/MinusCircle'
 import BaseMonitor from 'reicon-react/icons/Monitor'
 import BaseMoon from 'reicon-react/icons/Moon'
@@ -51,8 +49,10 @@ import BaseX from 'reicon-react/icons/X'
 
 // The 24-unit artwork occupies 18px of the 32-unit viewBox.
 // Both expanded paths and stroked icons scale by 3/4, including stroke width.
+type FramedProps = Omit<IconProps, 'size' | 'strokeWidth' | 'viewBox'>
+
 function framed(Icon: IconComponent) {
-  return function FramedIcon(props: IconProps) {
+  return function FramedIcon(props: FramedProps) {
     return <Icon aria-hidden="true" {...props} size={24} viewBox="-4 -4 32 32" strokeWidth={2} />
   }
 }
@@ -65,16 +65,11 @@ export const CalendarClock = framed(BaseCalendarDate)
 export const CalendarDays = framed(BaseCalendarDays)
 export const ChartPie = framed(BaseChartPie)
 export const Check = framed(BaseCheck)
-export const CheckIcon = framed(BaseCheck)
 export const ChevronDown = framed(BaseChevronDown)
-export const ChevronDownIcon = framed(BaseChevronDown)
 export const ChevronLeft = framed(BaseChevronLeft)
 export const ChevronUpIcon = framed(BaseChevronUp)
 export const CircleCheckIcon = framed(BaseCheckCircle)
-export const CircleHelp = framed(BaseHelpCircle)
-export const Minus = framed(BaseMinus)
 export const CircleMinus = framed(BaseMinusCircle)
-export const Crosshair = framed(BaseCrosshairs)
 export const Database = framed(BaseDatabase)
 export const Download = framed(BaseDownload)
 export const FolderOpen = framed(BaseFolderOpen)
@@ -96,7 +91,6 @@ export const Pencil = framed(BaseEdit)
 export const Plus = framed(BasePlus)
 export const Refresh = framed(BaseRefresh)
 export const RotateCcw = framed(BaseRotateLeft)
-export const RotateCw = framed(BaseRefresh)
 export const Search = framed(BaseSearch)
 export const Settings = framed(BaseSettings)
 export const Settings2 = framed(BaseSettings2)
@@ -110,4 +104,3 @@ export const TriangleAlertIcon = framed(BaseAlertTriangle)
 export const Unlink = framed(BaseLinkBroken)
 export const Upload = framed(BaseUpload)
 export const X = framed(BaseX)
-export const XIcon = framed(BaseX)

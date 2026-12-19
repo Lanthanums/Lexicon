@@ -93,7 +93,7 @@ export default memo(function DictionarySettings() {
       data-guide="dictionary" className="settings-card"
       style={{ transitionDelay: '120ms' }}
     >
-      <h3 id={SETTINGS.dictionary.id} className="settings-title"><BookOpen size={18} />{SETTINGS.dictionary.label}</h3>
+      <h3 id={SETTINGS.dictionary.id} className="settings-title"><BookOpen />{SETTINGS.dictionary.label}</h3>
 
       <ul className="mt-4 space-y-2">
         {providers.map((p) => {

@@ -110,7 +110,7 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
     <DialogFooter className="shrink-0 items-stretch gap-3 px-5 pb-6 sm:items-center sm:px-8">
       {busy && <p role="status" className="mr-auto text-xs text-muted-foreground">{progress || '正在处理…'}</p>}
       <Button variant="ghost" onClick={onCancel}>取消本次录入</Button>
-      <Button disabled={busy || (task.kind !== 'gloss' && choice === null)} onClick={confirm}>{submitLabel}<ArrowRight size={15} /></Button>
+      <Button disabled={busy || (task.kind !== 'gloss' && choice === null)} onClick={confirm}>{submitLabel}<ArrowRight /></Button>
     </DialogFooter>
   </>
 }

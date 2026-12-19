@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { XIcon } from "@/components/ui/icons"
+import { X } from "@/components/ui/icons"
 
 import { cn } from "@/components/ui/classNames"
 
@@ -61,7 +61,7 @@ function DialogContent({
             data-slot="dialog-close"
             className="absolute top-6 right-8 size-6 rounded-lg text-muted-foreground transition-colors disabled:pointer-events-none"
           >
-            <XIcon />
+            <X />
             <span className="sr-only">关闭</span>
           </DialogPrimitive.Close>
         )}

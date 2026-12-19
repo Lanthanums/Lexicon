@@ -144,7 +144,7 @@ function ChartEmpty({
 }) {
   return (
     <div className="flex min-h-56 flex-1 flex-col items-center justify-center  px-6 text-center">
-      <Icon className="size-7 text-primary/50" strokeWidth={1.5} />
+      <Icon className="size-7 text-primary/50" />
       <p className="mt-3 text-sm text-muted-foreground" data-hint={text}>{title}</p>
 
     </div>

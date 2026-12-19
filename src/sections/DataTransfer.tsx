@@ -74,14 +74,14 @@ export default function DataTransfer() {
 
   return (
     <div data-guide="backup" className="settings-card" style={{ transitionDelay: '180ms' }}>
-      <h3 id={SETTINGS.backup.id} className="settings-title"><Database size={18} />{SETTINGS.backup.label}</h3>
+      <h3 id={SETTINGS.backup.id} className="settings-title"><Database />{SETTINGS.backup.label}</h3>
       <div className="backup-top mt-5">
         <div className="backup-primary-actions flex flex-wrap gap-2">
           <Button variant="outline" className="pressable" onClick={() => downloadBackup(state, 'library')}>
-            <Download size={16} />导出备份
+            <Download />导出备份
           </Button>
           <Button variant="outline" className="pressable" onClick={() => fileRef.current?.click()}>
-            <Upload size={16} />导入备份
+            <Upload />导入备份
           </Button>
           <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={chooseFile} />
         </div>

@@ -57,7 +57,7 @@ export default function DropZoneOverlay({ active, plans, recommended, toolbar }:
         return <div key={kind} className="drop-zone" data-drop-zone={kind}
           data-selected={active === kind} data-allowed={allowed}>
           <div className="drop-zone-label">
-            <Icon className={allowed && active === kind ? 'text-primary' : undefined} size={17} strokeWidth={1.8}/>
+            <Icon className={allowed && active === kind ? 'text-primary' : undefined}/>
             <span>{RELATION_LABELS[kind]}</span>
             {recommended.includes(kind) && <small>推荐</small>}
           </div>

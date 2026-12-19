@@ -13,7 +13,7 @@
     "desktop:pack": "npm run build && electron-builder --win dir",
     "desktop:dist": "npm run build && electron-builder --win nsis",
     "verify": "npm run check:architecture && npm run lint && npm test && npm run build",
-    "test": "tsc -b tsconfig.tests.json && tsx --test tests/*.test.ts",
+    "test": "tsc -b tsconfig.tests.json && tsx --tsconfig tsconfig.tests.json --test tests/*.test.ts",
     "test:extreme": "node tests/extreme.e2e.cjs",
     "test:wide": "node tests/wide.e2e.mjs",
     "test:browser": "node tests/browser.e2e.mjs && node tests/editor.e2e.mjs && node tests/quiz.e2e.mjs && node tests/recovery.e2e.mjs",

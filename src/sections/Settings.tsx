@@ -4,7 +4,7 @@ import { matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
-import { LibraryBig, SlidersHorizontal, CircleHelp } from '@/components/ui/icons'
+import { LibraryBig, SlidersHorizontal, HelpCircle } from '@/components/ui/icons'
 import DataTransfer from './DataTransfer'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -53,7 +53,7 @@ const LearningCard = memo(function LearningCard() {
       style={{ transitionDelay: '60ms' }}
     >
       <div className="settings-row">
-        <div><h3 className="settings-title"><SlidersHorizontal size={18} />自动分组建议</h3>
+        <div><h3 className="settings-title"><SlidersHorizontal />自动分组建议</h3>
           {enabled && <p className="mt-2 ml-9 text-xs text-muted-foreground">{addCount} 次录入 · 距下次建议 {untilNext} 次</p>}
         </div>
         <Switch checked={enabled} onCheckedChange={on => { setLearningEnabled(on); toast.info(on ? '分组建议已开启' : '分组建议已关闭', { id: 'learning-enabled' }) }} aria-label="自动分组建议开关" />
@@ -193,7 +193,7 @@ export default function Settings({
       <Appearance />
       <section className="settings-card" aria-labelledby={SETTINGS.shape.id}>
         <div className="settings-row">
-          <div><h3 id={SETTINGS.shape.id} className="settings-title"><LibraryBig size={18} />{SETTINGS.shape.label}</h3>
+          <div><h3 id={SETTINGS.shape.id} className="settings-title"><LibraryBig />{SETTINGS.shape.label}</h3>
           </div>
           <div className="settings-control space-y-3">
             <div className="flex items-baseline justify-between"><Label id="threshold-label" data-hint={fuzzyLabel(shown)}>匹配阈值</Label><span className="text-base font-medium tabular-nums">{shown.toFixed(2)}</span></div>
@@ -225,7 +225,7 @@ export default function Settings({
       <DataTransfer />
       <section className="settings-card settings-help" aria-labelledby="help-title">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div><h3 id="help-title" className="settings-title"><CircleHelp size={18} />帮助与关于</h3><p className="settings-description" data-app-version={APP_VERSION}>Lexicon {APP_VERSION_LABEL}</p></div>
+          <div><h3 id="help-title" className="settings-title"><HelpCircle />帮助与关于</h3><p className="settings-description" data-app-version={APP_VERSION}>Lexicon {APP_VERSION_LABEL}</p></div>
           <Button variant="outline" onClick={onReplayTour}>互动使用教学</Button>
         </div>
       </section>

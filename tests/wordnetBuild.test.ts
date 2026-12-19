@@ -34,7 +34,10 @@ test('the offline generator accepts only pinned inputs and emits runtime-readabl
   }
   writeFileSync(path.join(project, 'source/src/yaml/noun.unpinned.yaml'), 'untrusted')
   writeFileSync(path.join(project, 'scripts/wordnet-source.json'), JSON.stringify({ commit: 'test', files }))
-  const build = () => spawnSync(process.execPath, [script, 'source'], { cwd: project, encoding: 'utf8' })
+  // The disposable project has no test runner or relative test tsconfig.
+  const build = () => spawnSync(process.execPath, [script, 'source'], {
+    cwd: project, encoding: 'utf8', env: { ...process.env, TSX_TSCONFIG_PATH: undefined },
+  })
   const generated = build()
   assert.equal(generated.status, 0, generated.stderr)
   const fromOutput = (name: string) => JSON.parse(readFileSync(path.join(project, 'public/wordnet', name), 'utf8'))

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from 'react'
 import type React from 'react'
 import {createPortal,flushSync} from 'react-dom'
-import {LayoutGrid,List,Pencil,Plus,RotateCw,Search,LibraryBig,Unlink} from '@/components/ui/icons'
+import {LayoutGrid,List,Pencil,Plus,Refresh,Search,LibraryBig,Unlink} from '@/components/ui/icons'
 import {toast} from 'sonner'
 import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
@@ -174,11 +174,11 @@ export default function Management({practice,active=true,locateRequest}:{practic
    const busy=retrying.includes(word.id)
    const label=busy?`正在重试 ${word.text} 的释义`:`重试 ${word.text} 的释义`
    return <Button variant="ghost" size="icon-sm" aria-label={label} data-hint={label} disabled={busy} onClick={()=>void retryWord(word)}>
-    <RotateCw size={16} className={busy?'animate-spin':''}/>
+    <Refresh className={busy?'animate-spin':''}/>
    </Button>
   }
   return <DropdownMenu>
-   <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="重试组内单词的释义" data-hint="重试组内单词的释义"><RotateCw size={16}/></Button></DropdownMenuTrigger>
+   <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="重试组内单词的释义" data-hint="重试组内单词的释义"><Refresh/></Button></DropdownMenuTrigger>
    <DropdownMenuContent align="end" onCloseAutoFocus={restoreFocus}>
     {suspect.map(word=><DropdownMenuItem key={word.id} disabled={retrying.includes(word.id)} onSelect={()=>void retryWord(word)}>
      {retrying.includes(word.id)?'正在重试':'重试'} <span className="font-word text-base">{word.text}</span>
@@ -291,7 +291,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
    <div className="card-heading">
     {card.kind!=='isolated'&&<RelationTag kind={card.kind}/>}
     {title&&<h3 className="line-clamp-2 break-words" data-hint-overflow="" data-hint={title}>{title}</h3>}
-    <div className="row-tools flex shrink-0 gap-1">{retryButton(card.words.filter(needsDefinitionRetry))}<Button variant="ghost" size="icon-sm" data-edit-hint={hint||undefined} className={hint?'text-primary':undefined} data-hint={card.kind==='isolated'?'编辑单词':'编辑词组'} aria-label={'编辑 '+card.name} onClick={()=>{setFocusWord(undefined);setEditor(ref)}}><Pencil size={16}/></Button></div></div>
+    <div className="row-tools flex shrink-0 gap-1">{retryButton(card.words.filter(needsDefinitionRetry))}<Button variant="ghost" size="icon-sm" data-edit-hint={hint||undefined} className={hint?'text-primary':undefined} data-hint={card.kind==='isolated'?'编辑单词':'编辑词组'} aria-label={'编辑 '+card.name} onClick={()=>{setFocusWord(undefined);setEditor(ref)}}><Pencil/></Button></div></div>
    <div className="card-words space-y-6">{card.words.map(word=><div key={word.id}>{wordBody(word,card)}</div>)}</div>
    {dropOverlay(ref)}
   </article>
@@ -350,7 +350,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
    <div className="management-actions">
     <Button variant="ghost" size="sm" onClick={()=>setEditor({kind:'shape'})}><Plus/>新建词组</Button>
     <Button variant="ghost" size="icon-sm" aria-label="搜索词库" data-hint="搜索词库" onClick={()=>setSearchOpen(true)}><Search/></Button>
-    <Select value={sort} onValueChange={value=>{setPageIndex(0);setSort(value as ManagementSort)}}><SelectTrigger size="sm" aria-label="排序方式" className="management-sort" ><SelectValue/></SelectTrigger><SelectContent onCloseAutoFocus={restoreFocus}><SelectItem value="newest">添加时间：晚 → 早</SelectItem><SelectItem value="oldest">添加时间：早 → 晚</SelectItem>{view==='list'&&<><SelectItem value="az">A → Z</SelectItem><SelectItem value="za">Z → A</SelectItem></>}</SelectContent></Select><div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1"><Button size="icon-sm" variant={view==='cards'?'outline':'ghost'} data-hint="瀑布流视图" aria-label="瀑布流视图" aria-pressed={view==='cards'} onClick={()=>{setPageIndex(0);setView('cards');if(sort==='az'||sort==='za')setSort('newest')}}><LayoutGrid size={16}/></Button><Button size="icon-sm" variant={view==='list'?'outline':'ghost'} data-hint="列表视图" aria-label="列表视图" aria-pressed={view==='list'} onClick={()=>{setPageIndex(0);setView('list')}}><List size={16}/></Button></div></div>
+    <Select value={sort} onValueChange={value=>{setPageIndex(0);setSort(value as ManagementSort)}}><SelectTrigger size="sm" aria-label="排序方式" className="management-sort" ><SelectValue/></SelectTrigger><SelectContent onCloseAutoFocus={restoreFocus}><SelectItem value="newest">添加时间：晚 → 早</SelectItem><SelectItem value="oldest">添加时间：早 → 晚</SelectItem>{view==='list'&&<><SelectItem value="az">A → Z</SelectItem><SelectItem value="za">Z → A</SelectItem></>}</SelectContent></Select><div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1"><Button size="icon-sm" variant={view==='cards'?'outline':'ghost'} data-hint="瀑布流视图" aria-label="瀑布流视图" aria-pressed={view==='cards'} onClick={()=>{setPageIndex(0);setView('cards');if(sort==='az'||sort==='za')setSort('newest')}}><LayoutGrid/></Button><Button size="icon-sm" variant={view==='list'?'outline':'ghost'} data-hint="列表视图" aria-label="列表视图" aria-pressed={view==='list'} onClick={()=>{setPageIndex(0);setView('list')}}><List/></Button></div></div>
   </section></div></div>
   {!cards.length?<div className="py-16 text-center"><LibraryBig className="mx-auto text-muted-foreground"/><p className="mt-3 text-sm text-muted-foreground">{Object.keys(state.words).length?'无匹配单词':'词库为空'}</p></div>:view==='cards'?<MasonryCards cards={visibleCards} renderCard={renderCard}/>:<div className="space-y-4">
    {visibleWords.map(word=>{
@@ -359,7 +359,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
      {...dropProps(ref)}>
      <div className="min-w-0 flex-1">{wordBody(word)}</div>
      {needsDefinitionRetry(word)&&retryButton([word])}
-     <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(memberGroups(model.relations[word.id])[0] ?? { kind: 'isolated', id: word.id })}}><Pencil size={16}/></Button>
+     <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(memberGroups(model.relations[word.id])[0] ?? { kind: 'isolated', id: word.id })}}><Pencil/></Button>
      {dropOverlay(ref)}
     </div>
    })}

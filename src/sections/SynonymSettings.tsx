@@ -23,7 +23,7 @@ export default function SynonymSettings() {
   }
   return <section className="settings-card" aria-labelledby={SETTINGS.synonym.id}>
     <div className="settings-row">
-      <div><h3 id={SETTINGS.synonym.id} className="settings-title"><Layers3 size={18} />{SETTINGS.synonym.label}</h3></div>
+      <div><h3 id={SETTINGS.synonym.id} className="settings-title"><Layers3 />{SETTINGS.synonym.label}</h3></div>
       <div className="settings-control settings-control-select">
         {/* Two choices read better as a segmented control than as a native dropdown. */}
         <div role="radiogroup" aria-label="近义词模式" className="inline-flex shrink-0 rounded-lg border bg-background p-1">

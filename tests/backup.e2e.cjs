@@ -1,13 +1,12 @@
-const { _electron: electron } = require('playwright')
+const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { launchDesktop } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
-const root = path.resolve(__dirname, '..')
-const artifactDir = path.resolve(process.env.LEXICON_ARTIFACT_DIR || path.join(root, 'verification'))
-const profile = path.join(artifactDir, 'backup-profile-' + Date.now())
+
 const legacy = { words: { old: { id: 'old', text: 'accept', gloss: '接受', phonetic: '/əkˈsept/', meanings: [{ pos: 'v.', en: 'to receive willingly', zh: '接受' }], source: 'manual', groupId: 'g', addedAt: 1 } }, groups: { g: { id: 'g', wordIds: ['old'], manual: false, createdAt: 1 } }, stats: { old: { correct: 4, wrong: 2, level: 2 } } }
 const report = { checks: [], errors: [] }
 let app
 ;(async()=>{
-  app = await electron.launch({ executablePath:process.env.LEXICON_EXE || undefined, args:process.env.LEXICON_EXE ? [] : [root], env:{...process.env,LEXICON_TEST_DATA:profile} })
+  app = await launchDesktop()
   const page = await app.firstWindow()
   page.on('pageerror',e=>report.errors.push(e.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
@@ -84,5 +83,5 @@ let app
   report.passed=true
 })().catch(e=>{report.passed=false;report.failure=e.stack;console.error(e);process.exitCode=1}).finally(async()=>{
   if(app)await app.close()
-  await fs.writeFile(path.join(artifactDir,'backup-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))
+  await fs.writeFile(path.join(out,'backup-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))
 })

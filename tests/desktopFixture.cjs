@@ -1,3 +1,25 @@
+const { randomUUID } = require('node:crypto')
+const { mkdir } = require('node:fs/promises')
+const path = require('node:path')
+
+const root = path.resolve(__dirname, '..')
+const out = path.resolve(process.env.LEXICON_ARTIFACT_DIR || path.join(root, 'verification'))
+
+/** A suite owns one synthetic profile across restarts. Parallel runs never share it. */
+function desktopFixture(suite) {
+  const profile = path.join(out, suite + '-profile-' + randomUUID())
+  async function launchDesktop() {
+    await mkdir(out, { recursive: true })
+    const executablePath = process.env.LEXICON_EXE || undefined
+    return require('playwright')._electron.launch({
+      executablePath,
+      args: executablePath ? [] : [root],
+      env: { ...process.env, LEXICON_TEST_DATA: profile },
+    })
+  }
+  return { profile, launchDesktop }
+}
+
 /** Import a small fixture and wait until its new snapshot is visible in the browser mirror. */
 async function importBrowserFixture(page, name, fixture) {
   const raw = typeof fixture === 'string' ? fixture : JSON.stringify(fixture)
@@ -14,4 +36,4 @@ async function importBrowserFixture(page, name, fixture) {
   }, { previousAt, expected })
 }
 
-module.exports = { importBrowserFixture }
+module.exports = { desktopFixture, importBrowserFixture, out }

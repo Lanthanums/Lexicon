@@ -1,21 +1,8 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { preview } from 'vite'
-import { chromium } from 'playwright'
+import { withBrowser } from './browserFixture.mjs'
+import { importBrowserFixture } from './desktopFixture.cjs'
 
-const { importBrowserFixture } = createRequire(import.meta.url)('./desktopFixture.cjs')
-const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } })
-let browser
-try {
-  browser = await chromium.launch({ executablePath: process.env.LEXICON_TEST_BROWSER, headless: true })
-  const page = await browser.newPage()
-  const pageErrors = []
-  page.on('pageerror', error => pageErrors.push(error.message))
-  const address = server.httpServer.address()
-  assert.ok(address && typeof address !== 'string', 'Preview must listen on a local TCP port')
-  const origin = `http://127.0.0.1:${address.port}`
-  await page.route('**/*', route =>
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+await withBrowser(async (page, origin) => {
   await page.addInitScript(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.goto(origin)
   const nav = page.getByRole('navigation', { name: '主导航' })
@@ -223,12 +210,5 @@ try {
     localStorage.getItem('lexicon-state-v1'),
     localStorage.getItem('lexicon-unreadable-original'),
   ]), ['{corrupt', '{corrupt'])
-  assert.deepEqual(pageErrors, [])
-  console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, group editing, toast undo, search pagination, theme persistence and unreadable mirror recovery passed.')
-} finally {
-  try {
-    await browser?.close()
-  } finally {
-    await server.close()
-  }
-}
+})
+console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, group editing, toast undo, search pagination, theme persistence and unreadable mirror recovery passed.')

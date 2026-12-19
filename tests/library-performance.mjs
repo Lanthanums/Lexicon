@@ -1,15 +1,7 @@
 // Run after npm run build. Optionally point at an archived Vite build for comparison.
-import assert from 'node:assert/strict'
-import { preview } from 'vite'
-import { chromium } from 'playwright'
-const server = await preview({ build: { outDir: process.argv[2] || 'dist' }, preview: {host:'127.0.0.1',port:0} })
-const origin = 'http://127.0.0.1:' + server.httpServer.address().port
-const browser = await chromium.launch()
-try {
-  const page = await browser.newPage({viewport:{width:1360,height:900},reducedMotion:'no-preference'})
-  const errors = []
-  page.on('pageerror', e => errors.push(e.message))
-  await page.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort())
+import { withBrowser } from './browserFixture.mjs'
+
+await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
     localStorage.setItem('lexicon-guide-v3','complete')
     const words = {}, groups = {}
@@ -59,7 +51,6 @@ try {
     },i=>document.querySelectorAll('[data-search-result]').length===(i%2?11:1))
     return {search,view}
   })
-  assert.deepEqual(errors,[])
   function median(times) {
     const sorted = [...times].sort((a,b)=>a-b)
     const mid = Math.floor(sorted.length/2)
@@ -72,7 +63,7 @@ try {
     toCardsMedianMs:median(measures.view.filter((_,i)=>i%2!==0)),
     ...measures,
   }))
-} finally {
-  await browser.close()
-  await server.close()
-}
+}, {
+  outDir: process.argv[2] || 'dist',
+  pageOptions: { viewport: { width: 1360, height: 900 }, reducedMotion: 'no-preference' },
+})

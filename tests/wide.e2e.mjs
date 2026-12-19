@@ -1,18 +1,10 @@
-import { chromium } from 'playwright'
-import { preview } from 'vite'
+import { withBrowser } from './browserFixture.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { out } from './desktopFixture.cjs'
 
-const out = process.env.LEXICON_ARTIFACT_DIR || 'verification'
 await mkdir(out, {recursive:true})
-const server = await preview({preview:{host:'127.0.0.1',port:0}})
-const origin = 'http://127.0.0.1:' + server.httpServer.address().port
-const browser = await chromium.launch({executablePath:process.env.LEXICON_TEST_BROWSER})
-try {
-  const page = await browser.newPage({colorScheme:'dark'})
-  const errors = []
-  page.on('pageerror',error=>errors.push(error.message))
-  await page.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort())
+await withBrowser(async (page, origin) => {
   await page.addInitScript(()=>{
     localStorage.setItem('lexicon-guide-v3','complete')
     const state = {words:{},groups:{},stats:{},activity:{},synonymSets:{}}
@@ -177,8 +169,4 @@ try {
     fps:Math.round(1000*frames.length/frames.reduce((sum,ms)=>sum+ms,0)),
     p95ms:frames.sort((a,b)=>a-b)[Math.floor(frames.length*.95)].toFixed(1),
   })
-  assert.deepEqual(errors,[])
-} finally {
-  await browser.close()
-  await server.close()
-}
+}, { pageOptions: { colorScheme: 'dark' } })

@@ -1,6 +1,7 @@
-const {_electron:electron}=require('playwright'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
-const { importBrowserFixture } = require('./desktopFixture.cjs')
-const root=path.resolve(__dirname,'..'),out=process.env.LEXICON_ARTIFACT_DIR||path.join(root,'verification')
+const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
+const { launchDesktop } = desktopFixture('beta2')
+const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
+
 const report={checks:[],screenshots:[],errors:[]};let app,page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(280)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
@@ -50,7 +51,7 @@ async function mockDictionary(){await page.evaluate(()=>{
  }
 })}
 ;(async()=>{
- await fs.mkdir(out,{recursive:true});app=await electron.launch({executablePath:process.env.LEXICON_EXE||undefined,args:process.env.LEXICON_EXE?[]:[root],env:{...process.env,LEXICON_TEST_DATA:path.join(out,'beta2-profile-'+Date.now())}})
+ app=await launchDesktop()
  page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1360,height:1000})
  await page.evaluate(()=>localStorage.setItem('lexicon-guide-v3','complete'));await page.reload();let dialog
 

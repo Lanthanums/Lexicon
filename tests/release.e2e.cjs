@@ -1,14 +1,13 @@
-const { _electron } = require('playwright')
+const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { launchDesktop } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
-const root = path.resolve(__dirname, '..')
-const out = process.env.LEXICON_ARTIFACT_DIR || path.join(root, 'verification')
+
 const version = require('../package.json').version
 const versionLabel = 'v' + version.replace(/^(\d+\.\d+)\.0(?=$|-)/, '$1').replace(/-beta\.(\d+)$/, ' beta$1')
 const report = { checks: [], errors: [], screenshots: [] }
-const profile = path.join(out, 'release-profile-' + Date.now())
 let app, page
 async function launch() {
-  app = await _electron.launch({ executablePath: process.env.LEXICON_EXE || undefined, args: process.env.LEXICON_EXE ? [] : [root], env: { ...process.env, LEXICON_TEST_DATA: profile } })
+  app = await launchDesktop()
   page = await app.firstWindow()
   page.on('pageerror', error => report.errors.push(error.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
@@ -22,7 +21,6 @@ async function about() {
   return label
 }
 ;(async () => {
-  await fs.mkdir(out, { recursive: true })
   await launch()
   await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.reload()

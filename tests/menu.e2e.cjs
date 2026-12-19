@@ -1,16 +1,10 @@
-const { _electron: electron } = require('playwright')
+const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { launchDesktop } = desktopFixture('menu')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const root = path.resolve(__dirname, '..')
-const out = path.resolve(process.env.LEXICON_ARTIFACT_DIR || path.join(root, 'verification'))
-const executablePath = process.env.LEXICON_EXE || undefined
 
 async function run() {
-  const app = await electron.launch({
-    executablePath,
-    args: executablePath ? [] : [root],
-    env: { ...process.env, LEXICON_TEST_DATA: path.join(out, 'menu-profile-' + Date.now()) },
-  })
+  const app = await launchDesktop()
   try {
     const page = await app.firstWindow()
     page.setDefaultTimeout(5000)

@@ -1,12 +1,10 @@
-const { _electron } = require('playwright')
+const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
-const { createHash, randomUUID } = require('node:crypto')
+const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
-const root = path.resolve(__dirname, '..')
-const out = path.resolve(process.env.LEXICON_ARTIFACT_DIR || path.join(root, 'verification'))
-const profile = path.join(out, 'extreme-profile-' + randomUUID())
 const report = { checks: [], errors: [], measurements: {} }
 let app, page
 
@@ -23,11 +21,7 @@ function fixture(count, gloss) {
 }
 
 async function launch() {
-  app = await _electron.launch({
-    executablePath: process.env.LEXICON_EXE || undefined,
-    args: process.env.LEXICON_EXE ? [] : [root],
-    env: { ...process.env, LEXICON_TEST_DATA: profile },
-  })
+  app = await launchDesktop()
   page = await app.firstWindow()
   page.on('pageerror', error => report.errors.push(error.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
@@ -91,7 +85,6 @@ async function mockDictionary() {
 }
 
 ;(async () => {
-  await fs.mkdir(out, { recursive: true })
   await launch()
   await exhaustLocalStorage()
   const large = fixture(10000, '独立测试词义'.repeat(90))

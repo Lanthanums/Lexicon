@@ -1,11 +1,9 @@
-const { _electron: electron } = require('playwright')
-const { importBrowserFixture } = require('./desktopFixture.cjs')
+const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
+const { launchDesktop } = desktopFixture('appearance')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const assert = require('node:assert/strict')
-const root = path.resolve(__dirname, '..')
-const out = path.resolve(process.env.LEXICON_ARTIFACT_DIR || path.join(root, 'verification'))
-const profile = path.join(out, 'appearance-profile-' + Date.now())
+
 const report = { checks: [], screenshots: [], errors: [] }
 let app, page
 const nav = async name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click()
@@ -115,14 +113,13 @@ async function checkSticky(theme) {
 }
 
 async function launch() {
-  app = await electron.launch({ executablePath: process.env.LEXICON_EXE || undefined, args: process.env.LEXICON_EXE ? [] : [root], env: { ...process.env, LEXICON_TEST_DATA: profile } })
+  app = await launchDesktop()
   page = await app.firstWindow()
   page.on('pageerror', e => report.errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()) })
   await page.locator('nav[aria-label=主导航]').waitFor()
 }
 ;(async () => {
-  await fs.mkdir(out, { recursive: true })
   await launch()
   await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.reload()

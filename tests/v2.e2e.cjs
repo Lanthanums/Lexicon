@@ -1,6 +1,7 @@
-const {_electron:electron}=require('playwright'),path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
-const { importBrowserFixture } = require('./desktopFixture.cjs')
-const root=path.resolve(__dirname,'..'),out=process.env.LEXICON_ARTIFACT_DIR||path.join(root,'verification')
+const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
+const { launchDesktop } = desktopFixture('v2')
+const path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
+
 const report={checks:[],screenshots:[],errors:[]};let app,page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(120)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
@@ -45,7 +46,7 @@ async function safeDrag(source,target,sp,kind,inspect){
 async function dragCard(source,target,kind='shape',inspect){await safeDrag(card(source),card(target),{x:30,y:8},kind,inspect)}
 async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.locator(`[data-drag-word="${word}"]`).first(),card(target),{x:25,y:15},kind,inspect)}
 ;(async()=>{
- await fs.mkdir(out,{recursive:true});app=await electron.launch({executablePath:process.env.LEXICON_EXE||undefined,args:process.env.LEXICON_EXE?[]:[root],env:{...process.env,LEXICON_TEST_DATA:path.join(out,'v2-profile-'+Date.now())}})
+ app=await launchDesktop()
  page=await app.firstWindow();page.on('pageerror',e=>report.errors.push(e.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.evaluate(()=>localStorage.setItem('lexicon-guide-v3','complete'));await page.reload();await page.setViewportSize({width:1920,height:1100});await reset()
  assert.equal(await page.locator('[data-card-kind=custom]').count(),0);assert.equal(await card('stories').getByRole('heading').count(),0);assert.equal(await card('peace').getByRole('heading').textContent(),'平静与安宁');assert.equal((await state()).words.parable.gloss,defs.parable)
  assert.equal(await card('stories').getByText(/来源：Open English/).count(),0);assert.equal(await card('stories').locator('[data-management-word]').getByText('近义组',{exact:true}).count(),0)

@@ -290,7 +290,8 @@ await withBrowser(async (page, origin) => {
   }
   await operation('adapt', '删除单词')
   await operation('adept', '移出本组')
-  await page.locator('[data-sonner-toast][data-front=true]').hover()
+  // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.
+  await page.locator('[data-sonner-toast][data-front=true]').filter({ hasText: '移出「adept」' }).hover()
   await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' })
     .getByRole('button', { name: '撤销' }).click()
   await page.getByText('已恢复为独立单词', { exact: true }).waitFor()

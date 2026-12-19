@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { emptyLibrary } from '../src/lib/libraryDefaults'
+import {
+  editableWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
+  removeDraftMember, restoreDraftMember, saveManagementEdits,
+} from '../src/lib/managementEdits'
+
+function fixture() {
+  const state = emptyLibrary()
+  for (const id of ['a', 'b', 'c', 'd']) {
+    state.words[id] = { id, text: id, groupId: id, source: 'manual', meanings: [], gloss: '释义', addedAt: 1 }
+    state.groups[id] = { id, manual: false, wordIds: [id], createdAt: 1 }
+  }
+  state.synonymSets.group = {
+    id: 'group', name: '旧自动标题', nameSource: 'auto', notes: '既有笔记', wordIds: ['a', 'b', 'c'], createdAt: 1,
+  }
+  return state
+}
+
+const target = { kind: 'synonym', id: 'group' } as const
+
+test('creation requires two members, while isolated word edits need only the anchor', () => {
+  const state = fixture()
+  const creation = { ...openManagementDraft(state, { kind: 'shape' }), ids: ['a'] }
+  assert.equal(inspectManagementDraft(state, creation).incomplete, true)
+  assert.throws(() => saveManagementEdits(state, creation), /两个单词/)
+  const single = openManagementDraft(state, { kind: 'isolated', id: 'a' })
+  assert.equal(inspectManagementDraft(state, single).single, true)
+  const empty = { ...single, edits: { a: { ...editableWord(state.words.a), gloss: ' ' } } }
+  assert.equal(inspectManagementDraft(state, empty).blankGloss, 'a')
+  assert.throws(() => saveManagementEdits(state, empty), /释义不能为空/)
+  assert.equal(state.words.a.gloss, '释义')
+  delete state.words.a
+  assert.throws(() => saveManagementEdits(state, single), /单词已不存在/)
+})
+
+test('local changes do not advance the baseline, but persisted detachments do', () => {
+  const state = fixture()
+  const original = openManagementDraft(state, target)
+  const dirty = (draft: typeof original) => inspectManagementDraft(state, draft).dirty
+  assert.equal(dirty(original), false)
+  const added = { ...original, ids: [...original.ids, 'd'] }
+  assert.equal(dirty(added), true)
+  const local = removeDraftMember(added, 'd', 'local')
+  assert.equal(dirty(local), false)
+  assert.equal(dirty(restoreDraftMember(local, 'd', 3)), true)
+
+  const detached = removeDraftMember(original, 'b', 'detach')
+  assert.equal(dirty(detached), false)
+  const restored = restoreDraftMember(detached, 'b', 1)
+  assert.equal(dirty(restored), false)
+  const reordered = restoreDraftMember(detached, 'b', 0)
+  assert.equal(dirty(reordered), true)
+  assert.deepEqual(original.ids, ['a', 'b', 'c'])
+  assert.deepEqual(reordered.ids, ['b', 'a', 'c'])
+})
+
+test('only the current editor’s membership changes allow a missing source to be rebuilt', () => {
+  const state = fixture()
+  const original = openManagementDraft(state, target)
+  delete state.synonymSets.group
+  assert.equal(inspectManagementDraft(state, original).sourceMissing, true)
+  assert.throws(() => saveManagementEdits(state, original), /关系已不存在/)
+  const reduced = removeDraftMember(removeDraftMember(original, 'a', 'detach'), 'c', 'detach')
+  assert.equal(inspectManagementDraft(state, reduced).single, true)
+  saveManagementEdits(state, reduced)
+  assert.deepEqual(state.synonymSets, {})
+  saveManagementEdits(state, { ...reduced, ids: ['b', 'd'], name: '新组' })
+  assert.deepEqual(Object.values(state.synonymSets).map(group => group.wordIds), [['b', 'd']])
+})
+
+test('deletions clear member fields and ratings, and unchanged automatic titles keep their provenance', () => {
+  const state = fixture()
+  const original = openManagementDraft(state, target)
+  const edited = { ...original, edits: { c: editableWord(state.words.c) }, mastery: { c: 3 } }
+  assert.equal(pruneMissingWords(edited, state.words), edited)
+  const removed = removeDraftMember(edited, 'c', 'delete')
+  assert.deepEqual(removed.edits, {})
+  assert.deepEqual(removed.mastery, {})
+  const live = { ...state.words }
+  delete live.c
+  const pruned = pruneMissingWords(edited, live)
+  assert.deepEqual(pruned.ids, ['a', 'b'])
+  assert.deepEqual(pruned.edits, {})
+  assert.deepEqual(pruned.mastery, {})
+  saveManagementEdits(state, { ...original, notes: '新笔记' })
+  assert.equal(state.synonymSets.group.nameSource, 'auto')
+  assert.equal(state.synonymSets.group.notes, '新笔记')
+})

@@ -5,7 +5,7 @@ import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,sav
 import {reconcileRelations,undoPatch} from '../src/lib/relations'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
-import {editableWord,saveManagementEdits} from '../src/lib/managementEdits'
+import {editableWord,openManagementDraft,saveManagementEdits} from '../src/lib/managementEdits'
 import {hasCachedSynonymEvidence,lookupSynonyms} from '../src/platform/synonyms'
 
 function fixture():LibraryState {
@@ -235,9 +235,8 @@ test('a shape edit from an isolated word preserves the selected member’s custo
   const custom = saveGroup(state, { kind: 'custom' }, { name: '主题', notes: '保留', wordIds: ['b', 'c'] })
   const edit = { ...editableWord(state.words.b), gloss: ' 新释义 ', meanings: [{ pos: 'n.', en: 'example' }] }
   saveManagementEdits(state, {
-    target: { kind: 'isolated', id: 'a' },
-    relation: { kind: 'shape', name: '', notes: '', wordIds: ['a', 'b'], keepAutomaticName: false, allowMissingSource: false },
-    words: { b: edit }, mastery: { b: 4 },
+    ...openManagementDraft(state, { kind: 'isolated', id: 'a' }),
+    kind: 'shape', ids: ['a', 'b'], edits: { b: edit }, mastery: { b: 4 },
   }, 1000)
   assert.deepEqual(state.groups[state.words.a.groupId].wordIds, ['a', 'b'])
   assert.deepEqual(state.customSets?.[custom.id].wordIds, ['b', 'c'])

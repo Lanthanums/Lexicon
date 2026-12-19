@@ -1,4 +1,5 @@
 import type { GroupKind, LibraryState, Word } from '../types'
+import { editableName, userNotes } from './groupNames'
 import { saveGroup } from './grouping'
 import { rateMastery } from './memorySchedule'
 import { readRelation, type RelationTarget } from './relations'
@@ -16,42 +17,108 @@ export function editableWord(word: Word): WordEdit {
   }
 }
 
-interface RelationEdit {
+interface GroupFields {
   kind: GroupKind
   name: string
   notes: string
-  wordIds: string[]
-  keepAutomaticName: boolean
-  allowMissingSource: boolean
+  ids: string[]
 }
 
-interface ManagementEdits {
+interface EditorDraft extends GroupFields {
   target: RelationTarget
-  relation?: RelationEdit
-  words: Record<string, WordEdit>
+  initial: GroupFields & { groupId?: string }
+  baselineIds: string[]
+  ownMembershipChange: boolean
+  edits: Record<string, WordEdit>
   mastery: Record<string, number>
 }
 
-/** Apply the final relation, word fields and mastery to one private transaction draft. */
-export function saveManagementEdits(state: LibraryState, edits: ManagementEdits, now = Date.now()): void {
-  const { target, relation } = edits
-  if (target.kind === 'isolated' && !state.words[target.id]) throw new Error('这个单词已不存在')
+export function openManagementDraft(state: LibraryState, target: RelationTarget): EditorDraft {
+  const group = readRelation(state, target)
+  const fields: GroupFields = {
+    name: editableName(group),
+    notes: userNotes(group?.notes ?? ''),
+    kind: target.kind === 'isolated' ? 'custom' : target.kind,
+    ids: (group?.wordIds ?? (target.kind === 'isolated' ? [target.id] : [])).filter(id => !!state.words[id]),
+  }
+  return {
+    target, ...fields, initial: { ...fields, groupId: group?.id }, baselineIds: fields.ids,
+    ownMembershipChange: false, edits: {}, mastery: {},
+  }
+}
 
-  if (relation) {
-    const current = readRelation(state, target)
-    const destination = !current && relation.allowMissingSource ? { kind: relation.kind } : target
-    const nameSource = current && 'nameSource' in current ? current.nameSource : undefined
-    const keepName = relation.keepAutomaticName && !relation.name.trim()
+/** A newly created relation requires two members. An existing workspace can fall back to editing its last word. */
+export function inspectManagementDraft(state: LibraryState, draft: EditorDraft) {
+  const { target, initial, ids, baselineIds, ownMembershipChange } = draft
+  const sourceGroup = readRelation(state, target)
+  const sourceMissing = target.kind === 'isolated'
+    ? !state.words[target.id]
+    : !!target.id && !sourceGroup && !ownMembershipChange
+  const single = ids.length === 1 && (target.kind === 'isolated' || ownMembershipChange)
+  const incomplete = ids.length < 2 && !single
+  const blankGloss = ids.find(id => draft.edits[id] && !draft.edits[id].gloss.trim())
+  const nameChanged = draft.name.trim() !== initial.name.trim()
+  const dirty = nameChanged || draft.notes !== initial.notes || draft.kind !== initial.kind ||
+    ids.length !== baselineIds.length || ids.some((id, i) => baselineIds[i] !== id) ||
+    Object.keys(draft.edits).length > 0 || Object.keys(draft.mastery).length > 0
+  return { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged, dirty }
+}
+
+function discardWordFields(draft: EditorDraft, removed: string[]) {
+  const edits = { ...draft.edits }, mastery = { ...draft.mastery }
+  for (const id of removed) {
+    delete edits[id]
+    delete mastery[id]
+  }
+  return { edits, mastery }
+}
+
+export function pruneMissingWords(draft: EditorDraft, words: LibraryState['words']): EditorDraft {
+  const missing = draft.ids.filter(id => !words[id])
+  if (!missing.length) return draft
+  return { ...draft, ids: draft.ids.filter(id => !!words[id]), ...discardWordFields(draft, missing) }
+}
+
+/** Local removals are still unsaved. Persisted detachments and deletions change the discard baseline immediately. */
+export function removeDraftMember(draft: EditorDraft, id: string, operation: 'local' | 'detach' | 'delete'): EditorDraft {
+  const ids = draft.ids.filter(current => current !== id)
+  if (operation === 'local') return { ...draft, ids }
+  return {
+    ...draft, ids, ownMembershipChange: true, baselineIds: draft.baselineIds.filter(current => current !== id),
+    ...(operation === 'delete' ? discardWordFields(draft, [id]) : {}),
+  }
+}
+
+export function restoreDraftMember(draft: EditorDraft, id: string, index: number): EditorDraft {
+  // The original order is independent of any reordering done since the editor opened.
+  const { initial, baselineIds } = draft
+  const ids = [...draft.ids]
+  if (!ids.includes(id)) ids.splice(Math.max(0, index), 0, id)
+  if (!initial.ids.includes(id) || baselineIds.includes(id)) return { ...draft, ids }
+  const restored = new Set([...baselineIds, id])
+  return { ...draft, ids, baselineIds: initial.ids.filter(wid => restored.has(wid)) }
+}
+
+/** Recheck against the live transaction draft. Word edits and membership are published together. */
+export function saveManagementEdits(state: LibraryState, draft: EditorDraft, now = Date.now()): void {
+  const { target, kind } = draft
+  const { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged } = inspectManagementDraft(state, draft)
+  if (sourceMissing) throw new Error(target.kind === 'isolated' ? '这个单词已不存在' : '该关系已不存在，无法保存')
+  if (incomplete) throw new Error('至少保留两个单词')
+  if (blankGloss) throw new Error('中文释义不能为空')
+
+  if (!single) {
+    const destination = !sourceGroup && draft.ownMembershipChange ? { kind } : target
+    const nameSource = sourceGroup && 'nameSource' in sourceGroup ? sourceGroup.nameSource : undefined
+    const keepName = !!draft.initial.groupId && !nameChanged && !draft.name.trim()
     saveGroup(state, destination, {
-      kind: relation.kind,
-      name: keepName ? current?.name ?? '' : relation.name.trim(),
+      kind, name: keepName ? sourceGroup?.name ?? '' : draft.name.trim(),
       nameSource: keepName ? nameSource ?? 'auto' : undefined,
-      notes: relation.notes.trim(),
-      wordIds: relation.wordIds,
+      notes: draft.notes.trim(), wordIds: draft.ids,
     })
   }
 
-  for (const [wordId, edit] of Object.entries(edits.words)) {
+  for (const [wordId, edit] of Object.entries(draft.edits)) {
     const word = state.words[wordId]
     if (!word) continue
     word.gloss = edit.gloss.trim()
@@ -61,7 +128,7 @@ export function saveManagementEdits(state: LibraryState, edits: ManagementEdits,
     word.example = edit.example.trim()
   }
 
-  for (const [wordId, level] of Object.entries(edits.mastery)) {
+  for (const [wordId, level] of Object.entries(draft.mastery)) {
     if (state.words[wordId]) state.stats[wordId] = rateMastery(state.stats[wordId], level, now)
   }
 }

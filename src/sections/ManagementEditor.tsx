@@ -14,12 +14,15 @@ import { toast } from 'sonner'
 import { memberFeedback, type MemberPractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
-import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
-import { RELATION_LABELS, editableName, groupTitle, userNotes } from '@/lib/groupNames'
+import {
+  editableWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
+  removeDraftMember, restoreDraftMember, saveManagementEdits, type WordEdit,
+} from '@/lib/managementEdits'
+import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { memberCandidates, membershipsOf, type WordRelations } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
-import { readRelation, type RelationTarget } from '@/lib/relations'
-import { RELATION_KINDS, type GroupKind, type GroupRef, type Word, type WordMeaning } from '@/types'
+import type { RelationTarget } from '@/lib/relations'
+import { RELATION_KINDS, type GroupRef, type Word, type WordMeaning } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -61,15 +64,6 @@ export interface ManagementEditorProps {
 }
 
 type WordField = keyof WordEdit
-
-interface EditorDraft {
-  name: string
-  notes: string
-  kind: GroupKind
-  ids: string[]
-  edits: Record<string, WordEdit>
-  mastery: Record<string, number>
-}
 
 function WordRowMenu({
   word,
@@ -192,19 +186,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const guided = !!practice
   const { state, managementTransaction, deleteManaged } = useLibrary()
 
-  const [initialGroup] = useState(() => readRelation(state,target))
-  const anchorWord = target.kind === 'isolated' && target.id ? state.words[target.id] : undefined
-  const [initial] = useState<EditorDraft>(() => ({
-    name: editableName(initialGroup),
-    notes: userNotes(initialGroup?.notes ?? ''),
-    kind: target.kind === 'isolated' ? 'custom' : target.kind,
-    ids: (initialGroup?.wordIds ?? (target.kind === 'isolated' && target.id ? [target.id] : [])).filter(id => !!state.words[id]),
-    edits: {},
-    mastery: {},
-  }))
-
-  const [baseline,setBaseline] = useState(initial)
-  const [draft, setDraft] = useState<EditorDraft>(initial)
+  const [draft, setDraft] = useState(() => openManagementDraft(state, target))
+  const { initial } = draft
+  const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } =
+    inspectManagementDraft(state, draft)
+  const anchorWord = target.kind === 'isolated' ? state.words[target.id] : undefined
   const [previousWords, setPreviousWords] = useState(state.words)
   const [query, setQuery] = useState('')
   const [picking, setPicking] = useState(() => !target.id)
@@ -223,11 +209,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const draggingRef = useRef(false)
   const dragSourceRef = useRef<string | null>(null)
   const touchDragRef = useRef<{ source: string; over: string | null; after: boolean } | null>(null)
-  const [ownMembershipChange, setOwnMembershipChange] = useState(false)
-
-  const sourceGroup = readRelation(state, target)
-  const anchorMissing = target.kind === 'isolated' && !!target.id && !state.words[target.id]
-  const sourceMissing = anchorMissing || (!!initialGroup && target.kind !== 'isolated' && !sourceGroup && !ownMembershipChange)
 
   const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word),
     [draft.ids, state.words])
@@ -235,25 +216,17 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     ? `「${anchorWord?.text ?? '该单词'}」`
     : sourceMissing
       ? '该关系组'
-      : initialGroup
-        ? `「${groupTitle(state, { kind: target.kind, id: initialGroup.id })}」`
+      : initial.groupId
+        ? `「${groupTitle(state, { kind: target.kind, id: initial.groupId })}」`
         : `「${draft.name.trim() || RELATION_LABELS[draft.kind]}」`
 
-  const singleWorkspace=draft.ids.length===1 && (target.kind==='isolated'||ownMembershipChange)
   const headerTitle = singleWorkspace ? `管理「${state.words[draft.ids[0]]?.text??'单词'}」` : sourceMissing
     ? '关系已不存在'
-    : initialGroup
-      ? groupTitle(state, { kind: target.kind, id: initialGroup.id })
+    : initial.groupId
+      ? groupTitle(state, { kind: target.kind, id: initial.groupId })
       : target.kind === 'isolated'
         ? `管理「${anchorWord?.text ?? '单词'}」`
         : `新建${RELATION_LABELS[draft.kind]}`
-
-  const dirty = draft.name.trim() !== baseline.name.trim() ||
-    draft.notes !== baseline.notes ||
-    draft.kind !== baseline.kind ||
-    draft.ids.join('\u0000') !== baseline.ids.join('\u0000') ||
-    Object.keys(draft.edits).length > 0 ||
-    Object.keys(draft.mastery).length > 0
 
   const candidates = useMemo(() => picking
     ? memberCandidates(state.words, selectedWords, draft.kind, state.settings.threshold, query)
@@ -262,17 +235,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   // Live deletions and external edits: never leave a ghost row in the draft.
   if (state.words !== previousWords) {
     setPreviousWords(state.words)
-    const ids = draft.ids.filter(id => !!state.words[id])
-    if (ids.length !== draft.ids.length) {
-      const edits = { ...draft.edits }
-      const mastery = { ...draft.mastery }
-      for (const id of draft.ids) {
-        if (state.words[id]) continue
-        delete edits[id]
-        delete mastery[id]
-      }
-      setDraft({ ...draft, ids, edits, mastery })
-    }
+    const next = pruneMissingWords(draft, state.words)
+    if (next !== draft) setDraft(next)
   }
 
   useEffect(() => {
@@ -452,13 +416,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       toast.error('该关系已不存在，无法保存', { description: '请关闭工作区，回到管理页刷新后再试。' })
       return
     }
-    const single = draft.ids.length === 1 && (target.kind === 'isolated' || ownMembershipChange)
-    if (draft.ids.length < 2 && !single) {
+    if (incomplete) {
       toast.error('至少保留两个单词', { description: '关系组需要两个或更多成员；可以继续添加单词。' })
       setPicking(true)
       return
     }
-    const blankGloss = draft.ids.find(id => draft.edits[id] && !draft.edits[id].gloss.trim())
     if (blankGloss) {
       const blankWord = state.words[blankGloss]
       inspectMember(blankGloss)
@@ -466,19 +428,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       return
     }
 
-    const relation = single ? undefined : {
-      kind: draft.kind,
-      name: draft.name,
-      notes: draft.notes,
-      wordIds: draft.ids,
-      keepAutomaticName: !!initialGroup && draft.name.trim() === baseline.name.trim(),
-      allowMissingSource: ownMembershipChange,
-    }
     try {
-      const { undo } = managementTransaction(transactionDraft => saveManagementEdits(transactionDraft, {
-        target, relation, words: draft.edits, mastery: draft.mastery,
-      }))
-      toast.success(single ? '词条已保存' : '更改已保存', {duration:10000,action:{label:'撤销',onClick:undo}})
+      const { undo } = managementTransaction(transactionDraft => saveManagementEdits(transactionDraft, draft))
+      toast.success(singleWorkspace ? '词条已保存' : '更改已保存', {duration:10000,action:{label:'撤销',onClick:undo}})
     } catch (error) {
       toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
       return
@@ -487,14 +439,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }
 
   function restoreLocalMember(wordId: string, index: number) {
-    const originalIndex=initial.ids.indexOf(wordId)
-    if(originalIndex>=0)setBaseline(current=>current.ids.includes(wordId)?current:({...current,ids:[...current.ids.slice(0,originalIndex),wordId,...current.ids.slice(originalIndex)]}))
-    setDraft(current => {
-      if (current.ids.includes(wordId)) return current
-      const ids = [...current.ids]
-      ids.splice(Math.max(0, Math.min(index, ids.length)), 0, wordId)
-      return { ...current, ids }
-    })
+    setDraft(current => restoreDraftMember(current, wordId, index))
     requestAnimationFrame(() => {
       document.querySelector<HTMLButtonElement>(
         `[data-editor-row-id="${CSS.escape(wordId)}"] [data-slot="popover-trigger"][data-hint="移出或删除"]`,
@@ -506,15 +451,13 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     const index = draft.ids.indexOf(word.id)
     const restore = () => restoreLocalMember(word.id, index)
     if (target.kind === 'isolated' || !target.id || !sourceGroup?.wordIds.includes(word.id)) {
-      setDraft(current => ({ ...current, ids: current.ids.filter(id => id !== word.id) }))
+      setDraft(current => removeDraftMember(current, word.id, 'local'))
       setAnnounce(`已从本组暂存移除「${word.text}」，保存前尚未写入。`)
       return restore
     }
     const source: GroupRef = {kind: target.kind, id: target.id}
     const { undo } = managementTransaction(transactionDraft => removeGroupMember(transactionDraft, source, word.id))
-    setOwnMembershipChange(true)
-    setBaseline(current=>({...current,ids:current.ids.filter(id=>id!==word.id)}))
-    setDraft(current => ({ ...current, ids: current.ids.filter(id => id !== word.id) }))
+    setDraft(current => removeDraftMember(current, word.id, 'detach'))
     setAnnounce(`已把「${word.text}」移出本组，可在提示中撤销。`)
     return () => { if (undo() === 'restored') restore() }
   }
@@ -523,19 +466,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     const index = draft.ids.indexOf(word.id)
     const closing = (target.kind === 'isolated' && target.id === word.id) || draft.ids.length <= 1
     const undo = deleteManaged('word', word.id)
-    setOwnMembershipChange(true)
-    setBaseline(current=>({...current,ids:current.ids.filter(id=>id!==word.id)}))
     if (closing) {
       onClose()
       return undo
     }
-    setDraft(current => {
-      const edits = { ...current.edits }
-      const mastery = { ...current.mastery }
-      delete edits[word.id]
-      delete mastery[word.id]
-      return { ...current, ids: current.ids.filter(id => id !== word.id), edits, mastery }
-    })
+    setDraft(current => removeDraftMember(current, word.id, 'delete'))
     setAnnounce(`已删除「${word.text}」，可在提示中撤销。`)
     return () => { if (undo() === 'restored') restoreLocalMember(word.id, index) }
   }
@@ -836,8 +771,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             </div>
             <div className="group-actions">
               <Button data-guide="editor-cancel" type="button" variant="ghost" onClick={requestClose}>取消</Button>
-              <Button type="button" className="group-save" onClick={save} disabled={sourceMissing || draft.ids.length < 1 || (draft.ids.length===1 && target.kind!=='isolated' && !ownMembershipChange)}>
-                {singleWorkspace?'保存词条':target.kind==='isolated'?'保存并成组':initialGroup?'保存修改':'创建关系组'}
+              <Button type="button" className="group-save" onClick={save} disabled={sourceMissing || incomplete}>
+                {singleWorkspace?'保存词条':target.kind==='isolated'?'保存并成组':initial.groupId?'保存修改':'创建关系组'}
               </Button>
             </div>
           </DialogFooter>

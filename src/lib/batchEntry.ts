@@ -1,14 +1,49 @@
 import type { LibraryState } from '../types'
-import { firstCoreGloss } from './groupNames'
-import type { EntryPlan } from './entryPlan'
-import type { EntryInput } from './entryLookup'
+import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
+import { isTie, planEntry, type EntryEvidence, type EntryPlan } from './entryPlan'
+import type { EntryBatch, EntryInput } from './entryLookup'
 import { indexEntryWords, normalizeEntryText } from './entryText'
 
-export function insertPlanned(draft:LibraryState,input:EntryInput,plan:EntryPlan,shapeId:string,id:string,now:number,date:string,words=indexEntryWords(draft)){
-  const existing=words.get(normalizeEntryText(input.text))
-  if(existing)return {id:existing.id,duplicate:true,shape:false,near:false}
-  const gid=shapeId || 'single-'+id
-  if(shapeId && !draft.groups[shapeId])throw new Error('词库已发生变化，请重新确认归组')
+interface Candidate {
+  id: string
+  name?: string
+  members: { id: string; text: string; gloss: string }[]
+}
+
+export type EntryReviewTask =
+  | { kind: 'gloss'; words: { id: string; text: string }[] }
+  | { kind: 'shape'; input: EntryInput; options: Candidate[]; changed: boolean }
+
+export type EntryReviewAnswer =
+  | { kind: 'gloss'; values: Record<string, string> }
+  | { kind: 'group'; id: string }
+
+interface BatchOptions {
+  signal: AbortSignal
+  evidence: EntryEvidence
+  getCurrentState: () => LibraryState
+  commit: (apply: (draft: LibraryState) => void) => void
+  review: (task: EntryReviewTask) => Promise<EntryReviewAnswer | undefined>
+  planning: (position: number, text: string, verified: boolean) => () => void
+}
+
+interface PlannedEntry {
+  id: string
+  input: EntryInput
+  plan: EntryPlan
+  shapeId: string
+  now: number
+  date: string
+}
+
+/** Preview and commit must apply exactly the same edits, including group IDs, order and activity. */
+export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = indexEntryWords(draft)) {
+  const { id, input, plan, shapeId, now, date } = entry
+  const text = normalizeEntryText(input.text)
+  const existing = words.get(text)
+  if (existing) return { id: existing.id, duplicate: true }
+  const groupId = shapeId || 'single-' + id
+  if (shapeId && !draft.groups[shapeId]) throw new Error('词库已发生变化，请重新确认归组')
   for (const option of plan.near) {
     const group = option.groupId ? draft.synonymSets[option.groupId] : undefined
     if (option.ids.some(wid => !draft.words[wid]) || (option.groupId &&
@@ -16,10 +51,10 @@ export function insertPlanned(draft:LibraryState,input:EntryInput,plan:EntryPlan
       throw new Error('近义组已发生变化，请重试录入')
     }
   }
-  draft.words[id]={...input,id,groupId:gid,addedAt:now}
-  words.set(normalizeEntryText(input.text), draft.words[id])
-  draft.groups[gid]??={id:gid,wordIds:[],manual:false,createdAt:now}
-  draft.groups[gid].wordIds.push(id)
+  draft.words[id] = { ...input, id, groupId, addedAt: now }
+  words.set(text, draft.words[id])
+  draft.groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: now }
+  draft.groups[groupId].wordIds.push(id)
   let newGroupCount = 0
   for (const option of plan.near) {
     if (option.groupId) {
@@ -33,11 +68,129 @@ export function insertPlanned(draft:LibraryState,input:EntryInput,plan:EntryPlan
       newGroupCount++
       sid = newGroupCount === 1 ? prefix : `${prefix}-${newGroupCount}`
     } while (Object.hasOwn(draft.synonymSets, sid))
-    const name = firstCoreGloss([...option.ids.map(wid => draft.words[wid]), draft.words[id]])
-    draft.synonymSets[sid] = {id:sid,name,nameSource:'auto',notes:'',provenance:option.note,wordIds:[...option.ids,id],createdAt:now}
+    const wordIds = [...option.ids, id]
+    const name = firstCoreGloss(wordIds.map(wid => draft.words[wid]))
+    draft.synonymSets[sid] = {
+      id: sid, name, nameSource: 'auto', notes: '', provenance: option.note, wordIds, createdAt: now,
+    }
   }
-  const activity=draft.activity[date]??{added:0,reviewed:0}
-  draft.activity[date]={...activity,added:activity.added+1}
-  if(draft.learning.enabled)draft.learning.addCount++
-  return {id,duplicate:false,shape:!!shapeId,near:plan.near.length > 0}
+  const activity = draft.activity[date] ?? { added: 0, reviewed: 0 }
+  draft.activity[date] = { ...activity, added: activity.added + 1 }
+  if (draft.learning.enabled) draft.learning.addCount++
+  return { id, duplicate: false }
+}
+
+function reviewCandidates(plan: EntryPlan, draft: LibraryState): Candidate[] {
+  return plan.shape.map(({ id }) => {
+    const group = draft.groups[id]
+    const members = group.wordIds.map(wid => {
+      const word = draft.words[wid]
+      return { id: wid, text: word.text, gloss: coreGloss(word.gloss) }
+    })
+    return { id, name: group.name, members }
+  })
+}
+
+/** Summarize final membership. Later words in the same batch can group with a previously isolated entry. */
+function entryResult(saved: LibraryState, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
+  const ids = new Set(entries.map(entry => entry.id))
+  const nearCounts = new Map<string, number>()
+  const nearGroups = Object.values(saved.synonymSets).filter(group => {
+    let matched = false
+    for (const id of group.wordIds) {
+      if (!ids.has(id)) continue
+      matched = true
+      nearCounts.set(id, (nearCounts.get(id) ?? 0) + 1)
+    }
+    return matched
+  })
+  let shapes = 0, isolated = 0
+  const multiple: { id: string; text: string; count: number }[] = []
+  for (const { id, input } of entries) {
+    const joined = saved.groups[saved.words[id].groupId].wordIds.length > 1
+    const count = nearCounts.get(id) ?? 0
+    if (joined) shapes++
+    else if (!count) isolated++
+    if (count > 1) multiple.push({ id, text: input.text, count })
+  }
+  const nearIssue = entries.some(row => row.plan.nearIssue === 'verify') ? 'verify' :
+    entries.some(row => row.plan.nearIssue) ? 'offline' : undefined
+  return {
+    added: entries.length, shapes, isolated, multiple, missing, duplicates: duplicates.length, nearIssue,
+    synonymWords: nearCounts.size, synonymGroups: nearGroups.length,
+    single: entries.length === 1 ? {
+      text: entries[0].input.text,
+      groups: nearGroups.map(group => titleWithoutKind(groupTitle(saved, { kind: 'synonym', id: group.id }))),
+    } : undefined,
+    target: multiple[0]?.id ?? entries[0]?.id ?? duplicates[0],
+  }
+}
+export type EntryResult = ReturnType<typeof entryResult>
+
+/** One private draft per attempt, one synchronous commit after the last user or network wait. */
+export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): Promise<EntryResult | undefined> {
+  const { signal, evidence, getCurrentState, commit, review, planning } = options
+  signal.throwIfAborted()
+  const items = batch.items.map(item => ({ ...item }))
+  const currentWords = indexEntryWords(getCurrentState())
+  const missingGlosses = items.filter(item => !item.input && !currentWords.has(item.text))
+  if (missingGlosses.length) {
+    const answer = await review({ kind: 'gloss', words: missingGlosses })
+    signal.throwIfAborted()
+    if (answer?.kind !== 'gloss') return
+    for (const item of missingGlosses) {
+      const gloss = answer.values[item.id]?.trim()
+      if (gloss) item.input = { text: item.text, gloss, meanings: [{ pos: '', en: '', zh: gloss }], source: 'manual' }
+    }
+  }
+
+  const choices = new Map<string, { id: string; signature: string }>()
+  while (!signal.aborted) {
+    const baseline = getCurrentState()
+    const draft = structuredClone(baseline)
+    const words = indexEntryWords(draft)
+    const excludedShape = new Set<string>()
+    const entries: PlannedEntry[] = []
+    const duplicates: string[] = [], missing: string[] = []
+
+    for (const [index, item] of items.entries()) {
+      if (index > 0 && index % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0))
+      signal.throwIfAborted()
+      const existing = words.get(item.text)
+      if (existing) { duplicates.push(existing.id); continue }
+      const { id, input } = item
+      if (!input) { missing.push(item.text); continue }
+
+      const finish = planning(index + 1, item.text, draft.settings.synonymMode === 'verified')
+      const plan = await planEntry(input, draft, signal, evidence, excludedShape).finally(finish)
+      signal.throwIfAborted()
+      const previous = choices.get(id)
+      let shapeId = plan.shape[0]?.id ?? ''
+      if (previous || isTie(plan.shape)) {
+        const candidates = reviewCandidates(plan, draft)
+        const signature = JSON.stringify(candidates)
+        if (previous?.signature === signature) shapeId = previous.id
+        else {
+          const answer = await review({ kind: 'shape', input, options: candidates, changed: !!previous })
+          signal.throwIfAborted()
+          if (answer?.kind !== 'group') return
+          shapeId = answer.id
+          choices.set(id, { id: shapeId, signature })
+        }
+        if (!shapeId) excludedShape.add(id)
+      }
+      const entry = { id, input, plan, shapeId, now: batch.startedAt + index, date: batch.date }
+      insertPlanned(draft, entry, words)
+      entries.push(entry)
+    }
+
+    const live = getCurrentState()
+    if (live.words !== baseline.words || live.groups !== baseline.groups ||
+        live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) continue
+    if (entries.length) commit(next => {
+      const liveWords = indexEntryWords(next)
+      for (const entry of entries) insertPlanned(next, entry, liveWords)
+    })
+    return entryResult(getCurrentState(), entries, duplicates, missing)
+  }
 }

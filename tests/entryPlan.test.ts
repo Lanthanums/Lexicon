@@ -38,7 +38,7 @@ test('online verification can form a smaller relation without changing an existi
    assert.deepEqual(state.synonymSets.s.wordIds, ['calm', 'serene', 'unagitated'])
    globalThis.fetch=(async()=>new Response('unavailable',{status:503})) as typeof fetch
    const failed=await planEntry({text:'tranquil'},state,new AbortController().signal)
-   assert.equal(failed.near.length,0);assert.equal(failed.shape[0].id,'tranquill');assert.match(failed.nearStatus,/未完成/)
+   assert.equal(failed.near.length,0);assert.equal(failed.shape[0].id,'tranquill');assert.equal(failed.nearIssue,'verify')
  } finally {globalThis.fetch=original}
 })
 
@@ -63,7 +63,7 @@ test('successive entries create both relations in either order at the default th
      const input = {...words[id],meanings:[],source:'api' as const}
      const plan = await planEntry(input,state,signal)
      assert.equal(isTie(plan.shape),false)
-     insertPlanned(state,input,plan,plan.shape[0]?.id??'',id,1,'2026-11-13')
+     insertPlanned(state, { input, plan, shapeId: plan.shape[0]?.id ?? '', id, now: 1, date: '2026-11-13' })
      state = reconcileRelations(state)
    }
    const view = deriveManagementView(state)
@@ -82,7 +82,7 @@ test('a new sense may reuse a member from an incompatible existing group',async(
  const plan=await planEntry({text:'tranquil'},state,new AbortController().signal)
  assert.ok(plan.near.every(option=>!option.groupId))
  assert.ok(plan.near.some(option=>option.ids.includes('calm')))
- insertPlanned(state,{text:'tranquil',gloss:'宁静的',meanings:[],source:'api'},plan,'','tranquil',10,'2026-11-15')
+ insertPlanned(state, { input: {text:'tranquil',gloss:'宁静的',meanings:[],source:'api'}, plan, shapeId: '', id: 'tranquil', now: 10, date: '2026-11-15' })
  assert.deepEqual(state.synonymSets.other.wordIds,['calm','balm'])
  assert.equal(isTie([{score:.9},{score:.87}]),true);assert.equal(isTie([{score:.9},{score:.7}]),false)
  const controller=new AbortController();controller.abort()
@@ -111,7 +111,7 @@ test('one entry joins all compatible groups and creates separate groups for unco
  const input = {text:'bank',gloss:'银行；岸；依靠',meanings:[],source:'api' as const}
  const plan = await planEntry(input,state,new AbortController().signal)
  assert.equal(plan.near.length,5)
- insertPlanned(state,input,plan,'','bank',10,'2026-11-15')
+ insertPlanned(state, { input, plan, shapeId: '', id: 'bank', now: 10, date: '2026-11-15' })
  const saved = reconcileRelations(state)
  assert.deepEqual(saved.synonymSets.money.wordIds,['depository','banking concern','bank'])
  assert.deepEqual(saved.synonymSets.river.wordIds,['riverbank','riverside','bank'])

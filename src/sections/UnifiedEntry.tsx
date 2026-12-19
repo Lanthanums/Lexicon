@@ -1,26 +1,40 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
 import {lookupWord} from '@/platform/dictionary'
-import {planEntry,isTie,type EntryEvidence,type EntryPlan} from '@/lib/entryPlan'
-import {createEntryEvidence} from '@/platform/synonyms'
-import { insertPlanned } from '@/lib/batchEntry'
+import { createEntryEvidence } from '@/platform/synonyms'
+import { saveEntryBatch, type EntryResult, type EntryReviewTask, type EntryReviewAnswer } from '@/lib/batchEntry'
 import { createEntryLookup, ENTRY_BATCH_LIMIT, type EntryBatch, type EntryInput } from '@/lib/entryLookup'
-import { indexEntryWords } from '@/lib/entryText'
-import { groupTitle, titleWithoutKind } from '@/lib/groupNames'
-import type {LibraryState} from '@/types'
-import {Plus} from '@/components/ui/icons'
-import {Button} from '@/components/ui/button'
-import {Input} from '@/components/ui/input'
-import {useEntrySession} from './entrySession'
-import EntryReview,{type EntryReviewAnswer,type EntryReviewTask} from '@/sections/EntryReview'
+import { Plus } from '@/components/ui/icons'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useEntrySession } from './entrySession'
+import EntryReview from './EntryReview'
 
-type Choice = { id: string; signature: string }
-type Prepared = { id: string; input: EntryInput; plan: EntryPlan; shape: string; index: number }
 interface ActiveEntry {
   controller: AbortController
   resolveReview?: (answer: EntryReviewAnswer | undefined) => void
 }
 const summarize = (entries: string[]) => entries.slice(0, 6).map(entry => entry.length > 48 ? entry.slice(0, 48) + '…' : entry).join('、') + (entries.length > 6 ? ` 等 ${entries.length} 项` : '')
+
+function describeResult(batch: EntryBatch, result: EntryResult) {
+  const { single, multiple, synonymGroups, synonymWords, missing, shapes, isolated, nearIssue } = result
+  const synonymDetail = !synonymGroups ? '' : single
+    ? `「${single.text}」已加入 ${synonymGroups} 个近义组：${summarize(single.groups)}`
+    : `${synonymWords} 个词已加入 ${synonymGroups} 个近义组${multiple.length ? `，含 ${summarize(multiple.map(({text, count}) =>
+      `「${text}」加入 ${count} 组`))}` : ''}`
+  const repeated = result.duplicates + batch.repeated
+  return [
+    batch.remaining.length ? `还有 ${batch.remaining.length} 词留在录入框，可继续查询` : '',
+    missing.length ? `已跳过缺少释义的词：${summarize(missing)}` : '',
+    batch.invalid.length ? `未识别：${summarize(batch.invalid)}` : '',
+    isolated ? `${isolated} 词已独立保存` : '',
+    shapes ? `${shapes} 个词已加入形近组` : '',
+    synonymDetail,
+    repeated ? `已跳过 ${repeated} 个重复词` : '',
+    nearIssue === 'verify' ? '近义联网校验未完成，相关词暂未自动建近义组；网络不稳时可在设置中改用离线候选' :
+      nearIssue ? '部分近义关系暂未查到，可稍后调整' : '',
+  ].filter(Boolean).join('。')
+}
 
 interface UnifiedEntryProps {
   onLocateWord: (id: string) => void
@@ -75,116 +89,11 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
 
   function ask(task: EntryReviewTask) {
     const current = active.current
-    if (!current) return
+    if (!current) return Promise.resolve(undefined)
     setReview({...task, step: ++step.current})
     setProgress('')
     setBusy(false)
     return new Promise<EntryReviewAnswer | undefined>(resolve => { current.resolveReview = resolve })
-  }
-
-  async function prepare(batch: EntryBatch, controller: AbortController, evidence: EntryEvidence) {
-    const currentWords = indexEntryWords(getCurrentState())
-    const missingGlosses = batch.items.filter(item => !item.input && !currentWords.has(item.text))
-    if (missingGlosses.length) {
-      const answer = await ask({kind: 'gloss', words: missingGlosses})
-      if (!alive(controller) || answer?.kind !== 'gloss') return
-      for (const item of missingGlosses) {
-        const gloss = answer.values[item.id]?.trim()
-        if (gloss) item.input = {text: item.text, gloss, meanings: [{pos: '', en: '', zh: gloss}], source: 'manual'}
-      }
-    }
-
-    const choices = new Map<string, Choice>()
-    async function chooseShape(id: string, input: EntryInput, plan: EntryPlan, draft: LibraryState) {
-      const previous = choices.get(id)
-      const currentSignature = JSON.stringify(plan.shape.map(option => [option.id, option.label, option.memberIds]))
-      if (previous?.signature === currentSignature) return previous.id
-      if (!previous && !isTie(plan.shape)) return plan.shape[0]?.id ?? ''
-      const answer = await ask({kind: 'shape', input, options: plan.shape, draft, changed: !!previous})
-      if (answer?.kind !== 'group') return undefined
-      choices.set(id, {id: answer.id, signature: currentSignature})
-      return answer.id
-    }
-
-    const {startedAt, date} = batch
-    while (alive(controller)) {
-      const baseline = getCurrentState()
-      const draft = structuredClone(baseline)
-      const words = indexEntryWords(draft)
-      const excludedShape = new Set<string>()
-      const prepared: Prepared[] = []
-      const duplicates: string[] = []
-      const missing: string[] = []
-
-      for (const [index, item] of batch.items.entries()) {
-        if (index > 0 && index % 8 === 0) await new Promise(resolve => window.setTimeout(resolve, 0))
-        if (!alive(controller)) return
-        const existing = words.get(item.text)
-        if (existing) { duplicates.push(existing.id); continue }
-        const input = item.input
-        if (!input) { missing.push(item.text); continue }
-
-        setProgress(`正在归组 ${index + 1}/${batch.items.length}：${item.text}`)
-        // Only a pending network check takes this long; say so instead of looking stuck.
-        const slow = draft.settings.synonymMode === 'verified' ? window.setTimeout(() => {
-          if (alive(controller)) setProgress(`正在联网校验近义词 ${index + 1}/${batch.items.length}：${item.text}…`)
-        }, 700) : 0
-        const plan = await planEntry(input, draft, controller.signal, evidence, excludedShape).finally(() => window.clearTimeout(slow))
-        if (!alive(controller)) return
-        const shape = await chooseShape(item.id, input, plan, draft)
-        if (!alive(controller) || shape === undefined) return
-
-        insertPlanned(draft, input, plan, shape, item.id, startedAt + index, date, words)
-        prepared.push({id: item.id, input, plan, shape, index})
-        if (choices.get(item.id)?.id === '') excludedShape.add(item.id)
-      }
-
-      const live = getCurrentState()
-      if (live.words !== baseline.words || live.groups !== baseline.groups ||
-          live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) continue
-
-      if (prepared.length) managementTransaction(next => {
-        const liveWords = indexEntryWords(next)
-        for (const {id, input, plan, shape, index} of prepared) {
-          insertPlanned(next, input, plan, shape, id, startedAt + index, date, liveWords)
-        }
-      })
-      const saved = getCurrentState()
-      const newIds = new Set(prepared.map(({id}) => id))
-      const shapeIds = new Set(Object.values(saved.groups).filter(group => group.wordIds.length > 1).flatMap(group => group.wordIds.filter(id => newIds.has(id))))
-      const nearCounts = new Map<string, number>()
-      const nearGroups = Object.values(saved.synonymSets).filter(group => {
-        const members = group.wordIds.filter(id => newIds.has(id))
-        members.forEach(id => nearCounts.set(id, (nearCounts.get(id) ?? 0) + 1))
-        return members.length > 0
-      })
-      const isolated = prepared.length - new Set([...shapeIds, ...nearCounts.keys()]).size
-      const multiple = prepared.filter(({id}) => (nearCounts.get(id) ?? 0) > 1)
-      const synonymDetail = nearGroups.length === 0 ? '' : prepared.length === 1
-        ? `「${prepared[0].input.text}」已加入 ${nearGroups.length} 个近义组：${summarize(nearGroups.map(group =>
-          titleWithoutKind(groupTitle(saved, {kind: 'synonym', id: group.id}))))}`
-        : `${nearCounts.size} 个词已加入 ${nearGroups.length} 个近义组${multiple.length ? `，含 ${summarize(multiple.map(({id, input}) =>
-          `「${input.text}」加入 ${nearCounts.get(id)} 组`))}` : ''}`
-      const repeated = duplicates.length + batch.repeated
-      const details = [
-        batch.remaining.length ? `还有 ${batch.remaining.length} 词留在录入框，可继续查询` : '',
-        missing.length ? `已跳过缺少释义的词：${summarize(missing)}` : '',
-        batch.invalid.length ? `未识别：${summarize(batch.invalid)}` : '',
-        isolated ? `${isolated} 词已独立保存` : '',
-        shapeIds.size ? `${shapeIds.size} 个词已加入形近组` : '',
-        synonymDetail,
-        repeated ? `已跳过 ${repeated} 个重复词` : '',
-        prepared.some(row => row.plan.nearIssue === 'verify') ? '近义联网校验未完成，相关词暂未自动建近义组；网络不稳时可在设置中改用离线候选' :
-          prepared.some(row => row.plan.nearIssue) ? '部分近义关系暂未查到，可稍后调整' : '',
-      ].filter(Boolean)
-      const target = multiple[0]?.id ?? prepared[0]?.id ?? duplicates[0]
-      session.notify(prepared.length ? 'success' : 'info', prepared.length ? `已入库 ${prepared.length} 个单词` : '没有新增单词', {
-        description: details.join('。'), duration: 12000,
-        action: target ? {label: '查看', onClick: () => onLocateWord(target)} : undefined,
-      })
-      setValue([...batch.remaining, ...missing, ...batch.invalid].join(';'))
-      return
-    }
   }
 
   async function submit(input?:EntryInput){
@@ -221,7 +130,25 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
         report: (current, total, text, fallback) => setProgress(`正在查询 ${current}/${total}：${text}` +
           (fallback ? '。有道暂未返回可用释义，正在使用备用词典，速度较慢，请稍候……' : '')),
       })
-      if (alive(controller)) await prepare(batch, controller, evidence)
+      if (!alive(controller)) return
+      const result = await saveEntryBatch(batch, {
+        signal: controller.signal, evidence, getCurrentState, commit: managementTransaction, review: ask,
+        planning(position, text, verified) {
+          const label = `${position}/${batch.items.length}：${text}`
+          setProgress(`正在归组 ${label}`)
+          const slow = verified ? window.setTimeout(() => {
+            if (alive(controller)) setProgress(`正在联网校验近义词 ${label}…`)
+          }, 700) : undefined
+          return () => window.clearTimeout(slow)
+        },
+      })
+      if (!result || !alive(controller)) return
+      const { added, target } = result
+      session.notify(added ? 'success' : 'info', added ? `已入库 ${added} 个单词` : '没有新增单词', {
+        description: describeResult(batch, result), duration: 12000,
+        action: target ? {label: '查看', onClick: () => onLocateWord(target)} : undefined,
+      })
+      setValue([...batch.remaining, ...result.missing, ...batch.invalid].join(';'))
     }catch(error){
       if(alive(controller))session.notify('error','入库未完成',{duration:5000,description:error instanceof Error?error.message:'请重试。'})
     }finally{

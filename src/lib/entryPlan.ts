@@ -11,7 +11,7 @@ function matchingTerms(sense: SynonymSense, lemma: string, known: { has(term: st
   return sense.terms.filter(term => term !== lemma && known.has(term))
 }
 
-export interface ShapeOption { id: string; score: number; label: string; memberIds: string[] }
+interface ShapeOption { id: string; score: number }
 export interface NearOption {
   ids: string[]
   groupId?: string
@@ -20,7 +20,6 @@ export interface NearOption {
 export interface EntryPlan {
   shape: ShapeOption[]
   near: NearOption[]
-  nearStatus: string
   /** Set when synonym lookup could not finish; shape grouping is unaffected. */
   nearIssue?: 'verify' | 'offline'
 }
@@ -42,13 +41,8 @@ export async function planEntry(
     const {score} = wordSimilarity(input.text, word.text, input.phonetic, word.phonetic)
     if (score >= threshold && score > (shapeMap.get(word.groupId) ?? -1)) shapeMap.set(word.groupId, score)
   }
-  const shape = [...shapeMap].map(([id, score]) => {
-    const group = state.groups[id]
-    const label = group.name || group.wordIds.slice(0, 6).map(wid => state.words[wid].text).join(' / ') +
-      (group.wordIds.length > 6 ? ` …（${group.wordIds.length} 词）` : '')
-    return {id, score, label, memberIds: [...group.wordIds]}
-  }).sort((a,b) => b.score - a.score)
-  const plan: EntryPlan = { shape, near: [], nearStatus: '未找到近义关系' }
+  const shape = [...shapeMap].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score)
+  const plan: EntryPlan = { shape, near: [] }
   try {
     const senses = await evidence.lookup(input.text)
     if (signal.aborted) throw new DOMException('Aborted','AbortError')
@@ -95,12 +89,10 @@ export async function planEntry(
       if (!newGroups.has(key)) newGroups.set(key, {ids: [...ids], note})
     }
     plan.near = [...existing.values(), ...newGroups.values()]
-    if (plan.near.length) plan.nearStatus = '已找到近义关系'
   } catch(error) {
     if (signal.aborted) throw error
     const verified = state.settings.synonymMode === 'verified'
     plan.nearIssue = verified ? 'verify' : 'offline'
-    plan.nearStatus = verified ? '近义联网校验未完成，可稍后在归组管理中调整' : '离线近义检索未完成，可稍后调整'
   }
   return plan
 }

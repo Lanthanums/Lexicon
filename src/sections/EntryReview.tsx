@@ -3,19 +3,7 @@ import { ArrowRight } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { EntryInput } from '@/lib/entryLookup'
-import type { ShapeOption } from '@/lib/entryPlan'
-import { coreGloss } from '@/lib/groupNames'
-import type { LibraryState } from '@/types'
-
-type MissingWord = { id: string; text: string }
-export type EntryReviewTask =
-  | { kind: 'gloss'; words: MissingWord[] }
-  | { kind: 'shape'; input: EntryInput; options: ShapeOption[]; draft: LibraryState; changed: boolean }
-
-export type EntryReviewAnswer =
-  | { kind: 'gloss'; values: Record<string, string> }
-  | { kind: 'group'; id: string }
+import type { EntryReviewTask, EntryReviewAnswer } from '@/lib/batchEntry'
 
 interface EntryReviewProps {
   task: (EntryReviewTask & { step: number }) | null
@@ -24,18 +12,6 @@ interface EntryReviewProps {
   onAnswer: (answer: EntryReviewAnswer) => void
   onCancel: () => void
   onCloseAutoFocus?: () => void
-}
-
-function CandidateMembers({ ids, draft }: { ids: string[]; draft: LibraryState }) {
-  return <span className="grid gap-2">
-    {ids.map(id => {
-      const word = draft.words[id]
-      return <span key={id} className="flex flex-wrap items-baseline gap-x-2">
-        <span className="font-word font-medium [overflow-wrap:anywhere]">{word.text}</span>
-        <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{coreGloss(word.gloss)}</span>
-      </span>
-    })}
-  </span>
 }
 
 function CandidateCard({ name, value, selected, onSelect, onConfirm, children, standalone = false }: {
@@ -54,13 +30,18 @@ function GroupCandidates({ task, choice, onSelect, onConfirm }: {
   onConfirm: (id: string) => void
 }) {
   const name = useId()
-  const { draft, options } = task
+  const { options } = task
   return <div role="group" aria-label="候选形近组" className="grid gap-4 sm:grid-cols-2">
     {options.map(option => <CandidateCard key={option.id} name={name} value={option.id}
       selected={choice === option.id} onSelect={onSelect} onConfirm={onConfirm}>
-      {draft.groups[option.id]?.name &&
-        <span className="block text-sm font-semibold">{draft.groups[option.id].name}</span>}
-      <CandidateMembers ids={option.memberIds} draft={draft} />
+      {option.name &&
+        <span className="block text-sm font-semibold">{option.name}</span>}
+      <span className="grid gap-2">
+        {option.members.map(word => <span key={word.id} className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-word font-medium [overflow-wrap:anywhere]">{word.text}</span>
+          <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{word.gloss}</span>
+        </span>)}
+      </span>
     </CandidateCard>)}
     <CandidateCard name={name} value="" selected={choice === ''} onSelect={onSelect} onConfirm={onConfirm} standalone>
       <span className="block text-sm font-medium">暂不加入形近组</span>

@@ -1,5 +1,5 @@
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '../types'
-import { relationTable, type RelationData } from './relations'
+import { relationTable, sameGroup, type RelationData } from './relations'
 import { prepareSpelling, similarityScore } from './similarity'
 import { groupTitle, RELATION_LABELS, userNotes } from './groupNames'
 
@@ -7,7 +7,19 @@ export type RelationFilter = GroupRef['kind']
 export const RELATION_FILTERS = Object.freeze(Object.keys(RELATION_LABELS) as RelationFilter[])
 // An empty selection means unrestricted. Selecting every kind returns to that same state.
 export type ManagementFilters = readonly RelationFilter[]
-export type ManagementSort = 'newest' | 'oldest' | 'az' | 'za'
+const timeOrders = Object.freeze(['newest', 'oldest'] as const)
+const listOrders = Object.freeze([...timeOrders, 'az', 'za'] as const)
+export type ManagementSort = (typeof listOrders)[number]
+
+/** Card view supports time order only, including when reached from a list membership link. */
+export function managementOrder(view: 'cards' | 'list' = 'cards', requested?: string) {
+  const options = view === 'cards' ? timeOrders : listOrders
+  const sort = options.find(value => value === requested) ?? options[0]
+  return { view, sort, options }
+}
+
+export type WordLocation = { id: string; group?: GroupRef }
+export type ManagementPageRequest = number | WordLocation | { group: GroupRef; fallback: number }
 
 const PAGE_SIZE = 60
 
@@ -90,16 +102,13 @@ export function changeFilters(
   return filters.length + 1 === RELATION_FILTERS.length ? [] : [...filters, kind]
 }
 
-export function filterManagementCards(cards: ManagementCard[], filters: ManagementFilters): ManagementCard[] {
-  return filters.length ? cards.filter(card => filters.includes(card.kind)) : cards
-}
-
 // Card titles and picker text ignore case and accents. List and search ordering
 // use full locale sensitivity, including the existing ID tie-breakers.
 const compareLabels = new Intl.Collator(undefined, { sensitivity: 'base' }).compare
 
-export function sortManagementCards(cards: ManagementCard[], sort: ManagementSort): ManagementCard[] {
-  return [...cards].sort((a, b) => {
+export function sortManagementCards(cards: ManagementCard[], sort: ManagementSort, filters: ManagementFilters = []): ManagementCard[] {
+  const visible = filters.length ? cards.filter(card => filters.includes(card.kind)) : [...cards]
+  return visible.sort((a, b) => {
     if (sort === 'az' || sort === 'za') {
       const result = compareLabels(a.name, b.name)
       return (sort === 'az' ? result : -result) || a.id.localeCompare(b.id)
@@ -117,6 +126,32 @@ export function managementWords(cards: ManagementCard[], sort: ManagementSort): 
     if (sort === 'az' || sort === 'za') return (sort === 'az' ? 1 : -1) * a.text.localeCompare(b.text) || a.id.localeCompare(b.id)
     return (sort === 'newest' ? b.addedAt - a.addedAt : a.addedAt - b.addedAt) || a.id.localeCompare(b.id)
   })
+}
+
+/** Resolve a one-shot location against the same ordered rows used to render the page. */
+export function managementListing(
+  rows: { view: 'cards'; items: ManagementCard[] } | { view: 'list'; items: WordSnapshot[] },
+  request: ManagementPageRequest,
+) {
+  let page: number
+  let locate: WordLocation | undefined
+  if (typeof request === 'number') page = request
+  else if ('fallback' in request) {
+    const index = rows.view === 'cards' ? rows.items.findIndex(card => sameGroup(card, request.group)) : -1
+    page = index < 0 ? request.fallback : pageContaining(index)
+  } else {
+    const { id, group } = request
+    const index = rows.view === 'list'
+      ? rows.items.findIndex(word => word.id === id)
+      : rows.items.findIndex(card =>
+        (!group || sameGroup(card, group)) && card.words.some(word => word.id === id))
+    const card = rows.view === 'cards' ? rows.items[index] : undefined
+    locate = { id, group: card ? { kind: card.kind, id: card.id } : undefined }
+    page = pageContaining(index)
+  }
+  return rows.view === 'cards'
+    ? { view: rows.view, locate, ...managementPage(rows.items, page) } as const
+    : { view: rows.view, locate, ...managementPage(rows.items, page) } as const
 }
 
 // The first membership is the default editor target. Keep every synonym link,

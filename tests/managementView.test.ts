@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, sortManagementCards, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, managementOrder, managementListing, sortManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -28,8 +28,8 @@ test('valid member counts derive both relationships without relying on legacy ki
 
 test('filters include every selected relationship and never label dual members isolated', () => {
   const view = deriveManagementView(state)
-  assert.deepEqual(filterManagementCards(view.cards, ['synonym']).map(c => c.id), ['syn'])
-  assert.deepEqual(filterManagementCards(view.cards, ['isolated']).flatMap(c => c.words.map(w => w.id)), ['c'])
+  assert.deepEqual(sortManagementCards(view.cards, 'newest', ['synonym']).map(c => c.id), ['syn'])
+  assert.deepEqual(sortManagementCards(view.cards, 'newest', ['isolated']).flatMap(c => c.words.map(w => w.id)), ['c'])
 })
 
 test('filters have one unrestricted state and revealing a drop never hides existing results', () => {
@@ -47,11 +47,43 @@ test('filters have one unrestricted state and revealing a drop never hides exist
       const expectedReveal = kinds.filter(k => visible.includes(k) || kind === k)
       for (const [actual, expected] of [[toggled, expectedToggle], [revealed, expectedReveal]]) {
         assert.deepEqual(new Set(actual), new Set(expected.length === kinds.length ? [] : expected))
-        assert.deepEqual(filterManagementCards(cards, actual),
-          cards.filter(card => !expected.length || expected.includes(card.kind)))
+        assert.deepEqual(sortManagementCards(cards, 'newest', actual),
+          sortManagementCards(cards.filter(card => !expected.length || expected.includes(card.kind)), 'newest'))
       }
     }
   }
+})
+
+test('view and order remain compatible for toolbar changes and locating a group', () => {
+  const cards = managementOrder()
+  assert.deepEqual(cards.options, ['newest', 'oldest'])
+  assert.equal(cards.sort, 'newest')
+  assert.deepEqual(managementOrder('list', 'az').options, ['newest', 'oldest', 'az', 'za'])
+  for (const sort of managementOrder('list').options) {
+    assert.equal(managementOrder('list', sort).sort, sort)
+    assert.equal(managementOrder('cards', sort).sort, sort === 'oldest' ? 'oldest' : 'newest')
+  }
+  assert.deepEqual(managementOrder('cards', 'unknown'), cards)
+})
+
+test('one-shot targets resolve against the rendered rows, distinguishing same IDs in different kinds', () => {
+  const view = deriveManagementView(state)
+  const shape = view.cards.find(c => c.kind === 'shape')!
+  const synonym = { ...view.cards.find(c => c.kind === 'synonym')!, id: shape.id }
+  const group = { kind: synonym.kind, id: synonym.id }
+  const filler = Array.from({ length: 59 }, (_, i) => ({ ...shape, id: String(i), words: [state.words.c] }))
+  const rows = { view: 'cards' as const, items: [shape, ...filler, synonym] }
+  const exact = managementListing(rows, { id: 'a', group })
+  assert.equal(exact.page, 1)
+  assert.deepEqual(exact.items, [synonym])
+  assert.deepEqual(exact.locate, { id: 'a', group })
+  assert.deepEqual(managementListing(rows, { id: 'a' }).locate?.group, { id: shape.id, kind: 'shape' })
+  assert.equal(managementListing(rows, { group, fallback: 0 }).page, 1)
+  assert.equal(managementListing(rows, { group: { ...group, id: 'missing' }, fallback: 1 }).page, 1)
+  assert.equal(managementListing(rows, 1).locate, undefined)
+  const list = managementListing({ view: 'list', items: managementWords(rows.items, 'az') }, { id: 'b' })
+  assert.deepEqual(list.locate, { id: 'b', group: undefined })
+  assert.equal(list.page, 0)
 })
 
 test('card timestamp uses newest member and list A-Z is one row per word', () => {

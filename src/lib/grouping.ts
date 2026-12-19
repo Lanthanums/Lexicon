@@ -2,7 +2,7 @@ import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, Syno
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { prepareSpelling, shapeScore } from './similarity'
-import { readRelation, relationTable, repairRelations, type RelationTarget } from './relations'
+import { readRelation, relationTable, repairRelations, sameGroup, type RelationTarget } from './relations'
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
   // Use the settled widths. An active zone keeps a wider hit area as the
@@ -69,8 +69,6 @@ type AllowedDrop = {
   preview: string
 }
 export type DropPlan = AllowedDrop | {allowed: false; preview: string}
-
-export const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id === b.id
 
 /** A single-word drop preserves group cards; whole-card drops combine the participating groups. */
 export function planDrop(state: LibrarySnapshot, source: DragItem, target: GroupRef, kind: GroupKind): DropPlan {

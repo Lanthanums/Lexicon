@@ -7,8 +7,13 @@ import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type WordSnapshot} from '@/types'
-import {changeFilters,RELATION_FILTERS,managementPage,pageContaining,memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
-import {mergeGroups,removeGroupMember,sameGroup} from '@/lib/grouping'
+import {
+  changeFilters, RELATION_FILTERS, managementOrder, managementListing, managementPage,
+  memberGroups, membershipsOf, deriveManagementView, managementWords, createManagementSearch,
+  sortManagementCards, type ManagementView, type ManagementCard, type ManagementFilters,
+  type ManagementSort, type RelationFilter, type ManagementPageRequest, type WordLocation,
+} from '@/lib/managementView'
+import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
 import {useDefinitionRetry} from './useDefinitionRetry'
 import {RELATION_LABELS,cardHeading,groupTitle} from '@/lib/groupNames'
@@ -22,12 +27,12 @@ import MasonryCards from '@/sections/MasonryCards'
 import DropZoneOverlay from '@/sections/DropZoneOverlay'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
-import {readRelation} from '@/lib/relations'
+import { readRelation, sameGroup } from '@/lib/relations'
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@/components/ui/dialog'
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
 
-const timeOrders = { newest: '晚 → 早', oldest: '早 → 晚' } as const
+const sortLabels: Record<ManagementSort, string> = { newest: '晚 → 早', oldest: '早 → 晚', az: 'A → Z', za: 'Z → A' }
 const key=(ref:GroupRef)=>ref.kind+':'+ref.id
 function Highlight({text,query}:{text:string;query:string}){
  const needle = query.trim().toLocaleLowerCase()
@@ -89,14 +94,13 @@ export default function Management({practice,active=true,locateRequest}:{practic
  useEffect(()=>{if(active)resumeInput()},[active,resumeInput])
 
  const [filters,setFilters]=useState<ManagementFilters>([])
- const [view,setView]=useState<'cards'|'list'>('cards')
- const [pageIndex, setPageIndex] = useState(0)
- const [sort,setSort]=useState<ManagementSort>('newest')
+ const [{ view, sort, options }, setOrder] = useState(() => managementOrder())
+ const [request, requestPage] = useState<ManagementPageRequest>(0)
  const [editor,setEditor]=useState<ManagementEditorTarget|null>(null)
  const [focusWord,setFocusWord]=useState<string|undefined>()
  const [searchOpen,setSearchOpen]=useState(false)
  const closeSearch=useCallback(()=>setSearchOpen(false),[])
- const [locate,setLocate]=useState<{id:string;group?:GroupRef}|null>(null)
+ const [locate,setLocate]=useState<WordLocation | null>(null)
  useEffect(()=>{
   if(!active||!locate)return
   // Measure after the page change and the masonry layout. Highlight exactly
@@ -124,33 +128,33 @@ export default function Management({practice,active=true,locateRequest}:{practic
  const model = useMemo(() => deriveManagementView({
   words: records, groups, synonymSets, customSets,
  }), [records, groups, synonymSets, customSets])
- const cards=useMemo(()=>sortManagementCards(filterManagementCards(model.cards,filters),sort),[model.cards,filters,sort])
- const words=useMemo(()=>view === 'list' ? managementWords(cards,sort) : [],[view,cards,sort])
- const listing = useMemo(() => view === 'cards'
-  ? { view, ...managementPage(cards, pageIndex) } as const
-  : { view, ...managementPage(words, pageIndex) } as const, [view, cards, words, pageIndex])
- // Forget an invalid page when rows disappear so later additions do not jump backwards.
- if (listing.page !== pageIndex) setPageIndex(listing.page)
+ const cards = useMemo(() => sortManagementCards(model.cards, sort, filters), [model.cards, sort, filters])
+ const rows = useMemo(() => view === 'cards'
+  ? { view, items: cards } as const
+  : { view, items: managementWords(cards, sort) } as const, [view, cards, sort])
+ const listing = useMemo(() => managementListing(rows, request), [rows, request])
+ // Resolve a location once. Later edits should only clamp the page, never replay a jump.
+ if (listing.page !== request) {
+  requestPage(listing.page)
+  if (listing.locate) setLocate(listing.locate)
+ }
+ function orderBy(nextView: typeof view, requested: string = sort) {
+  setOrder(managementOrder(nextView, requested))
+  requestPage(0)
+ }
  function filterBy(kind?: RelationFilter) {
-  setPageIndex(0)
+  requestPage(0)
   setFilters(current => changeFilters(current, kind))
   window.scrollTo({top:0,behavior:'instant'})
  }
  const handledLocate = useRef<typeof locateRequest>(null)
- const locateWord = useCallback((id:string,group?:GroupRef)=>{
-  const current = getCurrentState()
-  const nextView = group && group.kind !== 'isolated' ? 'cards' : view
-  const nextSort = nextView === 'cards' && (sort === 'az' || sort === 'za') ? 'newest' : sort
-  const allCards = sortManagementCards(current === state ? model.cards : deriveManagementView(current).cards, nextSort)
-  const index = nextView === 'list' ? managementWords(allCards, nextSort).findIndex(word => word.id === id) :
-    allCards.findIndex(card => (!group || (card.kind === group.kind && card.id === group.id)) && card.words.some(word => word.id === id))
-  setView(nextView);setSort(nextSort)
-  setPageIndex(pageContaining(index))
-  const card=nextView==='cards'?allCards[index]:undefined
-  setFilters([]);closeSearch()
-  setLocate({id,group:card?{kind:card.kind,id:card.id}:undefined})
+ const locateWord = useCallback((id: string, group?: GroupRef) => {
+  if (group && group.kind !== 'isolated') setOrder(current => managementOrder('cards', current.sort))
+  setFilters(current => current.length ? [] : current)
+  requestPage({ id, group })
+  closeSearch()
   resumeInput()
- },[getCurrentState, state, model.cards, sort, view, resumeInput, closeSearch])
+ }, [resumeInput, closeSearch])
  useEffect(() => {
   if (!active || !locateRequest || handledLocate.current === locateRequest) return
   const frame = requestAnimationFrame(() => {
@@ -222,9 +226,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     const nextFilters = changeFilters(filters, kind, 'reveal')
     if(nextFilters!==filters)setFilters(nextFilters)
     if(view==='cards'){
-     const nextCards=sortManagementCards(filterManagementCards(deriveManagementView(getCurrentState()).cards,nextFilters),sort)
-     const index=nextCards.findIndex(card=>key(card)===resultKey)
-     if (index >= 0 && pageContaining(index) !== listing.page) setPageIndex(pageContaining(index))
+     requestPage({ group: result, fallback: listing.page })
      if(!editHintShown.current){editHintShown.current=true;setEditHint(resultKey)}
     }
     notifyUndo(
@@ -255,7 +257,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const ref:GroupRef=card?{kind:card.kind,id:card.id}:{kind:'isolated',id:word.id}
   const item:DragItem={ref,wordId:word.id}
   const relation=model.relations[word.id]
-  const located=locate?.id===word.id && (!card || (locate.group?.kind===card.kind && locate.group.id===card.id))
+  const located=locate?.id===word.id && (!card || (locate.group && sameGroup(locate.group, card)))
   return <div data-located={located||undefined} data-management-word={word.id} data-drag-word={word.id} draggable={!board || word.id===board.dragWord || (!board.dragWord && card?.id===board.from)} {...dragProps(item)}
     className={'management-word min-w-0 px-2 py-3 '+(drag?.wordId===word.id?'is-dragging':'')}>
    <div className="flex min-w-0 items-center justify-between gap-3">
@@ -351,28 +353,23 @@ export default function Management({practice,active=true,locateRequest}:{practic
     <Button variant="ghost" size="icon-sm" aria-label="搜索词库" data-hint="搜索词库" onClick={() => setSearchOpen(true)}>
      <Search />
     </Button>
-    <Select value={sort} onValueChange={value => { setPageIndex(0); setSort(value as ManagementSort) }}>
+    <Select value={sort} onValueChange={value => orderBy(view, value)}>
      <SelectTrigger size="sm" aria-label="排序方式" className="management-sort"><SelectValue /></SelectTrigger>
      <SelectContent onCloseAutoFocus={restoreFocus}>
-      {Object.entries(timeOrders).map(([value, direction]) =>
+      {options.map(value => (
        <SelectItem key={value} value={value}>
-        <span><span className="sort-context">添加时间：</span>{direction}</span>
-       </SelectItem>)}
-      {view === 'list' && <>
-       <SelectItem value="az">A → Z</SelectItem>
-       <SelectItem value="za">Z → A</SelectItem>
-      </>}
+        {value === 'newest' || value === 'oldest'
+         ? <span><span className="sort-context">添加时间：</span>{sortLabels[value]}</span>
+         : sortLabels[value]}
+       </SelectItem>
+      ))}
      </SelectContent>
     </Select>
     <div className="view-toggle flex shrink-0 rounded-lg bg-muted p-1">
      <Button size="icon-sm" variant={view === 'cards' ? 'outline' : 'ghost'} data-hint="瀑布流视图"
-       aria-label="瀑布流视图" aria-pressed={view === 'cards'} onClick={() => {
-        setPageIndex(0)
-        setView('cards')
-        if (sort === 'az' || sort === 'za') setSort('newest')
-       }}><LayoutGrid /></Button>
+       aria-label="瀑布流视图" aria-pressed={view === 'cards'} onClick={() => orderBy('cards')}><LayoutGrid /></Button>
      <Button size="icon-sm" variant={view === 'list' ? 'outline' : 'ghost'} data-hint="列表视图"
-       aria-label="列表视图" aria-pressed={view === 'list'} onClick={() => { setPageIndex(0); setView('list') }}>
+       aria-label="列表视图" aria-pressed={view === 'list'} onClick={() => orderBy('list')}>
       <List />
      </Button>
     </div>
@@ -395,7 +392,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     <Unlink/>松开移出本组
    </div>,document.body)}
   {listing.pages > 1 && <PageControls page={listing.page} pages={listing.pages} onChange={next => {
-    setPageIndex(next)
+    requestPage(next)
     window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }} />}
   <LibrarySearch open={searchOpen} onClose={closeSearch} resumeInput={resumeInput}

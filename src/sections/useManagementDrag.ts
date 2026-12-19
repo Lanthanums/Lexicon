@@ -1,6 +1,7 @@
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { dropKindAt, planDrop, recommendDropKinds, sameGroup, type DropPlan } from '@/lib/grouping'
+import { sameGroup } from '@/lib/relations'
+import { dropKindAt, planDrop, recommendDropKinds, type DropPlan } from '@/lib/grouping'
 import { hasCachedSynonymEvidence } from '@/platform/synonyms'
 import { useLibrary } from '@/store/libraryContext'
 import { RELATION_KINDS, type DragItem, type GroupKind, type GroupRef, type LibrarySnapshot } from '@/types'

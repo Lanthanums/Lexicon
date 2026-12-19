@@ -5,6 +5,8 @@ import type { ArchivedRelation, GroupKind, GroupRef, LibrarySnapshot, LibrarySta
 export type RelationData = Pick<LibrarySnapshot, 'words' | 'groups' | 'synonymSets' | 'customSets'>
 export type RelationTarget = GroupRef | { kind: GroupKind; id?: undefined }
 
+export const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id === b.id
+
 type Group = RelationData['groups'][string] | RelationData['synonymSets'][string]
 
 export function relationTable(state: LibraryState, kind: GroupKind): Record<string, WordGroup | SynonymSet>

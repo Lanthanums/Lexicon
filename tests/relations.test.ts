@@ -157,3 +157,28 @@ test('legacy singleton migration only checks the ID and never duplicates a previ
   assert.deepEqual(migrated.synonymSets, {})
   assert.deepEqual(migrated.relationArchive, library.relationArchive)
 })
+
+test('repair prioritizes multi-member shape groups and keeps the first surviving singleton in table order', () => {
+  const state = fixture()
+  const lone = { wordIds: ['c'], manual: false, createdAt: 1 }
+  state.groups = {
+    redundant: { ...lone, id: 'redundant', wordIds: ['a'] },
+    ignored: { ...lone, id: 'ignored', wordIds: ['gone'] },
+    first: { ...lone, id: 'first', wordIds: ['c', 'gone', 'c'] },
+    later: { ...lone, id: 'later' },
+    g: { ...state.groups.g, wordIds: ['b', 'gone', 'a', 'b'] },
+  }
+  const ordered = ['c', 'gone', 'a', 'c', 'gone']
+  state.synonymSets.s.wordIds = ordered
+  state.customSets = { theme: { ...state.synonymSets.s, id: 'theme' } }
+
+  repairRelations(state)
+  assert.deepEqual(Object.keys(state.groups), ['first', 'g'])
+  assert.deepEqual(state.groups.g.wordIds, ['b', 'a'])
+  assert.equal(state.words.a.groupId, 'g')
+  assert.equal(state.words.c.groupId, 'first')
+  assert.deepEqual(state.synonymSets.s.wordIds, ['c', 'a'])
+  assert.deepEqual(state.customSets.theme.wordIds, ['c', 'a'])
+  assert.deepEqual(ordered, ['c', 'gone', 'a', 'c', 'gone'])
+  assert.deepEqual(repairRelations(structuredClone(state)), state)
+})

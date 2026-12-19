@@ -72,9 +72,16 @@ interface RepairOptions {
 export function repairRelations(state: LibraryState, {
   migrate = false, newSingletonId = wordId => 'single-' + wordId,
 }: RepairOptions = {}): LibraryState {
+  function validMembers(ids: string[]) {
+    const ordered = ids.length > 1 ? [...new Set(ids)] : ids
+    return ordered.filter(id => !!state.words[id])
+  }
+
+  // A real group wins even when its old singleton occurs earlier in the table.
+  const shapes = Object.entries(state.groups)
   const memberships = new Map<string, string>()
-  for (const [id, group] of Object.entries(state.groups)) {
-    group.wordIds = [...new Set(group.wordIds)].filter(wid => !!state.words[wid])
+  for (const [id, group] of shapes) {
+    group.wordIds = validMembers(group.wordIds)
     if (group.wordIds.length < 2) continue
     group.kind = 'confusable'
     for (const wid of group.wordIds) {
@@ -82,12 +89,15 @@ export function repairRelations(state: LibraryState, {
       memberships.set(wid, id)
     }
   }
-  for (const [id, group] of Object.entries(state.groups)) {
+  for (const [id, group] of shapes) {
     if (group.wordIds.length > 1) continue
-    group.wordIds = group.wordIds.filter(wid => !memberships.has(wid))
-    if (!group.wordIds.length) { delete state.groups[id]; continue }
     const wid = group.wordIds[0]
-    memberships.set(wid, id); group.kind = 'single'
+    if (!group.wordIds.length || memberships.has(wid)) {
+      delete state.groups[id]
+      continue
+    }
+    memberships.set(wid, id)
+    group.kind = 'single'
   }
   for (const word of Object.values(state.words)) {
     let gid = memberships.get(word.id)
@@ -100,7 +110,7 @@ export function repairRelations(state: LibraryState, {
   }
   const archive = archiveWriter(state)
   for (const [id, original] of Object.entries(state.synonymSets)) {
-    const ids = [...new Set(original.wordIds)].filter(id => !!state.words[id])
+    const ids = validMembers(original.wordIds)
     // Old drafts with one member retain their text, but are not active relations.
     if (ids.length < 2) {
       if (migrate) archive(original, 'migration')
@@ -112,7 +122,7 @@ export function repairRelations(state: LibraryState, {
   const customAssigned = new Set<string>()
   state.customSets ??= {}
   for (const [id, group] of Object.entries(state.customSets)) {
-    group.wordIds = [...new Set(group.wordIds)].filter(wid => !!state.words[wid])
+    group.wordIds = validMembers(group.wordIds)
     if (group.wordIds.length < 2) { delete state.customSets[id]; continue }
     for (const wid of group.wordIds) {
       if (customAssigned.has(wid)) throw new Error('一个词只能属于一个自定义组，请先移出原组')

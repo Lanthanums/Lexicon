@@ -1,3 +1,4 @@
+import type { ClusterPreview, DraftEdit, ManagedKind } from '@/lib/libraryEdits'
 import { createContext, useContext } from 'react'
 import type { DictProviderConfig, LibraryState, Settings } from '@/types'
 
@@ -7,8 +8,8 @@ export interface LibraryApi {
   state: LibraryState
   getCurrentState: () => LibraryState
   /** Commit synchronous work on a private draft and provide conflict-aware undo. */
-  managementTransaction: <T>(update: (draft: LibraryState) => T & (T extends PromiseLike<unknown> ? never : unknown)) => { value: T; undo: () => void }
-  deleteManaged: (kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => () => void
+  managementTransaction: <T>(update: DraftEdit<T>) => { value: T; undo: () => void }
+  deleteManaged: (kind: ManagedKind, id: string) => () => void
   setThreshold: (t: number) => void
   updateSynonymSettings: (patch: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) => void
   updateDictProvider: (id: string, patch: Partial<DictProviderConfig>) => void
@@ -17,7 +18,7 @@ export interface LibraryApi {
   /** move a provider to the front of the chain, making it the primary */
   setPrimaryProvider: (id: string) => void
   /** Returns an undo callback; throws when the library changed during the preview. */
-  recluster: (baseline: LibraryState, clusters: string[][]) => () => void
+  recluster: (preview: ClusterPreview) => () => void
   setLearningEnabled: (on: boolean) => void
   applyTrace: (id: string) => void
   ackTrace: (id: string) => void

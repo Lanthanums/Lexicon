@@ -1,7 +1,7 @@
 import { scheduleAnswer } from '@/lib/memorySchedule'
 import { dayKey } from '@/lib/localCalendar'
 import { LibraryContext, type LibraryApi, type LibraryImportResult } from './libraryContext'
-import { archiveDissolvedRelations, relationTable, repairRelations, undoPatch, restoreDeletedWord } from '@/lib/relations'
+import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
 import {
   useCallback,
   useEffect,
@@ -16,10 +16,8 @@ import type {
   LearningTrace,
   LibraryState,
   Settings,
-  WordGroup,
 } from '@/types'
 import type { ThresholdRequest, ThresholdSuggestion } from '@/lib/learn'
-import { normalizeState } from '@/lib/state'
 import { EMPTY } from '@/lib/libraryDefaults'
 import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
 
@@ -80,37 +78,37 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }
   }, [state, persist])
 
-  const managementTransaction = useCallback(<T,>(update: (draft: LibraryState) => T, recoverWordId?: string) => {
-    const before = stateRef.current
-    const draft = structuredClone(before)
-    const value = update(draft)
-    repairRelations(draft)
-    archiveDissolvedRelations(before, draft)
-    const after = normalizeState(draft, EMPTY, false)
-    setState(after)
+  const commitEdit = useCallback(<T,>(edit: ReturnType<typeof editLibrary<T>>) => {
+    setState(edit.after)
     let used = false
     const undo = () => {
       if (used) return
-      try { setState(normalizeState(undoPatch(before, after, stateRef.current), EMPTY, false)); used = true; toast.success('已撤销') }
-      catch (error) {
-        if (recoverWordId) {
-          try {
-            setState(normalizeState(restoreDeletedWord(before, stateRef.current, recoverWordId), EMPTY))
-            used = true
-            toast.success('已恢复为独立单词', { description: '原关系已有后续变动，已保留这些变动。单词与学习记录已找回，请重新归组。', duration: 10000 })
-            return
-          } catch (recoveryError) { toast.error(recoveryError instanceof Error ? recoveryError.message : '恢复失败，请检查备份'); return }
-        }
+      try {
+        const result = edit.undo(stateRef.current)
+        setState(result.state)
+        used = true
+        if (result.recovered) {
+          toast.success('已恢复为独立单词', {
+            description: '原关系已有后续变动，已保留这些变动。单词与学习记录已找回，请重新归组。', duration: 10000,
+          })
+        } else toast.success('已撤销')
+      } catch (error) {
         toast.error(error instanceof Error ? error.message : '无法撤销，当前数据已保留')
       }
     }
-    return { value, undo }
+    return { value: edit.value, undo }
   }, [setState])
-  const deleteManaged = useCallback((kind: 'word' | 'shape' | 'synonym' | 'custom', id: string) => managementTransaction(draft => {
-    if (kind === 'word') {
-      delete draft.words[id]; delete draft.stats[id]
-    } else delete relationTable(draft, kind)[id]
-  }, kind === 'word' ? id : undefined).undo, [managementTransaction])
+
+  const managementTransaction = useCallback(<T,>(update: DraftEdit<T>) =>
+    commitEdit(editLibrary(stateRef.current, update)), [commitEdit])
+
+  const deleteManaged = useCallback((kind: ManagedKind, id: string) =>
+    commitEdit(editLibrary(stateRef.current, draft => deleteManagedItem(draft, kind, id),
+      kind === 'word' ? id : undefined)).undo, [commitEdit])
+
+  const recluster = useCallback((preview: ClusterPreview) =>
+    commitEdit(applyClusters(stateRef.current, preview)).undo, [commitEdit])
+
   const lastLearned = useRef(state.learning.addCount)
   useEffect(() => {
     const count = state.learning.addCount
@@ -259,29 +257,6 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       learning: { ...prev.learning, traces: [] },
     }))
   }, [setState])
-
-  const recluster = useCallback((baseline: LibraryState, clusters: string[][]) => {
-    const prev = stateRef.current
-    if (prev.words !== baseline.words || prev.groups !== baseline.groups ||
-        prev.settings.threshold !== baseline.settings.threshold) {
-      throw new Error('计算期间词库或阈值发生变化，请重新分组')
-    }
-    // A transaction keeps names in the relation archive and makes the change undoable.
-    return managementTransaction(draft => {
-      const groups: Record<string, WordGroup> = {}
-      for (const cluster of clusters) {
-        const existing = draft.groups[draft.words[cluster[0]].groupId]
-        const preserved = !!existing && (
-          existing.wordIds.length === cluster.length &&
-          cluster.every(id => draft.words[id].groupId === existing.id)
-        )
-        const group = preserved ? existing : { id: crypto.randomUUID(), manual: false, createdAt: Date.now() }
-        groups[group.id] = { ...group, wordIds: cluster, kind: cluster.length > 1 ? 'confusable' : 'single' }
-        for (const id of cluster) draft.words[id].groupId = group.id
-      }
-      draft.groups = groups
-    }).undo
-  }, [managementTransaction])
 
   const recordAnswer = useCallback((id: string, correct: boolean) => {
     setState((prev) => {

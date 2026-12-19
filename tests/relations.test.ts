@@ -1,3 +1,4 @@
+import { applyClusters, deleteManagedItem, editLibrary, matchesPreview } from '../src/lib/libraryEdits'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {archiveDissolvedRelations,reconcileRelations,repairRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
@@ -75,4 +76,42 @@ test('commits and reloads maintain the same membership after deleting a word', (
   assert.deepEqual(draft.groups.g.wordIds, ['b'])
   assert.equal(draft.groups.g.kind, 'single')
   assert.deepEqual(draft.synonymSets, {})
+})
+
+test('edit publishes only validated drafts and recovers a deletion around later edits', () => {
+  const before = reconcileRelations(fixture())
+  before.stats.a = { level: 3, correct: 8, wrong: 1 }
+  assert.throws(() => editLibrary(before, draft => { draft.words.a.text = '' }), /单词/)
+  assert.equal(before.words.a.text, 'calm')
+  const deletion = editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), 'a')
+  assert.equal(deletion.after.stats.a, undefined)
+  assert.equal(deletion.after.relationArchive?.[0].notes, '原始笔记')
+  const undo = deletion.undo(deletion.after)
+  assert.equal(undo.recovered, false)
+  assert.deepEqual(undo.state.synonymSets.s, before.synonymSets.s)
+  const later = structuredClone(deletion.after)
+  later.groups.g.notes = 'later'
+  const recovered = deletion.undo(later)
+  assert.equal(recovered.recovered, true)
+  assert.equal(recovered.state.groups.g.notes, 'later')
+  assert.deepEqual(recovered.state.stats.a, before.stats.a)
+  assert.throws(() => deletion.undo(recovered.state), /同名词/)
+})
+
+test('preview guards use the worker inputs, preserve curated metadata and allow review updates', () => {
+  const before = reconcileRelations(fixture())
+  before.groups.g.notes = 'keep'
+  const { words, groups, settings: { threshold } } = before
+  const preview = { words, groups, threshold, clusters: [['b', 'a'], ['c']] }
+  const current = { ...before, stats: { a: { level: 1, correct: 1, wrong: 0 } } }
+  assert.equal(matchesPreview(preview, current), true)
+  assert.equal(matchesPreview(preview, current, threshold + .01), false)
+  assert.throws(() => applyClusters(current, { ...preview, words: { ...words } }), /变化/)
+  assert.throws(() => applyClusters(current, { ...preview, groups: { ...groups } }), /变化/)
+  assert.throws(() => applyClusters(current, { ...preview, threshold: .9 }), /变化/)
+  const edit = applyClusters(current, preview)
+  assert.equal(edit.after.groups.g.notes, 'keep')
+  assert.deepEqual(edit.after.groups.g.wordIds, ['b', 'a'])
+  assert.deepEqual(edit.undo(edit.after).state.groups.g, before.groups.g)
+  assert.deepEqual(edit.after.stats, current.stats)
 })

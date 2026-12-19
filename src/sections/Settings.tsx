@@ -1,3 +1,4 @@
+import { matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
@@ -477,14 +478,8 @@ export default function Settings({
 
   const wordList = useMemo(() => Object.values(state.words), [state.words])
 
-  const [calculation, setCalculation] = useState<{
-    words: typeof state.words
-    groups: typeof state.groups
-    threshold: number
-    clusters?: string[][]
-  } | null>(null)
-  const current = calculation?.words === state.words && calculation.groups === state.groups &&
-    calculation.threshold === shown ? calculation : null
+  const [calculation, setCalculation] = useState<ClusterPreview | null>(null)
+  const current = matchesPreview(calculation, state, shown) ? calculation : null
   const clusters = current?.clusters
   const preview = useMemo(() => {
     if (!clusters) return null
@@ -555,7 +550,7 @@ export default function Settings({
               <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction disabled={!clusters || shown !== t} onClick={() => {
                 if (!clusters) return
                 try {
-                  const undo = recluster(state, clusters)
+                  const undo = recluster(current)
                   toast.success('已按当前阈值重新分组', { description: '手动形近组、近义关系与学习记录保持不变。', duration: 10000, action: { label: '撤销', onClick: undo } })
                 }
                 catch (error) { toast.error(error instanceof Error ? error.message : '重新分组未完成') }

@@ -1,5 +1,6 @@
 import type { GroupKind, LibraryState, LookupResult, Word, WordGroup } from '../types'
 import { archiveDissolvedRelations, relationTable, repairRelations, restoreDeletedWord, undoPatch } from './relations'
+import type { ReclusterRequest } from './similarity'
 import { normalizeState } from './state'
 
 export type DraftEdit<T> = (draft: LibraryState) => T & (T extends PromiseLike<unknown> ? never : unknown)
@@ -57,6 +58,14 @@ export interface ClusterPreview {
   groups: LibraryState['groups']
   threshold: number
   clusters?: string[][]
+}
+
+export function reclusterRequest({ words, groups, threshold }: ClusterPreview): ReclusterRequest {
+  return {
+    words: Object.values(words).map(({ id, text, phonetic }) => ({ id, text, phonetic })),
+    threshold,
+    locked: Object.values(groups).filter(group => group.manual && group.wordIds.length > 1).map(group => group.wordIds),
+  }
 }
 
 export function matchesPreview(preview: ClusterPreview | null, state: LibraryState, threshold = state.settings.threshold) {

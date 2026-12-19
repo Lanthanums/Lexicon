@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import type { ThresholdSuggestion } from '@/lib/learn'
+import { learnThreshold } from '@/platform/libraryWorkers'
 import { createDictionary } from '@/platform/dictionary'
 import { librarySnapshots } from '@/platform/librarySnapshots'
 import type { LibraryState } from '@/types'
@@ -65,21 +65,15 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   useEffect(() => {
     const job = session.prepareSuggestion()
     if (!job) return
-    let worker: Worker | undefined
-    function failed() {
-      worker?.terminate()
-      if (job?.fail()) toast.info('本次阈值建议未生成，录入与复习已保存')
-    }
-    try {
-      worker = new Worker(new URL('../lib/threshold.worker.ts', import.meta.url), { type: 'module' })
-      worker.onmessage = (event: MessageEvent<ThresholdSuggestion | null>) => {
-        worker?.terminate()
-        job.complete(event.data)
-      }
-      worker.onerror = failed
-      worker.postMessage(job.request)
-    } catch { failed() }
-    return () => worker?.terminate()
+    const controller = new AbortController()
+    const { signal } = controller
+    void learnThreshold(job.request, signal).then(
+      result => { if (!signal.aborted) job.complete(result) },
+      () => {
+        if (!signal.aborted && job.fail()) toast.info('本次阈值建议未生成，录入与复习已保存')
+      },
+    )
+    return () => controller.abort()
   }, [state.learning.addCount, state.learning.enabled, librarySignal, session])
 
   const dictionary = useMemo(

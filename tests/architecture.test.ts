@@ -26,8 +26,9 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/main.tsx', "import './base.css'; import('@/pages/Home')")
   put('src/base.css', "@import url('theme.css');")
   put('src/theme.css', 'body { margin: 0 }')
-  put('src/pages/Home.tsx', "export * from '../lib/words'; new Worker(new URL('../lib/tool.worker.ts', import.meta.url))")
-  put('src/lib/tool.worker.ts', "type T = import('../types').T")
+  put('src/pages/Home.tsx', "export * from '../lib/words'; import '../platform/libraryWorkers'")
+  put('src/platform/libraryWorkers.ts', "new Worker(new URL('./tool.worker.ts', import.meta.url))")
+  put('src/platform/tool.worker.ts', "type T = import('../types').T")
   put('src/lib/words.ts', "export type { T } from '../types'")
   put('src/types/index.ts', 'export type T = string')
   put('electron/main.cjs', "require('electron'); require('./disk.cjs')")
@@ -37,13 +38,14 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   const good = check()
   assert.equal(good.status, 0, good.stderr || good.stdout)
   const graph = JSON.parse(good.stdout)
-  assert.deepEqual(graph.dependencies['src/pages/Home.tsx'], ['src/lib/tool.worker.ts', 'src/lib/words.ts'])
-  assert.deepEqual(graph.dependencies['src/lib/tool.worker.ts'], ['src/types/index.ts'])
+  assert.deepEqual(graph.dependencies['src/pages/Home.tsx'], ['src/lib/words.ts', 'src/platform/libraryWorkers.ts'])
+  assert.deepEqual(graph.dependencies['src/platform/libraryWorkers.ts'], ['src/platform/tool.worker.ts'])
+  assert.deepEqual(graph.dependencies['src/platform/tool.worker.ts'], ['src/types/index.ts'])
   assert.deepEqual(graph.dependencies['src/base.css'], ['src/theme.css'])
   assert.deepEqual(graph.dependencies['electron/disk.cjs'], ['shared/limits.json'])
   put('src/theme.css', "@import './base.css';")
   put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
-  put('src/platform/storage.ts', 'export interface Storage {}')
+  put('src/platform/storage.ts', "export interface Storage {}; new Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('src/store/librarySession.ts', "import 'reicon-react'; import type { Storage } from '../platform/storage'")
   put('src/sections/Card.tsx', "import Check from 'reicon-react/icons/Check'")
   put('src/orphan.css', 'body {}')
@@ -59,6 +61,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     'Dependency cycle: src/base.css', 'Dependency cycle: electron/a.cjs', 'Unreachable module: src/orphan.css',
     'Unknown layer for src/extra/file.ts', 'references ./missing outside', 'src/lib/words.ts may not depend on src/pages/Home.tsx',
     'cannot import UI package reicon-react', 'cannot import node:fs in lib', 'non-literal module reference',
+    'src/platform/storage.ts must use the platform worker lifecycle',
     'src/store/librarySession.ts may not depend on src/platform/storage.ts',
     'src/store/librarySession.ts cannot import UI package', 'src/sections/Card.tsx must use the shared icon frame',
     'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',

@@ -11,7 +11,8 @@ import { toast } from 'sonner'
 import { notifyManagementChange } from './managementFeedback'
 import { useLibrary } from '@/store/libraryContext'
 import DictionarySettings from './DictionarySettings'
-import { SHAPE_THRESHOLD, type ReclusterRequest } from '@/lib/similarity'
+import { SHAPE_THRESHOLD } from '@/lib/similarity'
+import { previewClusters } from '@/platform/libraryWorkers'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
@@ -147,7 +148,7 @@ export default function Settings({
   const [draft, setDraft] = useState<number | null>(null)
   const shown = draft ?? t
 
-  const wordList = useMemo(() => Object.values(state.words), [state.words])
+  const hasWords = useMemo(() => Object.keys(state.words).length > 0, [state.words])
 
   const [calculation, setCalculation] = useState<ClusterPreview | null>(null)
   const current = matchesPreview(calculation, state, shown) ? calculation : null
@@ -159,26 +160,17 @@ export default function Settings({
   }, [clusters])
 
   useEffect(() => {
-    if (!wordList.length) return
-    let worker: Worker | undefined
+    if (!hasWords) return
+    const controller = new AbortController()
+    const input = { words: state.words, groups: state.groups, threshold: shown }
     const timer = window.setTimeout(() => {
-      worker = new Worker(new URL('../lib/recluster.worker.ts', import.meta.url), { type: 'module' })
-      worker.onmessage = (event: MessageEvent<string[][]>) => {
-        setCalculation({ words: state.words, groups: state.groups, threshold: shown, clusters: event.data })
-        worker?.terminate()
-      }
-      worker.onerror = () => {
-        setCalculation({ words: state.words, groups: state.groups, threshold: shown })
-        worker?.terminate()
-      }
-      worker.postMessage({
-        words: wordList.map(({ id, text, phonetic }) => ({ id, text, phonetic })),
-        threshold: shown,
-        locked: Object.values(state.groups).filter(group => group.manual && group.wordIds.length > 1).map(group => group.wordIds),
-      } satisfies ReclusterRequest)
+      void previewClusters(input, controller.signal).then(
+        clusters => { if (!controller.signal.aborted) setCalculation({ ...input, clusters }) },
+        () => { if (!controller.signal.aborted) setCalculation(input) },
+      )
     }, 150)
-    return () => { window.clearTimeout(timer); worker?.terminate() }
-  }, [wordList, state.words, state.groups, shown])
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [hasWords, state.words, state.groups, shown])
 
   function fuzzyLabel(v: number): string {
     if (v <= 0.58) return '非常宽松 · 更容易匹配，建议检查分组结果'
@@ -203,7 +195,7 @@ export default function Settings({
           </div>
         </div>
         <div className="settings-detail flex flex-wrap items-center justify-end gap-6">
-          <p className="min-w-0 text-sm text-muted-foreground">{preview ? `${preview.multi} 个多词组 · ${preview.grouped} 词` : wordList.length ? (current ? '分组预览未能完成。' : '正在计算分组预览…') : ''}</p>
+          <p className="min-w-0 text-sm text-muted-foreground">{preview ? `${preview.multi} 个多词组 · ${preview.grouped} 词` : hasWords ? (current ? '分组预览未能完成。' : '正在计算分组预览…') : ''}</p>
           <AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={!clusters || shown !== t}>重新分组形近词</Button></AlertDialogTrigger>
             <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>重新分组？</AlertDialogTitle><AlertDialogDescription>将以阈值 {shown.toFixed(2)} 重新计算所有单词的形近关系，保留手动形近组。近义关系与学习记录保持。</AlertDialogDescription></AlertDialogHeader>
               <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction disabled={!clusters || shown !== t} onClick={() => {

@@ -125,6 +125,9 @@ for (const file of files) {
       (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
       literal(node.arguments[0])
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Worker') {
+      if (relative(file) !== 'src/platform/libraryWorkers.ts') {
+        failures.push(relative(file) + ' must use the platform worker lifecycle')
+      }
       const url = node.arguments?.[0]
       if (url && ts.isNewExpression(url) && ts.isIdentifier(url.expression) && url.expression.text === 'URL') {
         literal(url.arguments?.[0])

@@ -1,7 +1,7 @@
 import type { LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
 import { emptyLibrary } from '../lib/libraryDefaults'
-import { chooseSnapshot } from '../lib/state'
+import { restoreSnapshot } from './libraryWorkers'
 import { getDesktopBridge } from './desktop'
 
 const STORAGE_KEY = 'lexicon-state-v1'
@@ -20,25 +20,6 @@ export interface LibraryBootstrap {
   warnUnreadable: boolean
 }
 
-async function restore(mirror: string | null | undefined, disk: string | null) {
-  // Keep parsing off the UI thread. The fallback uses the same validation,
-  // migrations and timestamp tie-breaker as the worker.
-  if (typeof Worker !== 'undefined' && (mirror || disk)) {
-    let worker: Worker | undefined
-    try {
-      worker = new Worker(new URL('./snapshot.worker.ts', import.meta.url), { type: 'module' })
-      const decoder = worker
-      return await new Promise<ReturnType<typeof chooseSnapshot>>((resolve, reject) => {
-        decoder.onmessage = event => resolve(event.data)
-        decoder.onerror = decoder.onmessageerror = reject
-        decoder.postMessage({ mirror, disk: mirror === disk ? null : disk })
-      })
-    } catch { /* A browser may block worker creation. Recover locally. */ }
-    finally { worker?.terminate() }
-  }
-  return chooseSnapshot(mirror, disk)
-}
-
 export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: () => SnapshotFiles | undefined) {
   // null means a key is absent; undefined means browser storage was inaccessible.
   function readBrowser(key: string) {
@@ -50,7 +31,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     const mirror = readBrowser(STORAGE_KEY)
     const disk = await pending ?? null
     onRead?.()
-    const chosen = await restore(mirror, disk)
+    const chosen = await restoreSnapshot(mirror, disk)
     if (chosen) return { ...chosen, preserveUnreadable: false, warnUnreadable: false }
 
     if (mirror) {

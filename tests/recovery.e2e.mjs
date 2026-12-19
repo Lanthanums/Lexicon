@@ -372,3 +372,49 @@ for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin
   assert.equal(await button('加入词库').count(), 0)
 })
 console.log('Removing a provider stops both deferred and in-flight daily dictionary requests.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({
+      words: { a: { id: 'a', text: 'adapt', gloss: '适应', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
+      groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+    }))
+    window.workers = { opened: 0, closed: 0, mode: 'decode' }
+    window.Worker = class {
+      constructor() {
+        if (window.workers.mode === 'constructor') throw new Error('Worker unavailable')
+        window.workers.opened++
+      }
+      postMessage() {
+        if (window.workers.mode === 'post') throw new DOMException('Invalid payload', 'DataCloneError')
+        if (window.workers.mode === 'decode') {
+          queueMicrotask(() => this.onmessageerror?.(new MessageEvent('messageerror')))
+        }
+      }
+      terminate() { window.workers.closed++ }
+    }
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  const settings = page.getByRole('button', { name: '设置与备份', exact: true })
+  await settings.waitFor()
+  // A failed snapshot worker must have restored the real fixture via the local decoder.
+  assert.deepEqual(await page.evaluate(() => window.workers), { opened: 1, closed: 1, mode: 'decode' })
+  for (const mode of ['constructor', 'post', 'decode', 'pending']) {
+    const opened = await page.evaluate(mode => {
+      window.workers.mode = mode
+      return window.workers.opened
+    }, mode)
+    await settings.click()
+    if (mode === 'pending') {
+      await page.waitForFunction(previous => window.workers.opened > previous, opened)
+    } else {
+      await page.getByText('分组预览未能完成。', { exact: true }).waitFor()
+    }
+    assert.ok(await page.getByRole('button', { name: '重新分组形近词' }).isDisabled())
+    await page.getByRole('button', { name: '今日学习', exact: true }).click()
+    await page.waitForFunction(() => window.workers.opened === window.workers.closed)
+  }
+})
+console.log('Blocked, failed, undecodable and cancelled workers release their resources and keep the library usable.')

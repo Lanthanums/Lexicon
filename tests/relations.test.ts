@@ -1,4 +1,4 @@
-import { applyClusters, deleteManagedItem, editLibrary, matchesPreview } from '../src/lib/libraryEdits'
+import { applyClusters, deleteManagedItem, editLibrary, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {archiveDissolvedRelations,reconcileRelations,repairRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
@@ -103,6 +103,12 @@ test('preview guards use the worker inputs, preserve curated metadata and allow 
   before.groups.g.notes = 'keep'
   const { words, groups, settings: { threshold } } = before
   const preview = { words, groups, threshold, clusters: [['b', 'a'], ['c']] }
+  const request = reclusterRequest(preview)
+  assert.deepEqual(request, {
+    threshold,
+    words: Object.values(words).map(({ id, text, phonetic }) => ({ id, text, phonetic })),
+    locked: [groups.g.wordIds],
+  })
   const current = { ...before, stats: { a: { level: 1, correct: 1, wrong: 0 } } }
   assert.equal(matchesPreview(preview, current), true)
   assert.equal(matchesPreview(preview, current, threshold + .01), false)

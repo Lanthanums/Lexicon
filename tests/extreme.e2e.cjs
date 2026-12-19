@@ -1,4 +1,5 @@
-const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
@@ -25,10 +26,7 @@ async function launch() {
   page = await app.firstWindow()
   page.on('pageerror', error => report.errors.push(error.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
-  if (!await page.evaluate(() => localStorage.getItem('lexicon-guide-v3'))) {
-    await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
-    await page.reload()
-  }
+  await skipGuide(page)
 }
 
 async function exhaustLocalStorage() {

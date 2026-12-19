@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
+import { importAndWaitForMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
-import { importBrowserFixture } from './desktopFixture.cjs'
 
 async function downloadJson(page, button, expectedName) {
   const downloading = page.waitForEvent('download')
@@ -14,7 +14,6 @@ async function downloadJson(page, button, expectedName) {
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     window.writes = 0
     window.recoveryChecks = 0
     window.lexicon = {
@@ -74,7 +73,7 @@ await withBrowser(async (page, origin) => {
   await confirmation.getByRole('button', { name: '取消' }).click()
   await confirmation.waitFor({ state: 'detached' })
   const archive = [{ id: 'g', wordIds: ['old'], name: '原分组', notes: '笔记', kind: 'custom', createdAt: 1 }]
-  await importBrowserFixture(page, 'archive.json', {
+  await importAndWaitForMirror(page, 'archive.json', {
     words: {}, groups: {}, stats: {}, relationArchive: archive, settings: { synonymMode: 'verified', synonymApiKey: 'synthetic-test' },
   })
   const backup = await page.evaluate(() => {
@@ -103,7 +102,6 @@ await withBrowser(async (page, origin) => {
     stats: {},
   }
   await page.addInitScript(state => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
@@ -131,7 +129,7 @@ await withBrowser(async (page, origin) => {
   await button('重试 bank 的释义').click()
   await page.waitForFunction(() => window.finishRetry)
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'new-library.json', fixture)
+  await importAndWaitForMirror(page, 'new-library.json', fixture)
   await page.evaluate(() => {
     window.finishOld = window.finishRetry
     delete window.finishRetry
@@ -159,7 +157,6 @@ console.log('Replacing the library cancels a definition retry even for a byte-id
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     window.thresholdMessages = []
     const RealWorker = window.Worker
     window.Worker = class extends RealWorker {
@@ -173,7 +170,7 @@ await withBrowser(async (page, origin) => {
   await page.goto(origin)
   await page.getByRole('button', { name: '设置与备份' }).click()
   const fixture = { words: {}, groups: {}, stats: {}, learning: { enabled: true, addCount: 100, traces: [] } }
-  await importBrowserFixture(page, 'hundred.json', fixture)
+  await importAndWaitForMirror(page, 'hundred.json', fixture)
   const observed = await page.evaluate(() => ({
     messages: window.thresholdMessages,
     learning: JSON.parse(localStorage.getItem('lexicon-state-v1')).learning,
@@ -189,7 +186,6 @@ await withBrowser(async (page, origin) => {
   }
   await page.addInitScript(initial => {
     localStorage.setItem('lexicon-state-v1', JSON.stringify(initial))
-    localStorage.setItem('lexicon-guide-v3', 'complete')
   }, source)
   const beginImport = await installPendingBackup(page)
   page.setDefaultTimeout(6000)
@@ -217,7 +213,6 @@ await withBrowser(async (page, origin) => {
     },
   }
   await page.addInitScript(state => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
     window.attempts = 0
     const native = window.fetch.bind(window)
@@ -244,7 +239,7 @@ await withBrowser(async (page, origin) => {
   }
   assert.equal(await enter(), '模拟词义1')
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'same-settings.json', fixture)
+  await importAndWaitForMirror(page, 'same-settings.json', fixture)
   assert.equal(await enter(), '模拟词义2')
   assert.equal(await page.evaluate(() => window.attempts), 2)
 })
@@ -252,7 +247,6 @@ console.log('A fresh library re-queries the same word even with identical dictio
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
       const url = new URL(String(input), location.href)
@@ -272,7 +266,7 @@ await withBrowser(async (page, origin) => {
   const count = await page.evaluate(() => window.articles)
   const button = name => page.getByRole('button', { name, exact: true })
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'fresh.json', {
+  await importAndWaitForMirror(page, 'fresh.json', {
     words: { a: { id: 'a', text: 'fresh', gloss: '新鲜', groupId: 'g', meanings: [], source: 'manual', addedAt: 1 } },
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
   })
@@ -288,7 +282,6 @@ console.log('Whole-library replacement cancels a daily request without starting 
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
       if (String(input).includes('wordoftheday.freeapi.me')) {
@@ -308,7 +301,7 @@ await withBrowser(async (page, origin) => {
   }]))
   const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'two.json', { words, groups, stats: {} })
+  await importAndWaitForMirror(page, 'two.json', { words, groups, stats: {} })
   await button('今日学习').click()
   const heading = page.locator('.headword')
   const first = await heading.innerText()
@@ -327,7 +320,6 @@ console.log('Daily shuffle always excludes the word actually displayed after an 
 
 for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
   await page.addInitScript(step => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
     localStorage.setItem('lexicon-state-v1', JSON.stringify({
       words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] },
@@ -375,7 +367,6 @@ console.log('Removing a provider stops both deferred and in-flight daily diction
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({
       words: { a: { id: 'a', text: 'adapt', gloss: '适应', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
       groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
@@ -422,7 +413,6 @@ console.log('Blocked, failed, undecodable and cancelled workers release their re
 await withBrowser(async (page, origin) => {
   await page.clock.install({ time: new Date('2025-01-31T12:00:00+08:00') })
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({
       words: { a: { id: 'a', text: 'able', gloss: '能够', groupId: 'g', meanings: [], source: 'manual', addedAt: 1 } },
       groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},

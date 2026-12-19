@@ -1,4 +1,5 @@
-const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop } = desktopFixture('appearance')
 const path = require('node:path')
 const fs = require('node:fs/promises')
@@ -134,8 +135,7 @@ async function launch() {
 }
 ;(async () => {
   await launch()
-  await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
-  await page.reload()
+  await skipGuide(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('navigation').waitFor()
   await page.emulateMedia({ colorScheme: null })
@@ -193,7 +193,7 @@ async function launch() {
     return JSON.stringify(s)
   })
   await nav('设置与备份')
-  await importBrowserFixture(page, 'layout-fixture.json', fixture)
+  await importAndWaitForMirror(page, 'layout-fixture.json', fixture)
   await nav('综合抽查')
   await checkQuizSetup('dark')
   await page.getByRole('button', { name: '看中文 · 选英文 再认练习', exact: true }).click()
@@ -226,7 +226,7 @@ async function launch() {
   await page.getByRole('button', { name: '结束本轮', exact: true }).click()
   await page.locator('.quiz-setup').waitFor()
   await nav('设置与备份')
-  await importBrowserFixture(page, 'layout-fixture.json', fixture)
+  await importAndWaitForMirror(page, 'layout-fixture.json', fixture)
   await nav('综合抽查')
   await checkQuizSetup('light')
   check('Six modes form a responsive 3×2 grid, the start panel aligns on desktop, and forecast empty states have breathing room in both themes')
@@ -242,7 +242,7 @@ async function launch() {
     management.words[id] = { id, text: 'example ' + i, gloss: '词库示例', meanings: [], source: 'manual', groupId: id, addedAt: i + 10 }
     management.groups[id] = { id, wordIds: [id], manual: false, createdAt: i + 10 }
   }
-  await importBrowserFixture(page, 'scroll-fixture.json', management)
+  await importAndWaitForMirror(page, 'scroll-fixture.json', management)
   await nav('录入与管理词汇')
   await checkSticky('dark')
   await nav('设置与备份')

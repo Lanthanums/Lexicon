@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
-import { checkComposition } from './pageFixture.cjs'
+import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
-import { importBrowserFixture } from './desktopFixture.cjs'
 
 async function checkDictionaryPreferences(page) {
   const provider = name => page.locator('.provider-row').filter({ hasText: name })
@@ -32,7 +31,6 @@ async function checkDictionaryPreferences(page) {
 }
 
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.goto(origin)
   const nav = page.getByRole('navigation', { name: '主导航' })
   await nav.getByRole('button', { name: '设置与备份' }).click()
@@ -46,7 +44,7 @@ await withBrowser(async (page, origin) => {
     groups: { g: { id: 'g', wordIds: ['probe'], manual: false, createdAt: 1 } },
     stats: { probe: { correct: 3, wrong: 1, level: 2 } },
   }
-  await importBrowserFixture(page, 'old-browser-profile.json', legacy)
+  await importAndWaitForMirror(page, 'old-browser-profile.json', legacy)
   await page.reload()
   // Sample the real marker at insertion so a slow runner cannot miss its slide.
   await page.emulateMedia({reducedMotion:'no-preference'})
@@ -137,7 +135,7 @@ await withBrowser(async (page, origin) => {
     fixture.groups[groupId] ??= { id: groupId, wordIds: [], createdAt: i + 1, manual: false }
     fixture.groups[groupId].wordIds.push(text)
   }
-  await importBrowserFixture(page, 'picker.json', fixture)
+  await importAndWaitForMirror(page, 'picker.json', fixture)
   await nav.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.getByRole('button', { name: '新建词组' }).click()
   const search = dialog.getByPlaceholder('搜索单词、音标或释义')
@@ -264,11 +262,10 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('button', { name: '互动使用教学' }).click()
   await page.getByRole('button', { name: '退出教学' }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
-}, { pageOptions: { colorScheme: 'dark' } })
+}, { firstRun: true, pageOptions: { colorScheme: 'dark' } })
 console.log('Blocked optional preferences preserve system appearance and manual guide access.')
 
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   page.setDefaultTimeout(5000)
   const nav = page.getByRole('navigation')
   const url = origin + '/?profile=1#learning'
@@ -299,3 +296,22 @@ await withBrowser(async (page, origin) => {
   }
 })
 console.log('The workspace retains root URLs, query parameters, fragments and browser history semantics.')
+
+await Promise.all([false, true].map(firstRun => withBrowser(async (page, origin) => {
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const exit = page.getByRole('button', { name: '退出教学', exact: true })
+  const saved = () => page.evaluate(() => localStorage.getItem('lexicon-guide-v3'))
+  await page.getByRole('navigation').waitFor()
+  assert.equal(await saved(), firstRun ? null : 'complete')
+  if (!firstRun) {
+    await page.evaluate(() => localStorage.removeItem('lexicon-guide-v3'))
+    await page.reload()
+  }
+  await exit.click()
+  await exit.waitFor({ state: 'detached' })
+  await page.reload()
+  await page.getByRole('button', { name: '录入与管理词汇', exact: true }).click()
+  assert.equal(await saved(), 'dismissed')
+}, { firstRun, pageOptions: { reducedMotion: 'reduce' } })))
+console.log('Parallel new and returning sessions retain their own guide preferences across reloads.')

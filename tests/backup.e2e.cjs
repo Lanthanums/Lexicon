@@ -1,4 +1,5 @@
-const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
@@ -10,7 +11,7 @@ let app
   const page = await app.firstWindow()
   page.on('pageerror',e=>report.errors.push(e.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
-  await page.evaluate(()=>localStorage.setItem('lexicon-guide-v3','complete'));await page.reload()
+  await skipGuide(page)
   await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click()
   assert.equal(await page.getByRole('button',{name:'从旧版浏览器迁移',exact:true}).count(),0)
   assert.equal(await page.evaluate(()=>typeof window.lexicon.migrateLegacy),'undefined')

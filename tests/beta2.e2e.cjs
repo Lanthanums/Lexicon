@@ -1,5 +1,5 @@
-const { checkComposition } = require('./pageFixture.cjs')
-const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { checkComposition, importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop } = desktopFixture('beta2')
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
@@ -8,7 +8,7 @@ const nav=async name=>{await page.getByRole('navigation').getByRole('button',{na
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const entryFocused=()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='录入英文单词')
 async function shot(name,fullPage=false){await page.waitForTimeout(250);await page.screenshot({path:path.join(out,name+'.png'),fullPage,animations:'disabled'});report.screenshots.push(name+'.png')}
-async function importFixture(fixture){await nav('设置与备份');await importBrowserFixture(page,'synthetic-beta2.json',fixture)}
+async function importFixture(fixture){await nav('设置与备份');await importAndWaitForMirror(page,'synthetic-beta2.json',fixture)}
 function fixture(count=65){const f={words:{},groups:{},synonymSets:{},stats:{},settings:{threshold:.7,dictProviders:[{id:'youdao-web',label:'网易有道',enabled:true}]},activity:{},learning:{enabled:false,addCount:0,traces:[]}}
  for(let i=0;i<count;i++){const text='fixture'+String.fromCharCode(97+Math.floor(i/26))+String.fromCharCode(97+i%26);f.words[text]={id:text,text,gloss:'练习词义 '+i,meanings:[],source:'manual',groupId:text,addedAt:i};f.groups[text]={id:text,wordIds:[text],manual:false,createdAt:i}}
  const today=new Date(),key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()-i);f.activity[key(d)]={added:i%4+1,reviewed:14-i}}
@@ -54,7 +54,7 @@ async function mockDictionary(){await page.evaluate(()=>{
 ;(async()=>{
  app=await launchDesktop()
  page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1360,height:1000})
- await page.evaluate(()=>localStorage.setItem('lexicon-guide-v3','complete'));await page.reload();let dialog
+ await skipGuide(page);let dialog
 
  await importFixture(fixture(4));await nav('录入与管理词汇');await entryFocused()
  const four=await page.locator('[data-card-id]').evaluateAll(cards=>cards.map(card=>{

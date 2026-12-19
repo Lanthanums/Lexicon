@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const require = createRequire(import.meta.url)
-const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { out } = require('./pageFixture.cjs')
 
 test('independent desktop suites own distinct profiles and reuse only their own on restart', async t => {
   const first = desktopFixture('fixture')
@@ -37,7 +38,9 @@ test('independent desktop suites own distinct profiles and reuse only their own 
 test('integration entrypoints leave profile choice and browser launch to their fixtures', () => {
   for (const file of readdirSync(directory).filter(name => /\.e2e\.[cm]js$/.test(name) || name === 'library-performance.mjs')) {
     const source = readFileSync(path.join(directory, file), 'utf8')
-    assert.doesNotMatch(source, /LEXICON_(?:TEST_DATA|EXE|TEST_BROWSER)|['"]playwright['"]/, file)
+    assert.doesNotMatch(source, /LEXICON_(?:TEST_DATA|EXE|TEST_BROWSER|ARTIFACT_DIR)|['"]playwright['"]/, file)
+    assert.doesNotMatch(source, /setItem\(\s*['"]lexicon-guide-v3['"]/, file)
+    if (file.endsWith('.mjs')) assert.doesNotMatch(source, /desktopFixture\.cjs/, file)
   }
 })
 

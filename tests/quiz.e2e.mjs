@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition } from './pageFixture.cjs'
-import { importBrowserFixture } from './desktopFixture.cjs'
+import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
 await withBrowser(async (page, origin) => {
@@ -12,7 +11,6 @@ await withBrowser(async (page, origin) => {
     const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
     const customSets = { test: { id: 'test', name: '自选范围', wordIds: ids.slice(0, 2), notes: '', createdAt: 4 } }
     const synonymSets = { s: { id: 's', name: '近义范围', wordIds: ids, notes: '', createdAt: 3 } }
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, customSets, synonymSets, stats: {} }))
   }, spellings)
   page.setDefaultTimeout(6000)
@@ -112,7 +110,6 @@ await withBrowser(async (page, origin) => {
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
   }
   await page.addInitScript(state => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
   }, fixture)
   page.setDefaultTimeout(6000)
@@ -128,7 +125,7 @@ await withBrowser(async (page, origin) => {
   await quiz.click()
   assert.equal(await input.inputValue(), 'able')
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'same-word.json', fixture)
+  await importAndWaitForMirror(page, 'same-word.json', fixture)
   await quiz.click()
   await button('开始抽查').waitFor()
   assert.equal(await input.count(), 0)
@@ -191,7 +188,6 @@ await withBrowser(async (page, origin) => {
     },
   }
   await page.addInitScript(state => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
   }, fixture)
   page.setDefaultTimeout(6000)
@@ -229,11 +225,11 @@ await withBrowser(async (page, origin) => {
   assert.match(await scope.innerText(), /全部单词（3）/)
 
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'first.json', fixture)
+  await importAndWaitForMirror(page, 'first.json', fixture)
   await quiz.click()
   await selectPair()
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'same-ids.json', fixture)
+  await importAndWaitForMirror(page, 'same-ids.json', fixture)
   await quiz.click()
   assert.match(await scope.innerText(), /全部单词（3）/)
 })
@@ -247,7 +243,6 @@ await withBrowser(async (page, origin) => {
     const groups = { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }
     const stats = { a: { correct: 1, wrong: 0, level: 1, lastSeen: day, dueAt: day + 1439 * 60_000 } }
     const activity = { '2025-01-31': { added: 1, reviewed: 2 }, '2025-02-01': { added: 3, reviewed: 4 } }
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats, activity }))
     localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({ wotd: { word: 'january' } }))
     localStorage.setItem('lexicon-daily-2025-02-01', JSON.stringify({ wotd: { word: 'february' } }))

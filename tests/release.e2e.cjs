@@ -1,4 +1,5 @@
-const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop, profile } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
@@ -34,8 +35,7 @@ async function about() {
 ;(async () => {
   await launch()
   report.checks.push('Window isolation, restricted renderer globals, preload and synthetic profile checked at runtime')
-  await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
-  await page.reload()
+  await skipGuide(page)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     const label = await about()

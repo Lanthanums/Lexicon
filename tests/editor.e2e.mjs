@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition } from './pageFixture.cjs'
-import { importBrowserFixture } from './desktopFixture.cjs'
+import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function removeFirstMeaning(page, dialog) {
@@ -17,7 +16,6 @@ await withBrowser(async (page, origin) => {
       id, text: id, gloss: '例词', meanings: [{ pos: 'v.', en: 'example' }], source: 'manual', groupId: 'g', addedAt: 1,
     }]))
     const groups = { g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 } }
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
   })
   page.setDefaultTimeout(6000)
@@ -81,7 +79,6 @@ await withBrowser(async (page, origin) => {
       meanings: [{ pos: 'n.', en: 'financial institution' }, { pos: 'n.', en: 'river bank' }],
     }
     const group = { id: 'g', wordIds: ['bank'], manual: true, createdAt: 1 }
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words: { bank: word }, groups: { g: group }, stats: {} }))
   })
   page.setDefaultTimeout(6000)
@@ -209,7 +206,6 @@ async function verifyDragCancellation(duringBackup) {
       },
     }
     await page.addInitScript(state => {
-      localStorage.setItem('lexicon-guide-v3', 'complete')
       localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
     }, fixture)
     const beginImport = duringBackup ? await installPendingBackup(page) : null
@@ -235,7 +231,7 @@ async function verifyDragCancellation(duringBackup) {
     } else {
       await checkDropLabels(page, target, pending)
       await button('设置与备份').click()
-      await importBrowserFixture(page, 'same-pair.json', fixture)
+      await importAndWaitForMirror(page, 'same-pair.json', fixture)
       await manage.click()
     }
     await source.waitFor()
@@ -264,7 +260,6 @@ await withBrowser(async (page, origin) => {
     return { words, groups, stats: {} }
   }
   await page.addInitScript(fixture => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify(fixture))
   }, library(61))
   page.setDefaultTimeout(5000)
@@ -284,7 +279,7 @@ await withBrowser(async (page, origin) => {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'smaller.json', library(2))
+  await importAndWaitForMirror(page, 'smaller.json', library(2))
   await button('录入与管理词汇').click()
   await button('搜索词库').click()
   await dialog.getByText('找到 2 个单词').waitFor()
@@ -292,7 +287,7 @@ await withBrowser(async (page, origin) => {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'larger.json', library(61))
+  await importAndWaitForMirror(page, 'larger.json', library(61))
   await button('录入与管理词汇').click()
   const cardCount = await page.locator('[data-card-id]').count()
   await button('搜索词库').click()
@@ -327,7 +322,6 @@ await withBrowser(async (page, origin) => {
       groups[groupId].wordIds.push(id)
     }
     const synonymSets = { pair: { id: 'pair', wordIds: ['w0', 'w1'], notes: '', name: '同义例词', createdAt: 0 } }
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, synonymSets, stats: {} }))
   })
   page.setDefaultTimeout(6000)
@@ -401,7 +395,6 @@ await withBrowser(async (page, origin) => {
         synonymSets[id] = { id, wordIds: ['w' + (i - 1), id], notes: '', name: '词组' + i, createdAt: i }
       }
     }
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, synonymSets, stats: {} }))
   })
   page.setDefaultTimeout(6000)
@@ -444,7 +437,6 @@ await withBrowser(async (page, origin) => {
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
   })
   await page.addInitScript(fixture => {
-    localStorage.setItem('lexicon-guide-v3', 'complete')
     localStorage.setItem('lexicon-state-v1', JSON.stringify(fixture))
   }, library('previous'))
   page.setDefaultTimeout(5000)
@@ -458,7 +450,7 @@ await withBrowser(async (page, origin) => {
   const located = page.locator('[data-management-word=a][data-located]')
   await located.waitFor()
   await button('设置与备份').click()
-  await importBrowserFixture(page, 'new.json', library('replacement'))
+  await importAndWaitForMirror(page, 'new.json', library('replacement'))
   await button('录入与管理词汇').click()
   await page.locator('[data-management-word=a]').getByText('replacement').waitFor()
   assert.equal(await located.count(), 0, 'a reused word ID must not acquire the previous library’s highlight')

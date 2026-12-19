@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
+import { completedGuide } from './pageFixture.cjs'
 
 /** Serve a built bundle locally. Block all external traffic, including dictionary requests. */
-export async function withBrowser(run, { pageOptions, outDir = 'dist' } = {}) {
+export async function withBrowser(run, { pageOptions, outDir = 'dist', firstRun = false } = {}) {
   const server = await preview({
     build: { outDir },
     preview: { host: '127.0.0.1', port: 0, strictPort: true },
@@ -14,7 +15,11 @@ export async function withBrowser(run, { pageOptions, outDir = 'dist' } = {}) {
     assert.ok(address && typeof address !== 'string', 'Preview must listen on a local TCP port')
     const origin = `http://127.0.0.1:${address.port}`
     browser = await chromium.launch({ executablePath: process.env.LEXICON_TEST_BROWSER, headless: true })
-    const page = await browser.newPage(pageOptions)
+    const page = await browser.newPage({
+      // Seed once. Reloading the app must exercise its actual stored preferences.
+      storageState: firstRun ? undefined : { cookies: [], origins: [{ origin, localStorage: [completedGuide] }] },
+      ...pageOptions,
+    })
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.route('**/*', route =>

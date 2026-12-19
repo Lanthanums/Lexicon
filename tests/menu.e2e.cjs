@@ -1,4 +1,5 @@
-const { desktopFixture, out } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { out } = require('./pageFixture.cjs')
 const { launchDesktop } = desktopFixture('menu')
 const path = require('node:path')
 const assert = require('node:assert/strict')

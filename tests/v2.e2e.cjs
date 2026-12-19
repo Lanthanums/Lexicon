@@ -1,4 +1,5 @@
-const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
+const { desktopFixture } = require('./desktopFixture.cjs')
+const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop } = desktopFixture('v2', { continuousFrames: true })
 const path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
 
@@ -14,7 +15,7 @@ async function undo(text){const front=page.locator('[data-sonner-toast][data-fro
 const fixture={words:{},groups:{},synonymSets:{stories:{id:'stories',name:'（尤指《圣经》中耶稣所讲的）（道德或宗教）寓言 · 近义词',notes:'来源：Open English WordNet 2025 · sample\n义项：a short moral story\nDatamuse 词形关系支持。',wordIds:['fable','parable','apologue'],createdAt:20},peace:{id:'peace',name:'平静与安宁',notes:'比较使用场景',wordIds:['calm','serene','tranquil'],createdAt:19}},stats:{}}
 const defs={adapt:'适应；调整以适合新的环境',adopt:'采用；收养',adept:'熟练的；内行',lark:'云雀；嬉闹',lurk:'潜伏；埋伏',lard:'猪油',fable:'寓言；传说；虚构的故事；用小故事表达生活经验和教训。'.repeat(10),parable:'（尤指《圣经》中耶稣所讲的）（道德或宗教）寓言',apologue:'寓言；讽喻故事',calm:'平静的；使镇静',serene:'安宁的；平和的',tranquil:'宁静的；安定的',apple:'苹果',orange:'柑橘',pupil:'学生；瞳孔'}
 for(const [i,text] of Object.keys(defs).entries()){const groupId=['adapt','adopt','adept'].includes(text)?'shape-a':['lark','lurk','lard'].includes(text)?'shape-b':text;fixture.words[text]={id:text,text,gloss:defs[text],phonetic:text==='parable'?'/ˈpærəbəl/':undefined,meanings:[{pos:text==='parable'?'n.':'',en:'meaning of '+text,zh:defs[text]}],source:'manual',groupId,addedAt:i+1};fixture.groups[groupId]??={id:groupId,wordIds:[],manual:false,createdAt:i+1};fixture.groups[groupId].wordIds.push(text);fixture.stats[text]={level:i%6,correct:3,wrong:0,lastSeen:Date.now()-86400000,dueAt:Date.now()+86400000}}
-async function reset(data=fixture){await nav('设置与备份');await importBrowserFixture(page,'synthetic-v2.json',data);await nav('录入与管理词汇');await page.getByRole('button',{name:'瀑布流视图',exact:true}).click()}
+async function reset(data=fixture){await nav('设置与备份');await importAndWaitForMirror(page,'synthetic-v2.json',data);await nav('录入与管理词汇');await page.getByRole('button',{name:'瀑布流视图',exact:true}).click()}
 async function safeDrag(source,target,sp,kind,inspect){
  // Pin the controls first, then keep both grab points below them. Native
  // auto-scroll otherwise scrolls a whole card behind the sticky controls.
@@ -47,7 +48,7 @@ async function dragCard(source,target,kind='shape',inspect){await safeDrag(card(
 async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.locator(`[data-drag-word="${word}"]`).first(),card(target),{x:25,y:15},kind,inspect)}
 ;(async()=>{
  app=await launchDesktop()
- page=await app.firstWindow();page.on('pageerror',e=>report.errors.push(e.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.evaluate(()=>localStorage.setItem('lexicon-guide-v3','complete'));await page.reload();await page.setViewportSize({width:1920,height:1100});await reset()
+ page=await app.firstWindow();page.on('pageerror',e=>report.errors.push(e.message));await page.locator('nav[aria-label=主导航]').waitFor();await skipGuide(page);await page.setViewportSize({width:1920,height:1100});await reset()
  assert.equal(await page.locator('[data-card-kind=custom]').count(),0);assert.equal(await card('stories').getByRole('heading').count(),0);assert.equal(await card('peace').getByRole('heading').textContent(),'平静与安宁');assert.equal((await state()).words.parable.gloss,defs.parable)
  assert.equal(await card('stories').getByText(/来源：Open English/).count(),0);assert.equal(await card('stories').locator('[data-management-word]').getByText('近义组',{exact:true}).count(),0)
  for(const id of ['shape-a','stories']){assert.equal(await card(id).getByRole('combobox').count(),0);assert.equal(await card(id).getByRole('button',{name:/删除|归组|移出/}).count(),0);assert.ok(await card(id).getByRole('img',{name:/熟练度/}).count()>0)}

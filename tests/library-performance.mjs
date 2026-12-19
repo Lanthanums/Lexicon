@@ -3,7 +3,6 @@ import { withBrowser } from './browserFixture.mjs'
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-guide-v3','complete')
     const words = {}, groups = {}
     for(let i=0; i<10000; i++){
       const id = 'word'+i

@@ -1,12 +1,11 @@
 import { withBrowser } from './browserFixture.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { out } from './desktopFixture.cjs'
+import { out } from './pageFixture.cjs'
 
 await mkdir(out, {recursive:true})
 await withBrowser(async (page, origin) => {
   await page.addInitScript(()=>{
-    localStorage.setItem('lexicon-guide-v3','complete')
     const state = {words:{},groups:{},stats:{},activity:{},synonymSets:{}}
     const examples = [
       ['lucid','清晰的，易懂的；神志清醒的'],['lurid','鲜艳夺目的；骇人听闻的'],

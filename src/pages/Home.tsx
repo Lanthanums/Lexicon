@@ -28,22 +28,42 @@ function Navigation({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => vo
     // Measure only the two nav buttons. The marker remains anchored to the
     // selected button when the window resizes or labels change width.
     const distance = from.offsetLeft - to.offsetLeft + (from.offsetWidth - to.offsetWidth) / 2
-    const slide = line.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }],
-      { duration: 230, easing: 'cubic-bezier(.22,.8,.28,1)' })
+    const slide = line.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], {
+      duration: 230,
+      easing: 'cubic-bezier(.22,.8,.28,1)',
+    })
     return () => slide.cancel()
   }, [tab, reduced])
 
-  return <nav aria-label="主导航">
-    {TABS.map(t => {
-      const label = 'label' in t ? t.label : t.caption
-      return <button key={t.id} data-guide={`nav-${t.id}`} onClick={() => onSelect(t.id)}
-        data-hint={label} aria-label={label} aria-current={tab === t.id ? 'page' : undefined}>
-        <t.icon /><span className="nav-label">{t.caption}</span>
-        {tab === t.id && <span aria-hidden="true" ref={marker} className="nav-marker" />}
-      </button>
-    })}
-  </nav>
+  return (
+    <nav aria-label="主导航">
+      {TABS.map((t) => {
+        const label = 'label' in t ? t.label : t.caption
+        return (
+          <button
+            key={t.id}
+            data-guide={`nav-${t.id}`}
+            onClick={() => onSelect(t.id)}
+            data-hint={label}
+            aria-label={label}
+            aria-current={tab === t.id ? 'page' : undefined}
+          >
+            <t.icon />
+            <span className="nav-label">{t.caption}</span>
+            {tab === t.id && <span aria-hidden="true" ref={marker} className="nav-marker" />}
+          </button>
+        )
+      })}
+    </nav>
+  )
 }
+
+// A shortcut belongs to the visit that requested it. Selecting a tab directly carries no pending action.
+type Destination =
+  | { tab: 'today' }
+  | { tab: 'manage'; locate?: WordJump }
+  | { tab: 'settings'; section?: SettingsSection }
+  | { tab: 'quiz'; start?: true }
 
 export default function Home() {
   useLayoutEffect(() => {
@@ -54,58 +74,86 @@ export default function Home() {
       else if (compact && window.scrollY < 24) root.removeAttribute('data-compact')
     }
     update()
-    window.addEventListener('scroll', update, {passive:true})
+    window.addEventListener('scroll', update, { passive: true })
     return () => {
       window.removeEventListener('scroll', update)
       root.removeAttribute('data-compact')
     }
   }, [])
-  const [tab, setTab] = useState<TabId>('today')
-  const [visited, setVisited] = useState<Set<TabId>>(new Set(['today']))
-  const [locateRequest, setLocateRequest] = useState<WordJump | null>(null)
-  const [autoStartKey, setAutoStartKey] = useState(0)
+  const [destination, setDestination] = useState<Destination>({ tab: 'today' })
+  const { tab } = destination
+  const [visited, setVisited] = useState<ReadonlySet<TabId>>(() => new Set(['today']))
   const [tourOpen, setTourOpen] = useState(() => !tourDone())
   const [entrySession] = useState(createEntrySession)
-  const [destination, setDestination] = useState<SettingsSection | null>(null)
-  function navigate(id: TabId) { setVisited(prev => prev.has(id) ? prev : new Set([...prev, id])); setTab(id); if(id!==tab)window.scrollTo({top:0,behavior:'instant'}) }
+  function navigate(next: Destination) {
+    setVisited((current) => (current.has(next.tab) ? current : new Set([...current, next.tab])))
+    setDestination(next)
+    if (next.tab !== tab) window.scrollTo({ top: 0, behavior: 'instant' })
+  }
   function openSettings(section: SettingsSection) {
     // Repeating the same shortcut must request focus again.
-    setDestination({ ...section })
-    navigate('settings')
+    navigate({ tab: 'settings', section: { ...section } })
   }
-  function startQuiz() { setAutoStartKey(Date.now()); navigate('quiz') }
-  function locate(request: WordJump) { setLocateRequest(request); navigate('manage') }
   return (
     <EntrySessionContext.Provider value={entrySession}>
-    <div className="min-h-svh">
-      <header className="masthead">
-        <div className="shell topbar">
-          <h1 data-hint={APP_VERSION_LABEL} data-app-version={APP_VERSION}><BookOpen className="brand-icon"/><span className="nav-label">Lexicon</span></h1>
-          <Navigation tab={tab} onSelect={id => {setDestination(null); navigate(id)}} />
-          <QuickMenu onSettings={openSettings}
-            onGuide={() => setTourOpen(true)} />
-        </div>
-      </header>
-      <LearningNotice onOpenSettings={() => openSettings(SETTINGS.shape)} />
-      <main className="shell workspace">
-        <Suspense fallback={<div role="status" className="p-10 text-sm text-muted-foreground">正在打开学习空间…</div>}>
-          {visited.has('today') && <section data-page hidden={tab !== 'today'} aria-label="今日学习内容">
-            <Welcome active={tab === 'today'} onStartQuiz={startQuiz} onLocateWord={locate} />
-          </section>}
-          {visited.has('manage') && (
-            <section data-page hidden={tab !== 'manage'}>
-              <Management active={tab === 'manage'} locateRequest={locateRequest} />
+      <div className="min-h-svh">
+        <header className="masthead">
+          <div className="shell topbar">
+            <h1 data-hint={APP_VERSION_LABEL} data-app-version={APP_VERSION}>
+              <BookOpen className="brand-icon" />
+              <span className="nav-label">Lexicon</span>
+            </h1>
+            <Navigation tab={tab} onSelect={(tab) => navigate({ tab })} />
+            <QuickMenu onSettings={openSettings} onGuide={() => setTourOpen(true)} />
+          </div>
+        </header>
+        <LearningNotice onOpenSettings={() => openSettings(SETTINGS.shape)} />
+        <main className="shell workspace">
+          <Suspense
+            fallback={
+              <div role="status" className="p-10 text-sm text-muted-foreground">
+                正在打开学习空间…
+              </div>
+            }
+          >
+            <section data-page hidden={tab !== 'today'} aria-label="今日学习内容">
+              <Welcome
+                active={tab === 'today'}
+                onStartQuiz={() => navigate({ tab: 'quiz', start: true })}
+                onLocateWord={(locate) => navigate({ tab: 'manage', locate })}
+              />
             </section>
-          )}
-          {visited.has('quiz') && <section data-page hidden={tab !== 'quiz'}><Quiz autoStartKey={autoStartKey} /></section>}
-          {tab === 'settings' && <div data-page><Settings destination={destination} onReplayTour={() => setTourOpen(true)} /></div>}
-        </Suspense>
-      </main>
-      {tourOpen && <Suspense fallback={null}><GuidedTour onFinish={completed => {
-        markTourDone(completed)
-        setTourOpen(false)
-      }} /></Suspense>}
-    </div>
+            {visited.has('manage') && (
+              <section data-page hidden={tab !== 'manage'}>
+                <Management
+                  active={tab === 'manage'}
+                  locateRequest={tab === 'manage' ? destination.locate : undefined}
+                />
+              </section>
+            )}
+            {visited.has('quiz') && (
+              <section data-page hidden={tab !== 'quiz'}>
+                <Quiz active={tab === 'quiz'} autoStart={tab === 'quiz' && !!destination.start} />
+              </section>
+            )}
+            {tab === 'settings' && (
+              <div data-page>
+                <Settings destination={destination.section} onReplayTour={() => setTourOpen(true)} />
+              </div>
+            )}
+          </Suspense>
+        </main>
+        {tourOpen && (
+          <Suspense fallback={null}>
+            <GuidedTour
+              onFinish={(completed) => {
+                markTourDone(completed)
+                setTourOpen(false)
+              }}
+            />
+          </Suspense>
+        )}
+      </div>
     </EntrySessionContext.Provider>
   )
 }

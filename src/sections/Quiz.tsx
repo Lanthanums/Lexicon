@@ -28,12 +28,7 @@ interface Round {
   history: RoundHistory
 }
 
-export default function Quiz({
-  autoStartKey,
-}: {
-  /** when this changes to a new non-zero value, start a round immediately */
-  autoStartKey?: number
-}) {
+export default function Quiz({ active, autoStart }: { active: boolean; autoStart: boolean }) {
   const { state, librarySignal } = useLibrary()
   const pool = useRelationView(state, quizPool)
 
@@ -113,13 +108,11 @@ export default function Quiz({
   const startIfIdle = useEffectEvent(() => {
     if (!running) start()
   })
-  const lastAutoStart = useRef(0)
+  const consumed = useRef(false)
   useEffect(() => {
-    if (autoStartKey && autoStartKey !== lastAutoStart.current) {
-      lastAutoStart.current = autoStartKey
-      startIfIdle()
-    }
-  }, [autoStartKey])
+    if (autoStart && !consumed.current) startIfIdle()
+    consumed.current = autoStart
+  }, [autoStart])
 
   function backToSetup() {
     setRound(null)
@@ -218,7 +211,7 @@ export default function Quiz({
           </div>
         </div>
 
-        <ReviewCharts />
+        {active && <ReviewCharts />}
       </div>
     )
   }

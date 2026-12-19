@@ -285,3 +285,29 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.locator('.calendar h2').textContent(), '2025 年 2 月')
   console.log('The due count, local calendar, daily word, activity and forecast advance together.')
 }, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } } })
+
+await withBrowser(async (page, origin) => {
+  // Two distinct user requests can have the same timestamp.
+  await page.clock.setFixedTime(new Date('2025-03-10T13:00:00Z'))
+  await page.addInitScript(() => {
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({
+      words: { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
+      groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+    }))
+  })
+  page.setDefaultTimeout(3500)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  for (let i = 0; i < 2; i++) {
+    await button('开始复习').click()
+    await page.getByRole('textbox', { name: '拼写答案' }).waitFor()
+    await button('结束本轮').click()
+    await button('开始抽查').waitFor()
+    await page.locator('.review-charts').waitFor()
+    await button('今日学习').click()
+    assert.equal(await page.locator('.review-charts').count(), 0)
+  }
+  await button('综合抽查').click()
+  await button('开始抽查').waitFor()
+}, { pageOptions: { reducedMotion: 'reduce' } })
+console.log('A repeated review starts at the same clock time and ordinary quiz navigation stays in setup.')

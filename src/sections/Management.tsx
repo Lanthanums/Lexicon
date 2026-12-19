@@ -61,7 +61,7 @@ export default function Management({
 }: {
   practice?: GuidePractice
   active?: boolean
-  locateRequest?: WordJump | null
+  locateRequest?: WordJump
 }) {
   const { state, getCurrentState, managementTransaction, librarySignal } = useLibrary()
   const guideTask = practice?.id
@@ -145,7 +145,7 @@ export default function Management({
     setFilters((current) => changeFilters(current, kind))
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
-  const handledLocate = useRef<typeof locateRequest>(null)
+  const handledLocate = useRef<WordJump | null>(null)
   const locateWord = useCallback(
     (id: string, group?: GroupRef) => {
       if (group && group.kind !== 'isolated') setOrder((current) => managementOrder('cards', current.sort))

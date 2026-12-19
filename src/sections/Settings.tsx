@@ -131,8 +131,8 @@ const LearningCard = memo(function LearningCard() {
 export default function Settings({
   onReplayTour, destination,
 }: {
-  onReplayTour?: () => void
-  destination?: SettingsSection | null
+  onReplayTour: () => void
+  destination?: SettingsSection
 }) {
   const { state, setThreshold, recluster, librarySignal } = useLibrary()
   useEffect(() => {

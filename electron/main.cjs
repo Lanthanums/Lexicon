@@ -36,6 +36,7 @@ async function handleProtocol(request) {
 if (gotLock) app.whenReady().then(() => {
   phase('ready')
   protocol.handle('lexicon', handleProtocol)
+  // Builder removes build.appId from the packaged manifest. The desktop contract test enforces parity.
   app.setAppUserModelId('local.lexicon.desktop')
   const snapshots = createSnapshotStore(app.getPath('userData'))
   ipcMain.handle('snapshot:before-import', (e, raw) => { trusted(e); return snapshots.saveBeforeImport(raw) })

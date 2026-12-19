@@ -22,9 +22,25 @@ function calls(node: ts.Node, object: string, method: string): ts.CallExpression
 }
 
 function literal(node: ts.Node | undefined) {
-  assert.ok(node && ts.isStringLiteral(node), 'Bridge channels must be literal strings')
+  assert.ok(node && ts.isStringLiteral(node), 'Expected a static string in the desktop contract')
   return node.text
 }
+
+test('the Windows host and installer use the same application identity and icon', () => {
+  const { build, main } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const host = source(main)
+  const registrations = calls(host, 'app', 'setAppUserModelId')
+  assert.equal(registrations.length, 1)
+  assert.equal(literal(registrations[0].arguments[0]), build.win.appId ?? build.appId)
+  const icons = calls(host, 'path', 'join').filter(call => {
+    const tail = call.arguments.at(-1)
+    return tail && ts.isStringLiteral(tail) && tail.text.endsWith('.ico')
+  })
+  assert.deepEqual(icons.map(call => call.arguments.slice(1).map(literal).join('/')), [build.win.icon])
+  assert.equal(build.nsis.installerIcon, build.win.icon)
+  assert.equal(build.nsis.uninstallerIcon, build.win.icon)
+  assert.equal(build.nsis.shortcutName, build.productName)
+})
 
 const releaseMethods = {
   saveBeforeImport: ['snapshot:before-import', 1],

@@ -116,7 +116,12 @@ test('desktop packaging includes every host module and shared data contract', ()
   const root = fileURLToPath(new URL('..', import.meta.url))
   const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
   const files: string[] = manifest.build.files
-  const entries = ['dist/index.html', 'dist/assets/sample.js', manifest.main, 'electron/preload.cjs']
+  const assets = [manifest.build.win.icon, 'LICENSE', 'docs/THIRD_PARTY_NOTICES.md']
+  for (const file of assets) assert.ok(existsSync(path.join(root, file)), file)
+  const entries = [
+    'dist/index.html', 'dist/assets/sample.js', 'dist/THIRD_PARTY_NOTICES.txt', 'dist/wordnet/manifest.json',
+    manifest.main, 'electron/preload.cjs', ...assets,
+  ]
   for (const folder of ['shared', 'electron']) {
     for (const file of readdirSync(path.join(root, folder), { recursive: true, withFileTypes: true })) {
       if (file.isFile()) entries.push(path.relative(root, path.join(file.parentPath, file.name)).split(path.sep).join('/'))

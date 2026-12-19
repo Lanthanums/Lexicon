@@ -82,7 +82,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "shared/snapshot-limits.json",
+      "shared/*.json",
       "assets/lexicon.ico",
       "package.json",
       "LICENSE",

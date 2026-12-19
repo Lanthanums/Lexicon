@@ -38,7 +38,7 @@ flowchart TD
   main --> forwarding["Desktop dictionary proxy"]
 ```
 
-The shell assembles dependencies. Pages own navigation and sections own feature interactions. Components and hooks sit below sections. Platform modules implement browser, worker, file-bridge and network effects. Domain code in `src/lib` depends on data definitions in `src/types`. The library session depends only on those two layers. React injects recovery and feedback capabilities. The desktop host and renderer share a byte limit through `shared/snapshot-limits.json`. They communicate only through the protocol and preload bridge.
+The shell assembles dependencies. Pages own navigation and sections own feature interactions. Components and hooks sit below sections. Platform modules implement browser, worker, file-bridge and network effects. Domain code in `src/lib` depends on data definitions in `src/types`. The library session depends only on those two layers. React injects recovery and feedback capabilities. The desktop host and renderer share a byte limit through `shared/snapshot-limits.json` and supported appearance modes through `shared/appearance.json`. The latter also defines native fallback colors. They communicate only through the protocol and preload bridge.
 
 ## State ownership
 

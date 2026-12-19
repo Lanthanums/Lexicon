@@ -1,3 +1,4 @@
+import backgrounds from '../../shared/appearance.json'
 import { getDesktopBridge } from './desktop'
 
 // Optional view preferences use the existing browser keys, independently of library backups.
@@ -11,8 +12,8 @@ export function markTourDone(completed: boolean) {
   try { localStorage.setItem(GUIDE_KEY, completed ? 'complete' : 'dismissed') } catch { /* optional preference */ }
 }
 
-export const APPEARANCES = ['system', 'light', 'dark'] as const
-export type Appearance = (typeof APPEARANCES)[number]
+export type Appearance = keyof typeof backgrounds
+export const APPEARANCES = Object.freeze(Object.keys(backgrounds) as Appearance[])
 const APPEARANCE_KEY = 'lexicon-appearance'
 const EVENT = 'lexicon-appearance-change'
 const media = window.matchMedia('(prefers-color-scheme: dark)')

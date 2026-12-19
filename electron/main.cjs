@@ -8,6 +8,7 @@ const { readFile } = require('node:fs/promises')
 const { createSnapshotStore } = require('./snapshot.cjs')
 const path = require('node:path')
 const { proxy } = require('./dictionaryProxy.cjs')
+const backgrounds = require('../shared/appearance.json')
 
 if (process.env.LEXICON_TEST_DATA) app.setPath('userData', path.resolve(process.env.LEXICON_TEST_DATA))
 protocol.registerSchemesAsPrivileged([{ scheme: 'lexicon', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
@@ -44,13 +45,19 @@ if (gotLock) app.whenReady().then(() => {
   ipcMain.handle('snapshot:save', (e, raw) => { trusted(e); return snapshots.save(raw) })
   ipcMain.handle('snapshot:load', e => { trusted(e); return snapshots.load() })
   ipcMain.handle('data:open', e => { trusted(e); return shell.openPath(app.getPath('userData')) })
+  function syncWindowBackground() {
+    if (!win || win.isDestroyed()) return
+    win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? backgrounds.dark : backgrounds.light)
+  }
   ipcMain.handle('appearance:set', (e, theme) => {
     trusted(e)
-    if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Unknown appearance')
+    if (typeof theme !== 'string' || !Object.hasOwn(backgrounds, theme)) throw new Error('Unknown appearance')
     nativeTheme.themeSource = theme
+    // Reapplying a saved mode can leave the native effective theme unchanged.
+    syncWindowBackground()
   })
-  nativeTheme.on('updated', () => win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff'))
-  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: '#171717', title: 'Lexicon', icon: windowIcon, show: true, autoHideMenuBar: true,
+  nativeTheme.on('updated', syncWindowBackground)
+  win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: backgrounds.dark, title: 'Lexicon', icon: windowIcon, show: true, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } })
   phase('window')
   win.setMenu(null)

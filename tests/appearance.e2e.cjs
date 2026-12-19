@@ -21,6 +21,19 @@ async function dark(expected) {
 async function noOverflow() {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
 }
+async function checkNativeSurface() {
+  const { background, isDark } = await app.evaluate(({ BrowserWindow, nativeTheme }) => ({
+    background: BrowserWindow.getAllWindows()[0].getBackgroundColor().toLowerCase(),
+    isDark: nativeTheme.shouldUseDarkColors,
+  }))
+  await dark(isDark)
+  const rendered = await page.evaluate(() => {
+    const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+/g)
+    return '#' + rgb.map(value => Number(value).toString(16).padStart(2, '0')).join('')
+  })
+  assert.equal(background, rendered)
+}
+
 async function checkQuizSetup(theme) {
   const modes = page.getByRole('group', { name: '考查方式' })
   const panel = page.locator('.quiz-start-panel')
@@ -124,19 +137,29 @@ async function launch() {
   await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.reload()
   await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('navigation').waitFor()
+  await page.emulateMedia({ colorScheme: null })
+  await dark(await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors))
+  // Reapplying the current mode need not cause a nativeTheme update event.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBackgroundColor('#abcdef'))
+  await page.evaluate(() => window.lexicon.setTheme('system'))
+  await checkNativeSurface()
   await page.emulateMedia({ colorScheme: 'light' })
   await nav('设置与备份')
   await dark(false)
   assert.equal(await page.getByRole('button', { name: /跟随系统 随设备/ }).getAttribute('aria-pressed'), 'true')
   assert.equal(await page.getByText(/从旧版|迁移助手/).count(), 0)
   assert.equal(await page.evaluate(() => 'migrateLegacy' in window.lexicon), false)
-  await assert.rejects(page.evaluate(() => window.lexicon.setTheme('invalid')), /Unknown appearance/)
+  for (const invalid of ['invalid', 'constructor', null, ['light']]) {
+    await assert.rejects(page.evaluate(mode => window.lexicon.setTheme(mode), invalid), /Unknown appearance/)
+  }
   assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'system')
   check('Defaults to system appearance; legacy UI and preload capability removed')
   await page.emulateMedia({ colorScheme: 'dark' }); await dark(true)
   check('System colour scheme changes update the open page without reload')
   await page.getByRole('button', { name: /^浅色 / }).click(); await dark(false)
   assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'light')
+  await checkNativeSurface()
   await page.emulateMedia({ colorScheme: 'light' })
   await page.emulateMedia({ colorScheme: 'dark' }); await dark(false)
   await shot('11-settings-light')
@@ -145,6 +168,7 @@ async function launch() {
   for (let i=1;i<bounds.length;i++) { assert.equal(bounds[i].x,bounds[0].x); assert.equal(bounds[i].w,bounds[0].w); assert.ok(bounds[i].y>=bounds[i-1].b) }
   await page.getByRole('button', { name: /^深色 / }).click(); await dark(true)
   assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'dark')
+  await checkNativeSurface()
   await shot('12-settings-dark')
   await page.reload(); await dark(true)
   check('Manual override persists across reload and synchronizes Electron nativeTheme')

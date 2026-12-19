@@ -14,11 +14,11 @@ test('dual membership is one shape and one synonym; list deduplicates and synony
 test('overlapping groups and historical archives survive opening older snapshots and exporting again',()=>{
  const state=fixture();state.synonymSets.second={id:'second',name:'another',notes:'keep',wordIds:['a','b'],createdAt:2}
  state.relationArchive=[{id:'historical',name:'归档',notes:'旧笔记',wordIds:['a','b'],createdAt:1}]
- const migrated=normalizeState(JSON.parse(JSON.stringify(state)),state)
+ const migrated=normalizeState(JSON.parse(JSON.stringify(state)))
  assert.deepEqual(migrated.synonymSets,state.synonymSets)
  assert.deepEqual(migrated.relationArchive,state.relationArchive)
  assert.deepEqual(deriveManagementView(migrated).relations.a.synonymIds,['s','second'])
- assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(migrated)),state),migrated)
+ assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(migrated))),migrated)
 })
 test('undo restores deleted relations and preserves unrelated later additions; rejects conflicting later edits',()=>{
  const before=reconcileRelations(fixture());const deleted=structuredClone(before)

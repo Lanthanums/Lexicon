@@ -1,3 +1,4 @@
+import { emptyLibrary } from '@/lib/libraryDefaults'
 import type { LibraryState } from '@/types'
 
 const KEY = 'lexicon-guide-v3'
@@ -20,7 +21,9 @@ export type GuidePractice = {
 
 /** Temporary examples for the real management UI; never saved or imported. */
 export function createGuideLibrary(): LibraryState {
-  const state: LibraryState = { words:{},groups:{},synonymSets:{},customSets:{},stats:{},activity:{},settings:{threshold:0.7,synonymMode:'offline',dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]} }
+  const state = emptyLibrary()
+  state.settings.dictProviders = []
+  state.learning.enabled = false
   const definitions: Record<string,string> = { scout:'侦察；侦察员', stout:'结实的', spout:'喷口；喷出', adapt:'适应', adopt:'采用；收养', accept:'接受', receive:'收到' }
   for (const [i,text] of Object.keys(definitions).entries()) {
     const id='guide-'+text, gid=['stout','spout'].includes(text)?'guide-letters':['adapt','adopt'].includes(text)?'guide-shape':id

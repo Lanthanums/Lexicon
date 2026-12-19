@@ -1,20 +1,24 @@
-import type { LibraryState, Settings } from '../types'
+import type { LibraryState } from '../types'
 import { defaultDictionaryProviders } from './dictionaryProviders'
 import { SHAPE_THRESHOLD } from './similarity'
 
-const DEFAULT_SETTINGS: Settings = {
-  synonymMode: 'offline',
-  threshold: SHAPE_THRESHOLD.initial,
-  dictProviders: defaultDictionaryProviders(),
-}
+export const DEFAULT_SYNONYM_MODE = 'offline'
+export const SYNONYM_KEY_LIMIT = 256
 
-export const EMPTY: LibraryState = {
-  customSets: {},
-  synonymSets: {},
-  words: {},
-  groups: {},
-  stats: {},
-  settings: DEFAULT_SETTINGS,
-  learning: { enabled: true, addCount: 0, traces: [] },
-  activity: {},
+/** Each profile, guide and reset gets private tables and provider records. */
+export function emptyLibrary(): LibraryState {
+  return {
+    customSets: {},
+    synonymSets: {},
+    words: {},
+    groups: {},
+    stats: {},
+    settings: {
+      synonymMode: DEFAULT_SYNONYM_MODE,
+      threshold: SHAPE_THRESHOLD.initial,
+      dictProviders: defaultDictionaryProviders(),
+    },
+    learning: { enabled: true, addCount: 0, traces: [] },
+    activity: {},
+  }
 }

@@ -1,14 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLibrarySnapshots, decodeLibrary, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
-import { EMPTY } from '../src/lib/libraryDefaults'
+import { emptyLibrary } from '../src/lib/libraryDefaults'
 
 const key = 'lexicon-state-v1'
 const recoveryKey = 'lexicon-before-import'
 const unreadableKey = 'lexicon-unreadable-original'
-const rawAt = (snapshotAt: unknown, threshold = .7) => JSON.stringify({
-  ...EMPTY, settings: { ...EMPTY.settings, threshold }, snapshotAt,
-})
+function rawAt(snapshotAt: unknown, threshold = .7) {
+  const state = emptyLibrary()
+  state.settings.threshold = threshold
+  return JSON.stringify({ ...state, snapshotAt })
+}
 
 function fixture(mirror: string | null, disk: string | null = null) {
   const data = new Map(mirror === null ? [] : [[key, mirror]])
@@ -58,14 +60,14 @@ test('a failed browser storage read can recover from disk', async () => {
   const loaded = await snapshots.load()
   assert.equal(loaded.snapshotAt, 20)
   assert.equal(loaded.warnUnreadable, false)
-  assert.equal(await snapshots.save(EMPTY, 21), 'saved')
+  assert.equal(await snapshots.save(emptyLibrary(), 21), 'saved')
   assert.equal((await snapshots.load()).snapshotAt, 21)
 })
 
 test('a failed desktop snapshot write leaves a valid browser mirror for restart', async () => {
   const { storage, files, snapshots } = fixture(null)
   files.saveSnapshot = async () => { throw Error('disk unavailable') }
-  assert.equal(await snapshots.save(EMPTY, 30), 'backup-failed')
+  assert.equal(await snapshots.save(emptyLibrary(), 30), 'backup-failed')
   assert.equal(decodeLibrary(storage.getItem(key)!).snapshotAt, 30)
   assert.equal((await snapshots.load()).snapshotAt, 30)
 })
@@ -76,7 +78,7 @@ test('backup interruption during import does not replace the browser recovery ke
   files.saveBeforeImport = () => new Promise(resolve => { releaseDisk = resolve })
   storage.setItem(recoveryKey, 'older recovery')
   let current = true
-  const operation = snapshots.saveBeforeImport(EMPTY, () => current)
+  const operation = snapshots.saveBeforeImport(emptyLibrary(), () => current)
   current = false
   releaseDisk()
   assert.equal(await operation, 'stale')
@@ -87,16 +89,17 @@ test('import recovery falls back to a disk backup when browser storage is full',
   const { storage, snapshots } = fixture(null)
   storage.setItem(recoveryKey, 'stale recovery')
   storage.setItem = () => { throw Error('storage full') }
-  assert.equal(await snapshots.saveBeforeImport(EMPTY, () => true), 'saved')
+  assert.equal(await snapshots.saveBeforeImport(emptyLibrary(), () => true), 'saved')
   assert.equal(storage.getItem(recoveryKey), null)
   assert.equal(await snapshots.hasBeforeImport(), true)
-  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), EMPTY)
+  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), emptyLibrary())
 })
 
 test('desktop import measures UTF-8 bytes and reserves space for its timestamp', () => {
   const { snapshots } = fixture(null)
   const limit = SNAPSHOT_LIMIT_MIB * 1024 * 1024
-  const state = { ...EMPTY, settings: { ...EMPTY.settings, synonymApiKey: '' } }
+  const state = emptyLibrary()
+  state.settings.synonymApiKey = ''
   const base = Buffer.byteLength(JSON.stringify(state))
   state.settings.synonymApiKey = '词'.repeat(Math.floor((limit - 64 - base) / 3))
   assert.equal(snapshots.importFits(state), true)

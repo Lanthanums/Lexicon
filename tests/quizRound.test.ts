@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { EMPTY } from '../src/lib/libraryDefaults'
+import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { finishRound, masteryResults, questionIsStale, quizPool, type RoundHistory } from '../src/lib/quizRound'
 import { evaluateSynonymAttempt } from '../src/lib/quizRules'
 
 const empty: RoundHistory = { words: [], sets: [], retries: [] }
 function fixture() {
-  const state = structuredClone(EMPTY)
+  const state = emptyLibrary()
   const ids = ['a', 'b', 'c', 'd', 'e']
   for (const id of ids) {
     state.words[id] = { id, text: id, gloss: 'meaning ' + id, meanings: [], groupId: 'g', addedAt: 1, source: 'manual' }

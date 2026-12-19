@@ -1,4 +1,4 @@
-import { EMPTY } from '../src/lib/libraryDefaults'
+import { emptyLibrary } from '../src/lib/libraryDefaults'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {coreGloss,synonymName,userNotes,editableName,cardHeading,storedGroupName,titleWithoutKind} from '../src/lib/groupNames'
@@ -32,7 +32,7 @@ test('cards and editor hide generated names while preserving the manual title', 
 })
 
 test('stored labels retain historical punctuation and fallback behavior independently of display', () => {
-  const state = { ...EMPTY, words: { p: word } }
+  const state = { ...emptyLibrary(), words: { p: word } }
   assert.equal(storedGroupName(state, 'synonym', ['p'], {}), '寓言')
   assert.equal(storedGroupName(state, 'shape', ['p'], {}), '')
   assert.equal(storedGroupName(state, 'custom', ['p'], { name: '自定义组-词组' }), '-词组')

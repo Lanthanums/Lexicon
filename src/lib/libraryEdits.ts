@@ -1,5 +1,4 @@
 import type { GroupKind, LibraryState, WordGroup } from '../types'
-import { EMPTY } from './libraryDefaults'
 import { archiveDissolvedRelations, relationTable, repairRelations, restoreDeletedWord, undoPatch } from './relations'
 import { normalizeState } from './state'
 
@@ -12,15 +11,15 @@ export function editLibrary<T>(before: LibraryState, edit: DraftEdit<T>, recover
   const value = edit(draft)
   repairRelations(draft)
   archiveDissolvedRelations(before, draft)
-  const after = normalizeState(draft, EMPTY, false)
+  const after = normalizeState(draft, { relationsRepaired: true })
 
   function undo(current: LibraryState) {
     try {
-      const state = normalizeState(undoPatch(before, after, current), EMPTY, false)
+      const state = normalizeState(undoPatch(before, after, current), { relationsRepaired: true })
       return { state, recovered: false }
     } catch (error) {
       if (!recoverWordId) throw error
-      const state = normalizeState(restoreDeletedWord(before, current, recoverWordId), EMPTY)
+      const state = normalizeState(restoreDeletedWord(before, current, recoverWordId))
       return { state, recovered: true }
     }
   }

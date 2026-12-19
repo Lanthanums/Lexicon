@@ -1,6 +1,6 @@
 import type { LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
-import { EMPTY } from '../lib/libraryDefaults'
+import { emptyLibrary } from '../lib/libraryDefaults'
 import { chooseSnapshot } from './decodeSnapshot'
 export { decodeLibrary } from './decodeSnapshot'
 import { getDesktopBridge } from './desktop'
@@ -58,7 +58,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
       try { storage().setItem(UNREADABLE_KEY, mirror) } catch { /* keep the original in place */ }
     }
     const preserveUnreadable = mirror != null || disk !== null
-    return { state: EMPTY, snapshotAt: 0, preserveUnreadable, warnUnreadable: preserveUnreadable || mirror === undefined }
+    return { state: emptyLibrary(), snapshotAt: 0, preserveUnreadable, warnUnreadable: preserveUnreadable || mirror === undefined }
   }
 
   async function save(state: LibraryState, snapshotAt: number) {

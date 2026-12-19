@@ -1,3 +1,4 @@
+import { emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
 import { reconcileRelations } from './relations'
 import { SHAPE_THRESHOLD } from './similarity'
@@ -12,7 +13,7 @@ const validId = (id: string) => !!id && !Object.hasOwn(Object.prototype, id)
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
 /** Validate before replacing a library; legacy v1 backups migrate without rewriting IDs. */
-export function normalizeState(value: unknown, defaults: LibraryState, reconcile = true): LibraryState {
+export function normalizeState(value: unknown, { relationsRepaired = false } = {}): LibraryState {
   if (!record(value) || !record(value.words) || !record(value.groups)) throw new Error('词库格式不正确')
   const words: Record<string, Word> = {}
   const groups: Record<string, WordGroup> = {}
@@ -68,9 +69,10 @@ export function normalizeState(value: unknown, defaults: LibraryState, reconcile
     if (st.memory !== undefined && (!record(st.memory) || !finite(st.memory.stability) || st.memory.stability < .1 || st.memory.stability > 365 || !finite(st.memory.difficulty) || st.memory.difficulty < 1 || st.memory.difficulty > 10 || !Number.isInteger(st.memory.lapses) || (st.memory.lapses as number) < 0)) throw new Error('复习计划格式错误')
     stats[id] = st as unknown as WordStats
   }
+  const defaults = emptyLibrary()
   const settings = record(value.settings) ? value.settings : {}
   if (settings.synonymMode !== undefined && settings.synonymMode !== 'offline' && settings.synonymMode !== 'verified') throw new Error('近义词模式错误')
-  if (settings.synonymApiKey !== undefined && (typeof settings.synonymApiKey !== 'string' || settings.synonymApiKey.length > 256)) throw new Error('近义词 API 配置错误')
+  if (settings.synonymApiKey !== undefined && (typeof settings.synonymApiKey !== 'string' || settings.synonymApiKey.length > SYNONYM_KEY_LIMIT)) throw new Error('近义词 API 配置错误')
   if (settings.threshold !== undefined && (!finite(settings.threshold) || settings.threshold < SHAPE_THRESHOLD.min || settings.threshold > SHAPE_THRESHOLD.max)) throw new Error('阈值格式错误')
   if (settings.dictProviders !== undefined && (!Array.isArray(settings.dictProviders) || !settings.dictProviders.every(p => record(p) && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.enabled === 'boolean' && ['appId', 'apiKey', 'endpoint', 'glossPath'].every(k => p[k] === undefined || typeof p[k] === 'string')))) throw new Error('词典配置错误')
   const learning = record(value.learning) ? value.learning : defaults.learning
@@ -83,11 +85,11 @@ export function normalizeState(value: unknown, defaults: LibraryState, reconcile
   const state: LibraryState = {
     ...(relationArchive.length ? { relationArchive: relationArchive as unknown as ArchivedRelation[] } : {}),
     words, groups, stats, synonymSets, customSets,
-    settings: { ...defaults.settings, synonymMode: 'offline', ...settings } as LibraryState['settings'],
+    settings: { ...defaults.settings, ...settings } as LibraryState['settings'],
     learning: learning as unknown as LibraryState['learning'],
     activity: activity as LibraryState['activity'],
   }
-  return reconcile ? reconcileRelations(state, true) : state
+  return relationsRepaired ? state : reconcileRelations(state, true)
 }
 
 const DERIVED_TITLE = /^[a-z][a-z' -]*(?: \/ [a-z][a-z' -]*)+(?: …)?$/

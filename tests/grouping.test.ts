@@ -24,7 +24,7 @@ test('removing the first member cannot overwrite the group that grew from its si
  for (const wordId of ['a','b','c']) before.words[wordId].groupId = id
  const draft = structuredClone(before)
  removeGroupMember(draft, {kind:'shape', id}, 'a')
- const after = normalizeState(reconcileRelations(draft), before)
+ const after = normalizeState(reconcileRelations(draft))
  assert.deepEqual(after.groups[id], {...before.groups[id], kind:'confusable', wordIds:['b','c']})
  assert.notEqual(after.words.a.groupId, id)
  assert.equal(deriveManagementView(after).relations.a.isolated, true)
@@ -83,7 +83,7 @@ test('dragging one word between shape and synonym cards preserves the source rel
  assert.deepEqual(s.groups[shape.id].wordIds,['a','b','c','d'])
  assert.deepEqual(s.synonymSets[near.id].wordIds,['d','e','a'])
  assert.equal(Object.keys(s.customSets!).length,0)
- const view=deriveManagementView(normalizeState(s,before))
+ const view=deriveManagementView(normalizeState(s))
  for (const id of ['a','d']){
   assert.equal(view.relations[id].shapeId,shape.id)
   assert.deepEqual(view.relations[id].synonymIds,[near.id])
@@ -116,8 +116,8 @@ test('editing, dragging and removing a shared word affects only the selected syn
 test('invalid targets never partially mutate a draft; normalized custom data retains notes and ordering',()=>{
  const s=fixture(),before=structuredClone(s);assert.throws(()=>mergeGroups(s,{ref:{kind:'isolated',id:'a'}},{kind:'custom',id:'missing'},'custom'));assert.deepEqual(s,before)
  const result=mergeGroups(s,{ref:{kind:'isolated',id:'a'}},{kind:'isolated',id:'b'},'custom');s.customSets![result.id].notes='自定义笔记'
- const round=normalizeState(JSON.parse(JSON.stringify(s)),fixture());assert.deepEqual(round.customSets,s.customSets)
- round.customSets!.duplicate={...round.customSets![result.id],id:'duplicate'};assert.throws(()=>reconcileRelations(round));assert.throws(()=>normalizeState(round,fixture()))
+ const round=normalizeState(JSON.parse(JSON.stringify(s)));assert.deepEqual(round.customSets,s.customSets)
+ round.customSets!.duplicate={...round.customSets![result.id],id:'duplicate'};assert.throws(()=>reconcileRelations(round));assert.throws(()=>normalizeState(round))
 })
 
 test('all three choices apply the same rules across the nine card pairs and six member pairs', () => {
@@ -145,7 +145,7 @@ test('all three choices apply the same rules across the nine card pairs and six 
      assert.equal(!!find(from),singleMember && (fromKind !== chosen || chosen === 'synonym'))
     }
     assert.deepEqual(state.stats,fixture().stats)
-    normalizeState(state,fixture())
+    normalizeState(state)
    }
   }
  }

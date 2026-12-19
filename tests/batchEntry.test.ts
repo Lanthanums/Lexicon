@@ -21,10 +21,10 @@ test('staged batch entries can group with an earlier word from the same batch an
 test('new memory metadata round-trips and malformed memory plans reject the entire import',()=>{
   const s=blank();s.words.a={id:'a',text:'a',gloss:'一个',meanings:[],source:'manual',groupId:'g',addedAt:1};s.groups.g={id:'g',wordIds:['a'],manual:false,createdAt:1}
   s.stats.a={correct:2,wrong:1,level:1,lastSeen:100,dueAt:200,memory:{stability:3,difficulty:5,lapses:1}}
-  assert.deepEqual(normalizeState(s,s).stats.a.memory,s.stats.a.memory)
+  assert.deepEqual(normalizeState(s).stats.a.memory,s.stats.a.memory)
   for(const bad of [-1,NaN,Infinity,366]){
     const invalid=structuredClone(s);invalid.stats.a.memory!.stability=bad
-    assert.throws(()=>normalizeState(invalid,s))
+    assert.throws(()=>normalizeState(invalid))
   }
 })
 

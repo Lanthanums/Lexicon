@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { learningProgress, recordSuggestion, suggestThreshold, thresholdRequest } from '../src/lib/learn'
-import { EMPTY } from '../src/lib/libraryDefaults'
+import { emptyLibrary } from '../src/lib/libraryDefaults'
 
 test('learning cadence handles exact boundaries and multi-add jumps', () => {
   assert.deepEqual(learningProgress(0), { cycle: 0, untilNext: 50 })
@@ -11,7 +11,7 @@ test('learning cadence handles exact boundaries and multi-add jumps', () => {
 })
 
 test('learner sees a bounded recent sample without personal annotations', () => {
-  const state = structuredClone(EMPTY)
+  const state = emptyLibrary()
   for (let i = 0; i < 301; i++) {
     const id = 'w' + i
     state.words[id] = { id, text: id, groupId: 'g' + (i % 2), phonetic: '/x/',
@@ -29,8 +29,9 @@ test('learner sees a bounded recent sample without personal annotations', () => 
 })
 
 test('suggestions record all results, notify only material changes, and cap history', () => {
-  const input = thresholdRequest(EMPTY)
-  let learning = EMPTY.learning
+  const state = emptyLibrary()
+  const input = thresholdRequest(state)
+  let learning = state.learning
   for (let i = 0; i < 21; i++) {
     learning = recordSuggestion(learning, input, { suggested: i === 20 ? .8 : .71, f1: 1, positivePairs: 1 }, i)
   }

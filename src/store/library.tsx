@@ -18,7 +18,7 @@ import type {
   Settings,
 } from '@/types'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
-import { EMPTY } from '@/lib/libraryDefaults'
+import { emptyLibrary } from '@/lib/libraryDefaults'
 import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
 
 export function LibraryProvider({ children, initialState, snapshotAt = 0, preserveUnreadable = false, warnUnreadable = false, persist = true }: {
@@ -273,7 +273,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }
   }, [setState, persist])
 
-  const clearAll = useCallback(() => setState(EMPTY), [setState])
+  const clearAll = useCallback(() => setState(emptyLibrary()), [setState])
 
   const api = useMemo<LibraryApi>(
     () => ({

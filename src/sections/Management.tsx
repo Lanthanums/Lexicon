@@ -7,7 +7,7 @@ import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type WordSnapshot} from '@/types'
-import {managementPage,pageContaining,memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
+import {changeFilters,RELATION_FILTERS,managementPage,pageContaining,memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {mergeGroups,removeGroupMember,sameGroup} from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
 import {useDefinitionRetry} from './useDefinitionRetry'
@@ -27,7 +27,6 @@ import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
 
-const allFilters:ManagementFilters={shape:true,synonym:true,custom:true,isolated:true}
 const timeOrders = { newest: '晚 → 早', oldest: '早 → 晚' } as const
 const key=(ref:GroupRef)=>ref.kind+':'+ref.id
 function Highlight({text,query}:{text:string;query:string}){
@@ -89,7 +88,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
  const restoreFocus=(event:Event)=>{event.preventDefault();resumeInput()}
  useEffect(()=>{if(active)resumeInput()},[active,resumeInput])
 
- const [filters,setFilters]=useState<ManagementFilters>(allFilters)
+ const [filters,setFilters]=useState<ManagementFilters>([])
  const [view,setView]=useState<'cards'|'list'>('cards')
  const [pageIndex, setPageIndex] = useState(0)
  const [sort,setSort]=useState<ManagementSort>('newest')
@@ -132,13 +131,9 @@ export default function Management({practice,active=true,locateRequest}:{practic
   : { view, ...managementPage(words, pageIndex) } as const, [view, cards, words, pageIndex])
  // Forget an invalid page when rows disappear so later additions do not jump backwards.
  if (listing.page !== pageIndex) setPageIndex(listing.page)
- const checked=Object.values(filters).filter(Boolean).length
- const allChecked=checked===4
- function filterBy(kind?:RelationFilter){
+ function filterBy(kind?: RelationFilter) {
   setPageIndex(0)
-  if(!kind || (checked===1 && filters[kind]))setFilters(allFilters)
-  else if(allChecked)setFilters({shape:false,synonym:false,custom:false,isolated:false,[kind]:true})
-  else setFilters({...filters,[kind]:!filters[kind]})
+  setFilters(current => changeFilters(current, kind))
   window.scrollTo({top:0,behavior:'instant'})
  }
  const handledLocate = useRef<typeof locateRequest>(null)
@@ -152,7 +147,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   setView(nextView);setSort(nextSort)
   setPageIndex(pageContaining(index))
   const card=nextView==='cards'?allCards[index]:undefined
-  setFilters(allFilters);closeSearch()
+  setFilters([]);closeSearch()
   setLocate({id,group:card?{kind:card.kind,id:card.id}:undefined})
   resumeInput()
  },[getCurrentState, state, model.cards, sort, view, resumeInput, closeSearch])
@@ -203,7 +198,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
    try {
     const word = getCurrentState().words[wordId]
     const { undo } = managementTransaction(draft => removeGroupMember(draft, ref, wordId))
-    setFilters(current => ({ ...current, isolated: true }))
+    setFilters(current => changeFilters(current, 'isolated', 'reveal'))
     notifyUndo(`已将「${word.text}」移出本组`, undo)
    } catch (error) {
     toast.error(error instanceof Error ? error.message : '未能移出本组')
@@ -224,7 +219,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     if(getCurrentState()!==snapshot)throw new Error('词库已变化，请重新拖放')
     const {value:result,undo}=managementTransaction(draft=>mergeGroups(draft,source,target,kind))
     const resultKey=key(result)
-    const nextFilters=filters[kind]?filters:{...filters,[kind]:true}
+    const nextFilters = changeFilters(filters, kind, 'reveal')
     if(nextFilters!==filters)setFilters(nextFilters)
     if(view==='cards'){
      const nextCards=sortManagementCards(filterManagementCards(deriveManagementView(getCurrentState()).cards,nextFilters),sort)
@@ -345,9 +340,9 @@ export default function Management({practice,active=true,locateRequest}:{practic
   <section className="management-toolbar" aria-label="词汇管理工具" data-tutor="management">
    <div className="management-heading-copy"><h2>词库</h2><span className="text-sm text-muted-foreground">{model.words.length} 词</span></div>
    <div className="management-filters" role="group" aria-label="筛选词库">
-    <button type="button" aria-pressed={allChecked} onClick={()=>filterBy()}>全部</button>
-    {(Object.keys(RELATION_LABELS) as RelationFilter[]).map(kind=>
-     <button key={kind} type="button" aria-pressed={!allChecked&&filters[kind]} onClick={()=>filterBy(kind)}>{RELATION_LABELS[kind]}</button>)}
+    <button type="button" aria-pressed={!filters.length} onClick={()=>filterBy()}>全部</button>
+    {RELATION_FILTERS.map(kind=>
+     <button key={kind} type="button" aria-pressed={filters.includes(kind)} onClick={()=>filterBy(kind)}>{RELATION_LABELS[kind]}</button>)}
    </div>
    <div className="management-actions">
     <Button variant="ghost" size="sm" className="new-group" onClick={() => setEditor({ kind: 'shape' })}>

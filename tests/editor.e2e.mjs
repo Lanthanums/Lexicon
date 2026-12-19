@@ -299,3 +299,49 @@ await withBrowser(async (page, origin) => {
   await page.locator('[data-management-word=id0][data-located]').waitFor()
 })
 console.log('A saved search uses a valid page as the matching set shrinks and grows.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const words = {}, groups = {}
+    for (let i = 0; i < 63; i++) {
+      const id = 'w' + i
+      const groupId = i < 2 ? 'pair' : id
+      words[id] = { id, text: 'word' + i, gloss: '例词', meanings: [], groupId, source: 'manual', addedAt: i }
+      groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: i }
+      groups[groupId].wordIds.push(id)
+    }
+    const synonymSets = { pair: { id: 'pair', wordIds: ['w0', 'w1'], notes: '', name: '同义例词', createdAt: 0 } }
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, synonymSets, stats: {} }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('录入与管理词汇').click()
+  const filters = page.getByRole('group', { name: '筛选词库' })
+  const selected = () => filters.locator('[aria-pressed=true]').allTextContents()
+  const choose = name => filters.getByRole('button', { name, exact: true }).click()
+  await choose('形近组')
+  assert.deepEqual(await selected(), ['形近组'])
+  await choose('形近组')
+  assert.deepEqual(await selected(), ['全部'])
+  for (const name of ['自定义组', '近义组', '形近组', '独立单词']) await choose(name)
+  assert.deepEqual(await selected(), ['全部'])
+  await choose('形近组')
+  await choose('近义组')
+  assert.deepEqual(await selected(), ['形近组', '近义组'])
+  assert.equal(await page.locator('[data-card-id=pair]').count(), 2)
+  await button('列表视图').click()
+  const sort = page.getByRole('combobox', { name: '排序方式' })
+  await sort.click()
+  await page.getByRole('option', { name: 'Z → A' }).click()
+  assert.deepEqual(await page.locator('[data-management-word]').evaluateAll(
+    items => items.map(item => item.dataset.managementWord)), ['w1', 'w0'])
+  await page.locator('[data-management-word=w0]').getByRole('button', { name: /同义例词/ }).click()
+  await page.locator('[data-card-kind=synonym][data-card-id=pair] [data-management-word=w0][data-located]').waitFor()
+  assert.equal(await page.locator('[data-located]').count(), 1)
+  assert.deepEqual(await selected(), ['全部'])
+  assert.match(await sort.textContent(), /晚 → 早/)
+  assert.equal(await button('上一页').isEnabled(), true)
+  console.log('Filter toggles, shared membership, list order and locating the requested card across pages passed.')
+})

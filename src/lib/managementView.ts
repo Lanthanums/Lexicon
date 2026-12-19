@@ -1,10 +1,12 @@
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '../types'
 import { relationTable, type RelationData } from './relations'
 import { prepareSpelling, similarityScore } from './similarity'
-import { groupTitle, userNotes } from './groupNames'
+import { groupTitle, RELATION_LABELS, userNotes } from './groupNames'
 
 export type RelationFilter = GroupRef['kind']
-export type ManagementFilters = Record<RelationFilter, boolean>
+export const RELATION_FILTERS = Object.freeze(Object.keys(RELATION_LABELS) as RelationFilter[])
+// An empty selection means unrestricted. Selecting every kind returns to that same state.
+export type ManagementFilters = readonly RelationFilter[]
 export type ManagementSort = 'newest' | 'oldest' | 'az' | 'za'
 
 const PAGE_SIZE = 60
@@ -78,8 +80,18 @@ export function deriveManagementView(state: RelationData): ManagementView {
   return { words: allWords, relations, cards }
 }
 
+/** A user toggle can narrow the view. A drop or detach may only reveal more cards. */
+export function changeFilters(
+  filters: ManagementFilters, kind?: RelationFilter, intent: 'toggle' | 'reveal' = 'toggle',
+): ManagementFilters {
+  if (!kind) return []
+  if (intent === 'reveal' && (!filters.length || filters.includes(kind))) return filters
+  if (filters.includes(kind)) return filters.filter(selected => selected !== kind)
+  return filters.length + 1 === RELATION_FILTERS.length ? [] : [...filters, kind]
+}
+
 export function filterManagementCards(cards: ManagementCard[], filters: ManagementFilters): ManagementCard[] {
-  return cards.filter(card => filters[card.kind])
+  return filters.length ? cards.filter(card => filters.includes(card.kind)) : cards
 }
 
 // Card titles and picker text ignore case and accents. List and search ordering

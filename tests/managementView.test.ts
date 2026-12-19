@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, sortManagementCards, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, sortManagementCards, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -28,8 +28,30 @@ test('valid member counts derive both relationships without relying on legacy ki
 
 test('filters include every selected relationship and never label dual members isolated', () => {
   const view = deriveManagementView(state)
-  assert.deepEqual(filterManagementCards(view.cards, { shape: false, synonym: true, custom:false, isolated: false }).map(c => c.id), ['syn'])
-  assert.deepEqual(filterManagementCards(view.cards, { shape: false, synonym: false, custom:false, isolated: true }).flatMap(c => c.words.map(w => w.id)), ['c'])
+  assert.deepEqual(filterManagementCards(view.cards, ['synonym']).map(c => c.id), ['syn'])
+  assert.deepEqual(filterManagementCards(view.cards, ['isolated']).flatMap(c => c.words.map(w => w.id)), ['c'])
+})
+
+test('filters have one unrestricted state and revealing a drop never hides existing results', () => {
+  const { cards } = deriveManagementView(state)
+  const kinds = RELATION_FILTERS
+  assert.deepEqual([...kinds], ['shape', 'synonym', 'custom', 'isolated'])
+  for (let mask = 0; mask < (1 << kinds.length) - 1; mask++) {
+    const initial: ManagementFilters = kinds.filter((_, i) => mask & (1 << i))
+    const visible = initial.length ? initial : kinds
+    assert.deepEqual(changeFilters(initial), [])
+    for (const kind of kinds) {
+      const toggled = changeFilters(initial, kind)
+      const revealed = changeFilters(initial, kind, 'reveal')
+      const expectedToggle = kinds.filter(k => initial.includes(k) !== (kind === k))
+      const expectedReveal = kinds.filter(k => visible.includes(k) || kind === k)
+      for (const [actual, expected] of [[toggled, expectedToggle], [revealed, expectedReveal]]) {
+        assert.deepEqual(new Set(actual), new Set(expected.length === kinds.length ? [] : expected))
+        assert.deepEqual(filterManagementCards(cards, actual),
+          cards.filter(card => !expected.length || expected.includes(card.kind)))
+      }
+    }
+  }
 })
 
 test('card timestamp uses newest member and list A-Z is one row per word', () => {

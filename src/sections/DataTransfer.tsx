@@ -27,6 +27,9 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
     case 'busy':
       toast.info('正在处理另一项词库操作，请稍后重试')
       break
+    case 'draft-open':
+      toast.info('词库未更改，请关闭词条或分组编辑器后重试')
+      break
     case 'stale':
       toast.error(restoring ? '备份期间词库发生变化，请重新恢复' : '备份期间词库发生变化，请重新导入')
       break
@@ -36,11 +39,13 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
     case 'recovery-failed':
       toast.error('无法保存恢复副本，词库未更改', { description: '请检查可用存储空间后重试。' })
       break
+    default:
+      return result satisfies never
   }
 }
 
 export default function DataTransfer() {
-  const { state, replaceLibrary, clearAll } = useLibrary()
+  const { state, librarySignal, replaceLibrary, clearAll } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
   const selection = useRef(0)
   const [pending, setPending] = useState<{ name: string; text: string } | null>(null)
@@ -53,7 +58,7 @@ export default function DataTransfer() {
       if (current) setAvailable(found)
     })
     return () => { current = false }
-  }, [state.words])
+  }, [librarySignal])
 
   async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]

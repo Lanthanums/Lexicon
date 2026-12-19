@@ -7,7 +7,9 @@ import { decodeLibrary } from '@/lib/state'
 import type { LibrarySnapshot, LibraryState, Settings } from '@/types'
 
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
-export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed' | 'rollback-failed'
+export type LibraryImportResult =
+  | 'imported' | 'invalid' | 'too-large' | 'busy' | 'draft-open' | 'stale'
+  | 'recovery-failed' | 'rollback-failed'
 
 interface Recovery {
   importFits(state: LibrarySnapshot): boolean
@@ -136,21 +138,23 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
 
   async function replaceLibrary(source: LibraryImport): Promise<LibraryImportResult> {
     if (!recovery) return 'invalid'
-    if (importing || openDrafts.size) return 'busy'
+    if (importing) return 'busy'
+    if (openDrafts.size) return 'draft-open'
     importing = true
     try {
       // Capture before the async read so an edit during recovery cannot be replaced.
       const before = current
       const stillCurrent = () => current === before && !openDrafts.size
+      const interruption = () => openDrafts.size ? 'draft-open' as const : 'stale' as const
       const json = source.operation === 'import' ? source.text : await recovery.loadBeforeImport()
-      if (!stillCurrent()) return 'stale'
+      if (!stillCurrent()) return interruption()
       if (!json) return 'invalid'
       let parsed: LibraryState
       try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
       if (!recovery.importFits(parsed)) return 'too-large'
       const result = await recovery.saveBeforeImport(before, stillCurrent).catch(() => 'failed')
       if (result === 'rollback-failed') return result
-      if (result === 'stale' || !stillCurrent()) return 'stale'
+      if (result === 'stale' || !stillCurrent()) return interruption()
       if (result !== 'saved') return 'recovery-failed'
       publish(parsed, 'replace')
       return 'imported'

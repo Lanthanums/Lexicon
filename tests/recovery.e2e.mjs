@@ -198,6 +198,7 @@ await withBrowser(async (page, origin) => {
   const gloss = page.getByLabel('编辑 able 的中文释义')
   await gloss.fill('未保存的草稿')
   assert.equal(await release(), false)
+  await page.getByText('词库未更改，请关闭词条或分组编辑器后重试', { exact: true }).waitFor()
   assert.equal(await gloss.inputValue(), '未保存的草稿')
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), null)
   await button('保存词条').click()

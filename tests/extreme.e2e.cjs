@@ -72,7 +72,15 @@ async function mockDictionary() {
       const url = new URL(String(input), location.href)
       if (url.pathname.startsWith('/youdao/')) {
         const word = url.searchParams.get('q')
-        if (word === 'delayed') await new Promise(resolve => setTimeout(resolve, 500))
+        if (word === 'delayed') {
+          // Hold a successful response until the real cancel button has aborted its request.
+          await new Promise(resolve => {
+            window.releaseLookup = () => {
+              resolve()
+              return options.signal.reason?.name
+            }
+          })
+        }
         if (word === 'unsourced') return Response.json({ input: word, ec: {} })
         return Response.json({ input: word, ec: { word: { trs: [{ pos: 'n.', tran: '测试释义 ' + word }] } } })
       }
@@ -141,7 +149,9 @@ async function mockDictionary() {
   const input = page.getByRole('textbox', { name: '录入英文单词' })
   await input.fill('delayed;abandoned')
   await page.getByRole('button', { name: '查询并加入', exact: true }).click()
+  await page.waitForFunction(() => typeof window.releaseLookup === 'function')
   await page.getByRole('button', { name: '取消查询', exact: true }).click()
+  assert.equal(await page.evaluate(() => window.releaseLookup()), 'AbortError')
   await input.fill('')
   await input.evaluate(element => {
     const transfer = new DataTransfer()

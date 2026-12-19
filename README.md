@@ -104,7 +104,7 @@ The Windows installer is unsigned.
 
 ## Repository layout
 
-`src/` contains the application, `electron/` the desktop host, `public/wordnet/` the offline index, `scripts/` the build/data tools, `docs/` the technical notes and licences, and `tests/` the regression suites. Generated packages and personal profiles are excluded from Git. See [Repository structure](docs/STRUCTURE.md).
+`src/` contains the application, `electron/` the desktop host, `public/wordnet/` the offline index, `scripts/` the build/data tools, `docs/` the technical notes and licences, and `tests/` the regression suites. Generated packages and personal profiles are excluded from Git. See [Repository structure](docs/STRUCTURE.md), [architecture and ownership](docs/ARCHITECTURE.md) and [migration decisions](docs/GOVERNANCE.md).
 
 ## Licence
 

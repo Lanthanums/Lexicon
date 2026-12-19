@@ -104,7 +104,7 @@ Windows 安装包尚未签名。
 
 ## 仓库目录
 
-`src/` 为应用源码，`electron/` 为桌面宿主，`public/wordnet/` 为离线词典，`scripts/` 为构建与数据工具，`docs/` 为技术文档和许可，`tests/` 为回归检查。生成包与个人配置不纳入 Git。详见 [目录说明](docs/STRUCTURE.md)。
+`src/` 为应用源码，`electron/` 为桌面宿主，`public/wordnet/` 为离线词典，`scripts/` 为构建与数据工具，`docs/` 为技术文档和许可，`tests/` 为回归检查。生成包与个人配置不纳入 Git。详见[目录说明](docs/STRUCTURE.md)、[架构与职责](docs/ARCHITECTURE.md)和[治理进度及决策](docs/GOVERNANCE.md)。
 
 ## 许可
 

@@ -1,6 +1,6 @@
 # 复习调度说明
 
-答题后的到期时间、选题优先级和七日趋势统一由 `src/lib/memorySchedule.ts` 处理。
+`src/lib/memorySchedule.ts` 负责答题后的到期时间、选题优先级和熟练度。`src/lib/reviewForecast.ts` 使用这些规则模拟七日趋势。日期以 `src/lib/localCalendar.ts` 的本地日历为准。
 
 ## 当前规则
 

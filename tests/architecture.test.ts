@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -82,5 +82,28 @@ test('desktop packaging includes every host module and shared data contract', ()
   for (const entry of entries) {
     assert.ok(files.some(pattern => path.posix.matchesGlob(entry, pattern)), entry)
     assert.ok(!files.some(pattern => pattern.startsWith('!') && path.posix.matchesGlob(entry, pattern.slice(1))), entry)
+  }
+})
+
+test('project guides link to live documents, modules and npm commands', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const { scripts } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+  const guides = ['README.md', 'README_zh.md', 'docs/ARCHITECTURE.md', 'docs/STRUCTURE.md',
+    'docs/STARTUP.md', 'docs/GOVERNANCE.md', 'docs/MEMORY_SCHEDULING.md']
+  for (const guide of guides) {
+    const file = path.join(root, guide)
+    const text = readFileSync(file, 'utf8')
+    for (const [, target] of text.matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)/g)) {
+      if (/^(?:https?:|mailto:)/.test(target)) continue
+      assert.ok(existsSync(path.resolve(path.dirname(file), target)), guide + ' links to ' + target)
+    }
+    if (guide === 'docs/GOVERNANCE.md') continue // Historical records can name retired modules and scripts.
+    for (const [, script] of text.matchAll(/\bnpm run ([\w:-]+)/g)) {
+      assert.ok(Object.hasOwn(scripts, script), guide + ' runs ' + script)
+    }
+    for (const [, ref] of text.matchAll(/`((?:[\w.-]+\/)+[\w.-]+\.(?:[cm]?[jt]sx?|css|yml|json))`/g)) {
+      if (ref.startsWith('backups/')) continue
+      assert.ok(existsSync(path.join(root, ref)) || existsSync(path.join(root, 'src', ref)), guide + ' cites ' + ref)
+    }
   }
 })

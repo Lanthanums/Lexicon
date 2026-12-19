@@ -177,7 +177,19 @@ async function mockDictionary(){await page.evaluate(()=>{
  for(const width of [820,390]){await page.setViewportSize({width,height:900});await page.waitForTimeout(300);const b=await controls.boundingBox();assert.ok(b.height<500);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)}
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await controls.evaluate(el=>getComputedStyle(el).transitionDuration),'1e-05s');await page.emulateMedia({reducedMotion:'no-preference'});report.checks.push('Entry and management controls condense once pinned and restore at rest, with no horizontal overflow at desktop/tablet/phone widths')
 
- await page.setViewportSize({width:1920,height:1100});await nav('今日学习');assert.equal(await page.getByText('Look closer',{exact:true}).count(),0);let chart=page.getByTestId('home-activity');await chart.waitFor();assert.equal(await chart.getByRole('img',{name:/近14天录入/}).count(),1);assert.ok(await chart.locator('.recharts-yAxis .recharts-cartesian-axis-tick').count()>0);await chart.getByRole('button',{name:'近 30 天',exact:true}).click();assert.equal(await chart.getByRole('img',{name:/近30天录入/}).count(),1);await shot('45-home-light',true)
+ await page.setViewportSize({width:1920,height:1100})
+ await nav('今日学习')
+ assert.equal(await page.getByText('Look closer',{exact:true}).count(),0)
+ const chart=page.getByTestId('home-activity')
+ await chart.waitFor()
+ assert.equal(await chart.getByRole('img',{name:/近14天录入/}).count(),1)
+ // The responsive chart mounts before its debounced size observer draws the axes.
+ const ticks=chart.locator('.recharts-yAxis .recharts-cartesian-axis-tick')
+ await ticks.first().waitFor({state:'visible',timeout:5000})
+ assert.ok(await ticks.count()>0)
+ await chart.getByRole('button',{name:'近 30 天',exact:true}).click()
+ assert.equal(await chart.getByRole('img',{name:/近30天录入/}).count(),1)
+ await shot('45-home-light',true)
  await nav('设置与备份');const backup=page.locator('.settings-card').filter({has:page.getByRole('heading',{name:'数据与备份',exact:true})});const exp=await backup.getByRole('button',{name:'导出备份',exact:true}).boundingBox(),imp=await backup.getByRole('button',{name:'导入备份',exact:true}).boundingBox(),folder=await backup.getByRole('button',{name:'打开数据文件夹',exact:true}).boundingBox(),restore=await backup.getByRole('button',{name:'恢复导入前副本',exact:true}).boundingBox(),del=await backup.getByRole('button',{name:'清空全部数据',exact:true}).boundingBox();assert.ok(Math.abs(exp.y-imp.y)<2);assert.ok(folder.x>imp.x+imp.width+100);assert.ok(restore.y>exp.y+exp.height+20);assert.ok(Math.abs(restore.y-del.y)<5);assert.ok(exp.width<240&&imp.width<240);await backup.scrollIntoViewIfNeeded();await shot('46-backup-layout')
  await page.getByRole('button',{name:/^深色 /}).click();await nav('今日学习');await shot('47-home-dark',true);for(const width of [820,390]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)}
  report.checks.push('Homepage removes obsolete links, renders labelled history charts with 14/30-day detail, and backup actions form three clear spatial groups in the existing palette')

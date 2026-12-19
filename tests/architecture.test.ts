@@ -23,7 +23,17 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('tsconfig.app.json', JSON.stringify({ include: ['src'], compilerOptions: {
     module: 'esnext', moduleResolution: 'bundler', paths: { '@/*': ['./src/*'] }, resolveJsonModule: true,
   } }))
-  put('package.json', JSON.stringify({ main: 'electron/main.cjs', devDependencies: { 'reicon-react': '1' } }))
+  put('package.json', JSON.stringify({
+    main: 'electron/main.cjs',
+    scripts: { check: 'node scripts/check-architecture.mjs', build: 'node scripts/data.cjs' },
+    devDependencies: { 'reicon-react': '1', postcss: '1', typescript: '1', tsx: '1' },
+  }))
+  put('vite.config.ts', "import './scripts/notices'")
+  put('scripts/notices.ts', "import 'node:fs/promises'")
+  put('scripts/data.cjs', "require('tsx/cjs/api').require('../src/lib/words.ts', __filename)")
+  put('tests/probe.test.ts', "createRequire(import.meta.url)('../electron/disk.cjs')")
+  put('tests/scene.e2e.mjs', "import './fixture.cjs'")
+  put('tests/fixture.cjs', "require('../package.json')")
   put('src/main.tsx', `import './base.css'; import('@/pages/Home')
     const pin = <path fill="url(#abc)" style={{ border: '1px solid hsl(var(--border))' }} />
     const url = { href: '#abcdef' }`)
@@ -47,6 +57,22 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(graph.dependencies['src/platform/tool.worker.ts'], ['src/types/index.ts'])
   assert.deepEqual(graph.dependencies['src/base.css'], ['src/index.css', 'src/theme.css'])
   assert.deepEqual(graph.dependencies['electron/disk.cjs'], ['shared/limits.json'])
+  const dev = graph.development.dependencies
+  assert.deepEqual(dev['vite.config.ts'], ['scripts/notices.ts'])
+  assert.deepEqual(dev['scripts/data.cjs'], ['src/lib/words.ts'])
+  assert.deepEqual(dev['tests/probe.test.ts'], ['electron/disk.cjs'])
+  assert.deepEqual(dev['tests/scene.e2e.mjs'], ['tests/fixture.cjs'])
+  assert.deepEqual(dev['tests/fixture.cjs'], ['package.json'])
+  assert.deepEqual(graph.packageImports['node:fs'], ['electron/disk.cjs', 'scripts/notices.ts'])
+  assert.ok(!graph.external.includes('tsx'))
+  put('tests/probe.test.ts', "import '../src/lib/dead'")
+  put('src/lib/dead.ts', "export const dead = 42")
+  put('src/lib/missed.js', "export const bypass = true")
+  put('src/sections/testAccess.ts', "import '../../tests/fixture.cjs'")
+  put('src/platform/escape.ts', "new globalThis.Worker(new URL('./tool.worker.ts', import.meta.url))")
+  put('scripts/extra.ts', "import './more'; import 'undeclared'")
+  put('scripts/more.ts', "import './extra'; import '../tests/fixture.cjs'")
+  put('tests/orphan.cjs', 'module.exports = {}')
   put('src/theme.css', "@import './base.css';")
   put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
   put('src/platform/storage.ts', "export interface Storage {}; new Worker(new URL('./tool.worker.ts', import.meta.url))")
@@ -65,6 +91,11 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.equal(bad.status, 1)
   const failures = JSON.parse(bad.stdout).failures.join('\n')
   for (const message of [
+    'Unreachable module: src/lib/dead.ts', 'src/lib/missed.js is outside tsconfig.app.json',
+    'Unreachable module: tests/orphan.cjs', 'Dependency cycle: scripts/extra.ts',
+    'scripts/more.ts may not depend on tests/fixture.cjs', 'scripts/extra.ts cannot import undeclared',
+    'src/sections/testAccess.ts may not depend on tests/fixture.cjs',
+    'src/platform/escape.ts must use the platform worker lifecycle',
     'Dependency cycle: src/base.css', 'Dependency cycle: electron/a.cjs', 'Unreachable module: src/orphan.css',
     'Unknown layer for src/extra/file.ts', 'references ./missing outside', 'src/lib/words.ts may not depend on src/pages/Home.tsx',
     'cannot import UI package reicon-react', 'cannot import node:fs in lib', 'non-literal module reference',

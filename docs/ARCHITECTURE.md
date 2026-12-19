@@ -6,7 +6,9 @@ This is the current contract map. [Governance](GOVERNANCE.md) records the baseli
 
 ## Dependencies
 
-Arrows show calls or messages. For the exact import graph run `npm run check:architecture -- --report`. For machine-readable entry points, dependencies, external packages and failures run `node scripts/check-architecture.mjs --json`. The checker includes literal lazy imports, worker URLs, style imports, both Electron entry points and shared JSON. Type dependencies count towards cycles. Renderer build tooling and tests are verified separately.
+Arrows show calls or messages. For the exact import graph run `npm run check:architecture -- --report`. For machine-readable entry points, dependencies, external packages and failures run `node scripts/check-architecture.mjs --json`. The checker includes literal lazy imports, worker URLs, style imports, both Electron entry points and shared JSON. Type dependencies count towards cycles. The checker traverses application entry points before build tools and tests. A test import cannot keep an unused production file alive.
+
+`dependencies` maps application files to direct imports. `development.dependencies` maps tests, tooling and root configuration the same way. `packageImports` lists the direct consumers of each imported package or Node module. Use both maps to find callers before retiring an interface. A read through the filesystem, a URL in an asset or a Playwright interaction is outside the static import graph. Check the change boundaries below for those contracts.
 
 ```mermaid
 flowchart TD

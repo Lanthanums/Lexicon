@@ -95,19 +95,23 @@ test('only frame-sensitive desktop suites opt into uninterrupted rendering', asy
   assert.equal(close.mock.callCount(), 1)
 })
 
-test('CI runs every canonical end-to-end scenario once and preserves the documented v2 entrypoints', () => {
+test('CI runs every source scenario once, checks the packaged release and preserves the v2 entrypoints', () => {
   const { scripts } = require('../package.json') as { scripts: Record<string, string> }
   const workflow = readFileSync(path.join(directory, '../.github/workflows/verify.yml'), 'utf8')
   const { jobs } = require('js-yaml').load(workflow) as {
-    jobs: Record<string, { steps: { run?: string }[] }>
+    jobs: Record<string, { steps: { run?: string; env?: Record<string, string> }[] }>
   }
   const exercised: string[] = []
+  const packaged: string[] = []
   for (const job of Object.values(jobs)) {
-    for (const { run } of job.steps) {
+    for (const { run, env } of job.steps) {
       for (const [, command] of (run ?? '').matchAll(/npm run (test:[\w:-]+)/g)) {
         assert.ok(scripts[command], command)
         for (const [, name] of scripts[command].matchAll(/\bnode tests\/([\w.-]+\.e2e\.[cm]js)\b/g)) {
-          exercised.push(name)
+          if (env?.LEXICON_EXE) {
+            assert.ok(run?.includes('--check-package'))
+            packaged.push(name)
+          } else exercised.push(name)
         }
       }
     }
@@ -119,5 +123,6 @@ test('CI runs every canonical end-to-end scenario once and preserves the documen
     const source = readFileSync(path.join(directory, name), 'utf8').replace(/^\s*\/\/.*$/gm, '').trim()
     assert.match(source, /^require\((['"])\.\/v2\.e2e\.cjs\1\);?$/, name)
   }
+  assert.deepEqual(packaged, ['release.e2e.cjs'])
   assert.deepEqual(exercised.sort(), files.filter(name => !aliases.includes(name)).sort())
 })

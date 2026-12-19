@@ -3,7 +3,8 @@ const { checkOffline, out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop, profile } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
-const version = require('../package.json').version
+const manifest = require('../package.json')
+const { version } = manifest
 const versionLabel = 'v' + version.replace(/^(\d+\.\d+)\.0(?=$|-)/, '$1').replace(/-beta\.(\d+)$/, ' beta$1')
 const report = { checks: [], errors: [], screenshots: [] }
 let app, page
@@ -24,6 +25,31 @@ async function launch() {
   assert.deepEqual(await page.evaluate(() => [typeof window.lexicon?.loadSnapshot, typeof window.require, typeof window.process]),
     ['function', 'undefined', 'undefined'])
 }
+/** Compare the running app to this build. Electron Builder rewrites only the package metadata. */
+async function checkArchive() {
+  const artifact = await app.evaluate(({ app }, { root, patterns }) => {
+    if (!app.isPackaged) throw new Error('The archive check requires a packaged executable')
+    const fs = process.getBuiltinModule('node:fs')
+    const path = process.getBuiltinModule('node:path')
+    const base = app.getAppPath()
+    const list = (base, files) => files.filter(file => file.isFile()).map(file =>
+      path.relative(base, path.join(file.parentPath, file.name)).replaceAll('\\', '/')).sort()
+    const expected = list(root, fs.globSync(patterns, { cwd: root, withFileTypes: true }))
+    const actual = list(base, fs.readdirSync(base, { withFileTypes: true, recursive: true }))
+    const known = new Set(expected)
+    const changed = actual.filter(name => name !== 'package.json' && known.has(name) &&
+      !fs.readFileSync(path.join(base, name)).equals(fs.readFileSync(path.join(root, name))))
+    const { main, version } = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
+    return { expected, actual, changed, main, version, archive: path.basename(base) }
+  }, { root: path.resolve(__dirname, '..'), patterns: manifest.build.files })
+  assert.equal(artifact.archive, 'app.asar')
+  assert.equal(artifact.version, version)
+  assert.equal(artifact.main, manifest.main)
+  assert.deepEqual(artifact.actual, artifact.expected)
+  assert.deepEqual(artifact.changed, [])
+  report.checks.push(`Packaged metadata and ${artifact.actual.length - 1} resources match the local build`)
+}
+
 async function about() {
   await page.getByRole('navigation').getByRole('button', { name: '设置与备份', exact: true }).click()
   const label = page.locator('.settings-help [data-app-version]')
@@ -35,6 +61,7 @@ async function about() {
 ;(async () => {
   await launch()
   report.checks.push('Window isolation, restricted renderer globals, preload and synthetic profile checked at runtime')
+  if (process.argv.includes('--check-package')) await checkArchive()
   await checkOffline(page)
   report.checks.push('Offline fixture blocks remote and forwarded routes but serves the local dictionary')
   await skipGuide(page)

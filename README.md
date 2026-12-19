@@ -100,6 +100,8 @@ Tests use synthetic libraries and isolated profiles. Coverage includes word and 
 
 Set `LEXICON_EXE` to test a packaged executable and `LEXICON_ARTIFACT_DIR` to choose a report directory. `npm run test:guide` and `npm run test:motion` run the focused suites. The desktop/unified/synonyms compatibility entry points all run the management suite in `tests/v2.e2e.cjs`. For batch entry and synonym review, run `node tests/beta2.e2e.cjs`. Both suites are included in `npm run test:e2e`.
 
+For a byte-for-byte check of this checkout, run `npm run desktop:pack -- --publish never`, set `LEXICON_EXE` to the generated `release/win-unpacked/Lexicon.exe` and run `npm run test:release -- --check-package`. This also compares the running ASAR file list, entry point and version against the build.
+
 The Windows installer is unsigned.
 
 ## Repository layout

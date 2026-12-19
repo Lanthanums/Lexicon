@@ -27,3 +27,10 @@ jobs:
       - run: npm run setup:electron
       - run: npm run test:e2e
       - run: npm run test:extreme
+      - run: npm run desktop:pack -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: npm run test:release -- --check-package
+        env:
+          LEXICON_EXE: ${{ github.workspace }}/release/win-unpacked/Lexicon.exe
+          LEXICON_ARTIFACT_DIR: ${{ github.workspace }}/verification/packaged

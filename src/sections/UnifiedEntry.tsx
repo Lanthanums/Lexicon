@@ -46,7 +46,7 @@ interface UnifiedEntryProps {
 }
 
 export default function UnifiedEntry({onLocateWord,compact=false,knownInput,renderTrigger,inputRef,onResumeInput,visible=true}:UnifiedEntryProps){
-  const { getCurrentState, managementTransaction, librarySignal, lookupWord } = useLibrary()
+  const { getCurrentState, managementTransaction, librarySignal, dictionarySignal, lookupWord } = useLibrary()
   const session = useEntrySession()
   const [owner]=useState(()=>Symbol('entry'))
   const active=useRef<ActiveEntry | null>(null)
@@ -74,12 +74,12 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
         resetProgress()
       }
     }
-    librarySignal.addEventListener('abort', onReplace)
+    dictionarySignal.addEventListener('abort', onReplace)
     return () => {
-      librarySignal.removeEventListener('abort', onReplace)
+      dictionarySignal.removeEventListener('abort', onReplace)
       abortActive()
     }
-  }, [abortActive, resetProgress, librarySignal])
+  }, [abortActive, resetProgress, dictionarySignal])
   useEffect(() => {
     if (visible || !active.current) return
     const timer = window.setTimeout(() => {
@@ -108,7 +108,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
   }
 
   async function submit(input?:EntryInput){
-    if(active.current || librarySignal.aborted)return
+    if(active.current || dictionarySignal.aborted)return
     if (!session.claim(owner)) {
       session.notify(librarySignal, 'info', '请先完成正在进行的入库', { duration: 5000 })
       return

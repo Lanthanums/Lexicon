@@ -22,6 +22,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   let current = structuredClone(initialState)
   // A replacement ends the lifetime of work issued against the previous library, even if IDs match.
   let lifetime = new AbortController()
+  let dictionaryLifetime = new AbortController()
   let learnedCycle = learningProgress(current.learning.addCount).cycle
   let importing = false
   const listeners = new Set<() => void>()
@@ -34,15 +35,22 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
 
   function publish(next: LibraryState, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
+    // Ordinary draft edits deep-clone settings. Equivalent providers must keep the active requests and cache.
+    const providers = next.settings.dictProviders
+    const previous = current.settings.dictProviders
+    const resetDictionary = change === 'replace' ||
+      (providers !== previous && JSON.stringify(providers) !== JSON.stringify(previous))
     current = next
     if (change === 'replace' || !next.learning.enabled) {
       learnedCycle = learningProgress(next.learning.addCount).cycle
     }
-    if (change === 'replace') {
-      const previous = lifetime
-      lifetime = new AbortController()
-      previous.abort()
-    }
+    // Abort handlers can read the session synchronously. Publish both new scopes first.
+    const oldLibrary = change === 'replace' ? lifetime : undefined
+    const oldDictionary = resetDictionary ? dictionaryLifetime : undefined
+    if (oldLibrary) lifetime = new AbortController()
+    if (oldDictionary) dictionaryLifetime = new AbortController()
+    oldLibrary?.abort()
+    oldDictionary?.abort()
     for (const listener of listeners) listener()
   }
 
@@ -126,6 +134,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   // Only these operations are published to UI consumers. Worker replies and subscriptions stay private to the provider.
   const actions = {
     get librarySignal() { return lifetime.signal },
+    get dictionarySignal() { return dictionaryLifetime.signal },
     getCurrentState: () => current,
     // A draft has no published snapshot yet. Keep a pending replacement from silently retargeting it.
     protectDraft() {

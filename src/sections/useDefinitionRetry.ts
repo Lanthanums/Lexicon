@@ -7,7 +7,7 @@ import type { Word } from '@/types'
 
 /** A word can appear in several cards or the list. They share one request and busy indicator. */
 export function useDefinitionRetry(notify: (title: string, undo: () => void) => void) {
-  const { state, librarySignal, managementTransaction } = useLibrary()
+  const { state, dictionarySignal, managementTransaction } = useLibrary()
   const requests = useRef(new Map<string, AbortController>())
   const [retrying, setRetrying] = useState<string[]>([])
 
@@ -22,16 +22,16 @@ export function useDefinitionRetry(notify: (title: string, undo: () => void) => 
       abortAll()
       setRetrying([])
     }
-    librarySignal.addEventListener('abort', onReplace)
+    dictionarySignal.addEventListener('abort', onReplace)
     return () => {
-      librarySignal.removeEventListener('abort', onReplace)
+      dictionarySignal.removeEventListener('abort', onReplace)
       abortAll()
     }
-  }, [librarySignal])
+  }, [dictionarySignal])
 
   async function retryWord(word: Word) {
     const pending = requests.current
-    if (pending.has(word.id) || librarySignal.aborted) return
+    if (pending.has(word.id) || dictionarySignal.aborted) return
     const controller = new AbortController()
     const { signal } = controller
     pending.set(word.id, controller)

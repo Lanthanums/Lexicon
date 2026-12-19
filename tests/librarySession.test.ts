@@ -296,3 +296,29 @@ test('an open draft blocks replacement even before publishing, independently of 
   assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'imported')
   assert.equal(saveBeforeImport.mock.callCount(), 1)
 })
+
+test('dictionary changes end only obsolete requests, identical edits keep the same scope', () => {
+  const { actions } = createLibrarySession(fixture(), feedback())
+  const { librarySignal, dictionarySignal } = actions
+  const { undo } = actions.managementTransaction(draft => { draft.words.a.gloss = 'edited' })
+  actions.setThreshold(.8)
+  actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: true })
+  assert.equal(actions.dictionarySignal, dictionarySignal)
+  actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: false })
+  const next = actions.dictionarySignal
+  assert.equal(dictionarySignal.aborted, true)
+  assert.equal(next.aborted, false)
+  assert.equal(librarySignal.aborted, false)
+  assert.equal(undo(), 'restored')
+  assert.equal(actions.getCurrentState().settings.dictProviders[0].enabled, false)
+  assert.equal(actions.dictionarySignal, next)
+  const seen: AbortSignal[] = []
+  librarySignal.addEventListener('abort', () => seen.push(actions.dictionarySignal))
+  next.addEventListener('abort', () => seen.push(actions.librarySignal))
+  actions.clearAll()
+  assert.equal(seen[0], actions.dictionarySignal)
+  assert.equal(seen[1], actions.librarySignal)
+  assert.equal(next.aborted, true)
+  assert.equal(librarySignal.aborted, true)
+  assert.equal(actions.dictionarySignal.aborted, false)
+})

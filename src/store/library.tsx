@@ -61,7 +61,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     }
   }, [state, persist, session])
 
-  const { librarySignal } = session.actions
+  const { librarySignal, dictionarySignal } = session.actions
   useEffect(() => {
     const job = session.prepareSuggestion()
     if (!job) return
@@ -82,7 +82,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     return () => worker?.terminate()
   }, [state.learning.addCount, state.learning.enabled, librarySignal, session])
 
-  const lookupWord = useMemo(() => createDictionaryLookup(librarySignal), [librarySignal])
+  const lookupWord = useMemo(() => createDictionaryLookup(dictionarySignal), [dictionarySignal])
   const api = useMemo(() => ({ state, ...session.actions, lookupWord }), [state, session, lookupWord])
   return <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
 }

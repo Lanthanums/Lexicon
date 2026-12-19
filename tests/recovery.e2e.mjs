@@ -324,3 +324,51 @@ await withBrowser(async (page, origin) => {
   assert.equal(await heading.innerText(), next)
 })
 console.log('Daily shuffle always excludes the word actually displayed after an import.')
+
+for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
+  await page.addInitScript(step => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({
+      words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] },
+    }))
+    const native = window.fetch.bind(window)
+    window.lookups = 0
+    window.fetch = (input, init) => {
+      const raw = new URL(String(input), location.href)
+      const url = raw.pathname === '/fwd' ? new URL(raw.searchParams.get('url')) : raw
+      const response = (phase, value) => {
+        if (step !== phase) return Promise.resolve(Response.json(value))
+        window.delayed = init.signal
+        return new Promise(resolve => {
+          window.finish = () => resolve(Response.json(value))
+        })
+      }
+      if (url.hostname === 'wordoftheday.freeapi.me') return response('article', { word: 'adapt', definition: 'adjust' })
+      if (url.hostname === 'example.invalid') {
+        window.lookups++
+        return response('lookup', { translation: '旧释义' })
+      }
+      return native(input, init)
+    }
+  }, stage)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.waitForFunction(() => window.finish)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('设置与备份').click()
+  await button('移除').click()
+  await button('移除').waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.finish())
+  await button('今日学习').click()
+  await button('重新查义').waitFor()
+  const result = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.startsWith('lexicon-daily-'))
+    return { requests: window.lookups, cancelled: window.delayed.aborted, meaning: key && JSON.parse(localStorage.getItem(key)).data?.gloss }
+  })
+  if (stage === 'lookup') assert.ok(result.cancelled)
+  assert.equal(result.requests, stage === 'article' ? 0 : 1)
+  assert.equal(result.meaning, undefined)
+  assert.equal(await button('加入词库').count(), 0)
+})
+console.log('Removing a provider stops both deferred and in-flight daily dictionary requests.')

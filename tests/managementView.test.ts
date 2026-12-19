@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, memberGroups, membershipsOf, memberCandidates, deriveManagementView, managementOrder, managementListing, sortManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, membershipsOf, memberCandidates, deriveManagementView, managementOrder, managementListing, sortManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -19,10 +19,13 @@ const state: LibraryState = {
 
 test('valid member counts derive both relationships without relying on legacy kind', () => {
   const view = deriveManagementView(state)
-  assert.equal(view.relations.a.shapeId, 'shape')
-  assert.deepEqual(view.relations.a.synonymIds, ['syn'])
-  assert.equal(view.relations.a.isolated, false)
-  assert.equal(view.relations.c.isolated, true)
+  assert.deepEqual(view.relations.a.map(group => group.id), ['shape', 'syn'])
+  assert.deepEqual(view.relations.c, [])
+  for (const [index, link] of view.relations.a.entries()) {
+    assert.equal(link, view.relations.b[index])
+    assert.ok(Object.isFrozen(link))
+    assert.equal(link.name, view.cards.find(card => card.kind === link.kind && card.id === link.id)?.name)
+  }
   assert.equal(view.cards.length, 3)
 })
 
@@ -105,12 +108,12 @@ test('member links retain overlapping senses in order, badges collapse only the 
   copy.synonymSets.second = { ...copy.synonymSets.syn, id: 'second' }
   copy.customSets = { custom: { ...copy.synonymSets.syn, id: 'custom' } }
   const { relations } = deriveManagementView(copy)
-  assert.deepEqual(memberGroups(relations.a), [
+  assert.deepEqual(relations.a.map(({ kind, id }) => ({ kind, id })), [
     { kind: 'shape', id: 'shape' }, { kind: 'synonym', id: 'syn' },
     { kind: 'synonym', id: 'second' }, { kind: 'custom', id: 'custom' },
   ])
   assert.deepEqual(membershipsOf(relations.a), ['shape', 'synonym', 'custom'])
-  assert.deepEqual(memberGroups(relations.c), [])
+  assert.deepEqual(relations.c, [])
   assert.deepEqual(membershipsOf(undefined), [])
 })
 

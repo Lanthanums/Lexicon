@@ -35,11 +35,10 @@ export function managementPage<T>(rows: readonly T[], requested: number) {
   return { page, pages, items: rows.slice(start, start + PAGE_SIZE) }
 }
 
-export interface WordRelations {
-  shapeId?: string
-  synonymIds: string[]
-  customId?: string
-  isolated: boolean
+interface GroupLink {
+  readonly kind: GroupKind
+  readonly id: string
+  readonly name: string
 }
 
 export interface ManagementCard {
@@ -53,7 +52,7 @@ export interface ManagementCard {
 
 export interface ManagementView {
   words: readonly WordSnapshot[]
-  relations: Record<string, WordRelations>
+  relations: Readonly<Record<string, readonly GroupLink[]>>
   cards: ManagementCard[]
 }
 
@@ -63,30 +62,24 @@ function latestAddedAt(words: WordSnapshot[]): number {
 
 export function deriveManagementView(state: RelationData): ManagementView {
   const allWords = Object.values(state.words)
-  const relations: Record<string, WordRelations> = Object.fromEntries(
-    allWords.map(word => [word.id, { isolated: true, synonymIds: [] }]),
-  )
+  const relations: Record<string, GroupLink[]> = Object.fromEntries(allWords.map(word => [word.id, []]))
   const cards: ManagementCard[] = []
   for (const kind of RELATION_KINDS) {
     for (const group of Object.values(relationTable(state, kind))) {
       const words = group.wordIds.map(id => state.words[id]).filter(Boolean)
       if (words.length < 2) continue
-      for (const word of words) {
-        const relation = relations[word.id]
-        relation.isolated = false
-        if (kind === 'shape') relation.shapeId = group.id
-        else if (kind === 'synonym') relation.synonymIds.push(group.id)
-        else relation.customId = group.id
-      }
-      const id = group.id
+      // The first link is the default editor target. Every member shares the same title and identity.
+      const { id } = group
+      const link = Object.freeze({ id, kind, name: groupTitle(state, { kind, id }) })
+      for (const word of words) relations[word.id].push(link)
       cards.push({
-        id, kind, words, name: groupTitle(state, { kind, id }), latestAddedAt: latestAddedAt(words),
+        ...link, words, latestAddedAt: latestAddedAt(words),
         ...(kind === 'shape' ? {} : { notes: userNotes(group.notes ?? '') }),
       })
     }
   }
   for (const word of allWords) {
-    if (!relations[word.id]?.isolated) continue
+    if (relations[word.id].length) continue
     cards.push({ id: word.id, kind: 'isolated', name: word.text, words: [word], latestAddedAt: word.addedAt })
   }
   return { words: allWords, relations, cards }
@@ -154,18 +147,9 @@ export function managementListing(
     : { view: rows.view, locate, ...managementPage(rows.items, page) } as const
 }
 
-// The first membership is the default editor target. Keep every synonym link,
-// but show the synonym badge only once, including in candidate rows.
-export function memberGroups(relation?: WordRelations) {
-  const refs: { kind: GroupKind; id: string }[] = []
-  if (relation?.shapeId) refs.push({ kind: 'shape', id: relation.shapeId })
-  for (const id of relation?.synonymIds ?? []) refs.push({ kind: 'synonym', id })
-  if (relation?.customId) refs.push({ kind: 'custom', id: relation.customId })
-  return refs
-}
-
-export function membershipsOf(relation?: WordRelations): GroupKind[] {
-  return [...new Set(memberGroups(relation).map(ref => ref.kind))]
+// Keep overlapping synonym links in the index but show their badge only once.
+export function membershipsOf(groups: readonly GroupLink[] = []): GroupKind[] {
+  return [...new Set(groups.map(group => group.kind))]
 }
 
 const CANDIDATE_LIMIT = 80
@@ -198,15 +182,11 @@ export function memberCandidates(
 // Build only while a query is active. Normalise group names and glosses once
 // per library snapshot, preserving the original substring and sort semantics.
 export function createManagementSearch(view: ManagementView) {
-  const namesByWord = new Map<string, string>()
-  for (const card of view.cards) {
-    if (card.kind === 'isolated') continue
-    for (const word of card.words) namesByWord.set(word.id, (namesByWord.get(word.id) ?? '') + ' ' + card.name)
-  }
-  const rows = view.words.map(word => ({
-    word,
-    text: `${word.text} ${word.gloss} ${word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')} ${namesByWord.get(word.id) ?? ''}`.toLocaleLowerCase(),
-  }))
+  const rows = view.words.map(word => {
+    const names = view.relations[word.id].map(group => ' ' + group.name).join('')
+    const senses = word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')
+    return { word, text: `${word.text} ${word.gloss} ${senses} ${names}`.toLocaleLowerCase() }
+  })
   return (query: string): WordSnapshot[] => {
     const q = query.trim().toLocaleLowerCase()
     if (!q) return []

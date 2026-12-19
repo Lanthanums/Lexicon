@@ -27,7 +27,7 @@ test('removing the first member cannot overwrite the group that grew from its si
  const after = normalizeState(reconcileRelations(draft))
  assert.deepEqual(after.groups[id], {...before.groups[id], kind:'confusable', wordIds:['b','c']})
  assert.notEqual(after.words.a.groupId, id)
- assert.equal(deriveManagementView(after).relations.a.isolated, true)
+ assert.equal(deriveManagementView(after).relations.a.length, 0)
  assert.deepEqual(after.stats.a, before.stats.a)
  assert.deepEqual(undoPatch(before, after, after).groups[id].wordIds, ['a','b','c'])
 })
@@ -43,7 +43,7 @@ test('two isolated words create the selected group, can be edited, and can be un
  assert.deepEqual(edited.synonymSets[result.id].wordIds,['y','x'])
  assert.deepEqual(after.stats,before.stats)
  const restored=undoPatch(before,after,after)
- assert.equal(deriveManagementView(restored).relations.x.isolated,true)
+ assert.equal(deriveManagementView(restored).relations.x.length,0)
  assert.equal(Object.keys(restored.customSets!).length,0)
 })
 
@@ -85,17 +85,17 @@ test('dragging one word between shape and synonym cards preserves the source rel
  assert.equal(Object.keys(s.customSets!).length,0)
  const view=deriveManagementView(normalizeState(s))
  for (const id of ['a','d']){
-  assert.equal(view.relations[id].shapeId,shape.id)
-  assert.deepEqual(view.relations[id].synonymIds,[near.id])
+  assert.deepEqual(view.relations[id].map(({kind,id}) => ({kind,id})), [shapeRef, nearRef])
  }
 })
 
 test('same word can hold one of all three relationships; reassigning preserves the others and manual order',()=>{
  const s=fixture(),shape=saveGroup(s,{kind:'shape'},{name:'shape',notes:'',wordIds:['b','a']}),near=saveGroup(s,{kind:'synonym'},{name:'near',notes:'',wordIds:['a','c']}),custom=saveGroup(s,{kind:'custom'},{name:'theme',notes:'',wordIds:['a','d']})
- let rel=deriveManagementView(s).relations.a;assert.equal(rel.shapeId,shape.id);assert.deepEqual(rel.synonymIds,[near.id]);assert.equal(rel.customId,custom.id);assert.equal(rel.isolated,false)
+ const links = () => deriveManagementView(s).relations.a.map(({ kind, id }) => ({ kind, id }))
+ assert.deepEqual(links(), [shape, near, custom])
  const next=saveGroup(s,{kind:'custom'},{name:'new',notes:'',wordIds:['e','a']})
- rel=deriveManagementView(s).relations.a;assert.equal(rel.customId,next.id);assert.equal(rel.shapeId,shape.id);assert.deepEqual(rel.synonymIds,[near.id])
- assert.deepEqual(s.customSets![next.id].wordIds,['e','a']);assert.equal(deriveManagementView(s).relations.d.isolated,true)
+ assert.deepEqual(links(), [shape, near, next])
+ assert.deepEqual(s.customSets![next.id].wordIds,['e','a']);assert.equal(deriveManagementView(s).relations.d.length,0)
 })
 
 test('editing, dragging and removing a shared word affects only the selected synonym groups', () => {
@@ -110,7 +110,7 @@ test('editing, dragging and removing a shared word affects only the selected syn
  removeGroupMember(state,c,'d')
  const saved = reconcileRelations(state)
  assert.deepEqual(saved.synonymSets[c.id].wordIds,['x','f'])
- assert.deepEqual(deriveManagementView(saved).relations.d.synonymIds,[a.id,b.id])
+ assert.deepEqual(deriveManagementView(saved).relations.d.filter(link => link.kind === 'synonym').map(link => link.id),[a.id,b.id])
 })
 
 test('invalid targets never partially mutate a draft; normalized custom data retains notes and ordering',()=>{

@@ -8,7 +8,8 @@ import type {LibraryState} from '../src/types/index'
 const fixture=():LibraryState=>({words:{a:{id:'a',text:'calm',gloss:'平静',meanings:[],groupId:'g',addedAt:1,source:'manual'},b:{id:'b',text:'balm',gloss:'膏',meanings:[],groupId:'g',addedAt:2,source:'manual'},c:{id:'c',text:'serene',gloss:'宁静',meanings:[],groupId:'c',addedAt:3,source:'manual'}},groups:{g:{id:'g',wordIds:['a','b'],manual:true,createdAt:1},c:{id:'c',wordIds:['c'],kind:'single',manual:false,createdAt:3}},synonymSets:{s:{id:'s',name:'平静',notes:'原始笔记',wordIds:['a','c'],createdAt:1}},stats:{},settings:{threshold:.7,dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]},activity:{}})
 test('dual membership is one shape and one synonym; list deduplicates and synonyms are not isolated',()=>{
  const state=reconcileRelations(fixture()), view=deriveManagementView(state)
- assert.equal(view.relations.a.shapeId,'g');assert.deepEqual(view.relations.a.synonymIds,['s']);assert.equal(view.relations.c.isolated,false)
+ assert.deepEqual(view.relations.a.map(link => [link.kind, link.id]), [['shape', 'g'], ['synonym', 's']])
+ assert.deepEqual(view.relations.c.map(link => link.kind), ['synonym'])
  assert.equal(managementWords(view.cards,'az').length,3)
 })
 test('overlapping groups and historical archives survive opening older snapshots and exporting again',()=>{
@@ -17,7 +18,7 @@ test('overlapping groups and historical archives survive opening older snapshots
  const migrated=normalizeState(JSON.parse(JSON.stringify(state)))
  assert.deepEqual(migrated.synonymSets,state.synonymSets)
  assert.deepEqual(migrated.relationArchive,state.relationArchive)
- assert.deepEqual(deriveManagementView(migrated).relations.a.synonymIds,['s','second'])
+ assert.deepEqual(deriveManagementView(migrated).relations.a.filter(link => link.kind === 'synonym').map(link => link.id),['s','second'])
  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(migrated))),migrated)
 })
 test('undo restores deleted relations and preserves unrelated later additions; rejects conflicting later edits',()=>{
@@ -36,7 +37,7 @@ test('conflicting deletion undo can recover the word independently without repla
  current.groups.g.wordIds=['b','c'];delete current.groups.c;current.words.c.groupId='g';current.synonymSets={}
  const recovered=reconcileRelations(restoreDeletedWord(before,current,'a'))
  assert.deepEqual(recovered.groups.g.wordIds,['b','c']);assert.deepEqual(recovered.stats.a,before.stats.a)
- assert.equal(recovered.words.a.gloss,'平静');assert.equal(deriveManagementView(recovered).relations.a.isolated,true)
+ assert.equal(recovered.words.a.gloss,'平静');assert.equal(deriveManagementView(recovered).relations.a.length,0)
  assert.throws(()=>restoreDeletedWord(before,recovered,'a'))
 })
 

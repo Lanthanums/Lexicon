@@ -69,8 +69,11 @@ test('successive entries create both relations in either order at the default th
    }
    const view = deriveManagementView(state)
    assert.deepEqual(view.cards.map(card=>card.kind).sort(),['shape','synonym'])
-   assert.equal(view.relations.lethal.shapeId,view.relations.leather.shapeId)
-   assert.deepEqual(view.relations.lethal.synonymIds,view.relations.fatal.synonymIds)
+   const [shape, synonym] = view.relations.lethal
+   assert.equal(shape.kind, 'shape')
+   assert.equal(synonym.kind, 'synonym')
+   assert.ok(view.relations.leather.includes(shape))
+   assert.ok(view.relations.fatal.includes(synonym))
    assert.match(Object.values(state.synonymSets)[0].provenance!,/00996879-a~00997235-s/)
  }
  assert.ok(similarityScore(prepareSpelling({text:'lethal'}), prepareSpelling({text:'leather'})) >= .7)
@@ -121,7 +124,7 @@ test('one entry joins all compatible groups and creates separate groups for unco
  assert.deepEqual(saved.synonymSets['near-bank-2'].wordIds,['depend','bank'])
  assert.equal(saved.synonymSets.money.notes,'原笔记')
  assert.equal(saved.activity['2026-11-15'].added,1)
- assert.equal(deriveManagementView(saved).relations.bank.synonymIds.length,5)
+ assert.equal(deriveManagementView(saved).relations.bank.filter(group => group.kind === 'synonym').length,5)
 })
 
 test('verified mode skips the network when the library has no offline candidate', async t => {

@@ -20,7 +20,7 @@ import {
   removeDraftMember, restoreDraftMember, saveManagementEdits, type WordEdit,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
-import { memberCandidates, membershipsOf, type WordRelations } from '@/lib/managementView'
+import { memberCandidates, membershipsOf, type ManagementView } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
 import type { RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
@@ -57,7 +57,7 @@ export type ManagementEditorTarget = RelationTarget
 
 interface ManagementEditorProps {
   target: ManagementEditorTarget
-  relations: Readonly<Record<string, WordRelations>>
+  relations: ManagementView['relations']
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
   focusWordId?: string

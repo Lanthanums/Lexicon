@@ -10,14 +10,14 @@ import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type WordSnapshot} from '@/types'
 import {
   changeFilters, RELATION_FILTERS, managementOrder, managementListing, managementPage,
-  memberGroups, membershipsOf, deriveManagementView, managementWords, createManagementSearch,
+  membershipsOf, deriveManagementView, managementWords, createManagementSearch,
   sortManagementCards, type ManagementView, type ManagementCard, type ManagementFilters,
   type ManagementSort, type RelationFilter, type ManagementPageRequest, type WordLocation,
 } from '@/lib/managementView'
 import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
 import {useDefinitionRetry} from './useDefinitionRetry'
-import {RELATION_LABELS,cardHeading,groupTitle} from '@/lib/groupNames'
+import {RELATION_LABELS,cardHeading} from '@/lib/groupNames'
 import {RelationTag} from './RelationTag'
 import { useManagementDrag } from './useManagementDrag'
 import UnifiedEntry from '@/sections/UnifiedEntry'
@@ -269,10 +269,10 @@ export default function Management({practice,active=true,locateRequest}:{practic
     <MasteryControl value={state.stats[word.id]?.level??0}/>
    </div>
    <CollapsibleGloss text={word.gloss} className="mt-2"/>
-   {!card&&!relation?.isolated&&<div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-    {memberGroups(relation).map(group=><button key={key(group)} type="button" onClick={()=>locateWord(word.id,group)}
+   {!card && relation.length > 0&&<div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+    {relation.map(group=><button key={key(group)} type="button" onClick={()=>locateWord(word.id,group)}
       className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline">
-      {groupTitle(state,group)}
+      {group.name}
     </button>)}
    </div>}
   </div>
@@ -380,7 +380,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
      {...dropProps(ref)}>
      <div className="min-w-0 flex-1">{wordBody(word)}</div>
      {needsDefinitionRetry(word)&&retryButton([word])}
-     <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(memberGroups(model.relations[word.id])[0] ?? { kind: 'isolated', id: word.id })}}><Pencil/></Button>
+     <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(model.relations[word.id][0] ?? { kind: 'isolated', id: word.id })}}><Pencil/></Button>
      {dropOverlay(ref)}
     </div>
    })}
@@ -408,7 +408,6 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
  model:ManagementView
  locateWord:(id:string,group?:GroupRef)=>void
 }){
- const {state}=useLibrary()
  const [query,setQuery]=useState('')
  const [resultPage,setResultPage]=useState(0)
  const searchInput=useRef<HTMLInputElement>(null)
@@ -463,13 +462,14 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
     {query.trim()&&!pending&&<div ref={searchList} className="search-results" onKeyDown={searchKeys}>
      {!results.length ? <p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p> :
       <ul className="space-y-1">{matches.items.map(word=>{
-       const groups=memberGroups(model.relations[word.id]).map(ref=>({ref,title:groupTitle(state,ref)}))
-       const matching=groups.find(group=>group.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-       const groupText=groups.map(group=>group.title).join(' · ')
-       const groupOnly=matching&&![word.text,word.gloss].some(value=>value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+       const groups = model.relations[word.id]
+       const needle = query.trim().toLocaleLowerCase()
+       const matching = groups.find(group => group.name.toLocaleLowerCase().includes(needle))
+       const groupText = groups.map(group => group.name).join(' · ')
+       const groupOnly = matching && ![word.text, word.gloss].some(value => value.toLocaleLowerCase().includes(needle))
        return <li key={word.id}>
         <button data-search-result className="w-full min-w-0 text-left"
-         onClick={()=>locateWord(word.id,matching?.ref)}>
+         onClick={()=>locateWord(word.id,matching)}>
          <span className="font-word text-lg"><Highlight text={word.text} query={query}/></span>
          <span className="mt-1 block break-words font-word text-sm text-muted-foreground"><Highlight text={excerpt(word.gloss,query)} query={query}/></span>
          {groups.length>0&&<span className="mt-1 block break-words text-sm text-muted-foreground">{groupOnly?<Highlight text={groupText} query={query}/>:groupText}</span>}

@@ -6,7 +6,7 @@
  */
 
 /** Groups of four or more need ceil(80%) correct words; groups of 1–3 need all. */
-export const SYNONYM_PASS_RATIO = 0.8
+const SYNONYM_PASS_RATIO = 0.8
 
 export type SynonymVerdict = 'correct' | 'missing' | 'wrong'
 
@@ -15,7 +15,7 @@ export interface SynonymMember {
   text: string
 }
 
-export interface SynonymEntry {
+interface SynonymEntry {
   wordId: string
   /** the member word as stored in the library */
   expected: string
@@ -237,7 +237,7 @@ export function synonymWordResults(
 
 export const SPELL_HINT_LIMIT = 3
 
-export interface SpellHintView {
+interface SpellHintView {
   level: number
   /** false when the word has no phonetic entry (or it is whitespace) */
   phoneticAvailable: boolean

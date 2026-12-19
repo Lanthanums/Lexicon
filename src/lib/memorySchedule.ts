@@ -40,7 +40,7 @@ export function reviewTier(stat?: WordStats, now = Date.now()): number {
   return (reviewDueAt(stat) ?? now) <= now ? 0 : 2
 }
 
-export function reviewWeight(stat?: WordStats, now = Date.now()): number {
+function reviewWeight(stat?: WordStats, now = Date.now()): number {
   return 1 + (1 - recallProbability(stat, now)) * 12 + (stat?.lastResult === false ? 3 : 0)
 }
 

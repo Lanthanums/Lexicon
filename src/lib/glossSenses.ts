@@ -29,7 +29,7 @@ export function splitSenses(text: string): string[] {
   return senses.map(sense => sense.replace(/[。.]+$/, '')).filter(Boolean)
 }
 
-export interface SenseGroup { pos?: string; senses: string[] }
+interface SenseGroup { pos?: string; senses: string[] }
 
 const senseKey = (sense: string) => sense.replace(/[\s，,。.]/g, '')
 

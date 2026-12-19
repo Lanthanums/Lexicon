@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/components/ui/classNames'
 import './management-editor.css'
 
-export interface MasteryControlProps {
+interface MasteryControlProps {
   /** Current mastery, 0–5. Out-of-range values are clamped for display. */
   value: number
   /** Read-only walkthrough animation. Never forwarded to onChange. */

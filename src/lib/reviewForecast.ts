@@ -13,7 +13,7 @@ import type { WordStats } from '../types/index'
 
 export type MasteryBand = 'unfamiliar' | 'vague' | 'mastered' | 'familiar'
 
-export interface MasteryDistribution {
+interface MasteryDistribution {
   /** level 0 — includes words that have never been studied */
   unfamiliar: number
   /** levels 1–2 */
@@ -56,13 +56,13 @@ export interface ReviewForecast {
   assumption: string
 }
 
-export interface ForecastOptions {
+interface ForecastOptions {
   now?: number
   /** 1–14, defaults to 7 */
   days?: number
 }
 
-export function masteryBandOf(level: number | undefined): MasteryBand {
+function masteryBandOf(level: number | undefined): MasteryBand {
   const value = clampMasteryLevel(level)
   if (value <= 0) return 'unfamiliar'
   if (value <= 2) return 'vague'
@@ -117,7 +117,7 @@ function labelFor(timestamp: number, today: number): string {
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-export const FORECAST_ASSUMPTION =
+const FORECAST_ASSUMPTION =
   '推演假设：按现有到期计划复习且全部答对，不新增词。没有复习计划的词保持原等级；曲线反映调度规则，不代表真实记忆保持率。'
 
 export function buildReviewForecast(

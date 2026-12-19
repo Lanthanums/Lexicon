@@ -3,7 +3,7 @@ import { useManagementConfirmation, type ManagementUndo } from './managementFeed
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export interface ConfirmManagementProps {
+interface ConfirmManagementProps {
   children: ReactNode
   title: string
   successMessage: string

@@ -55,7 +55,7 @@ import './management-editor.css'
 
 export type ManagementEditorTarget = RelationTarget
 
-export interface ManagementEditorProps {
+interface ManagementEditorProps {
   target: ManagementEditorTarget
   relations: Readonly<Record<string, WordRelations>>
   onClose: () => void

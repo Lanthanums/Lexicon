@@ -138,4 +138,4 @@ export interface ArchivedRelation extends SynonymSet {
   kind?: GroupKind
 }
 
-export type CustomSet = SynonymSet
+type CustomSet = SynonymSet

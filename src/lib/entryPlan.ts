@@ -12,7 +12,7 @@ function matchingTerms(sense: SynonymSense, lemma: string, known: { has(term: st
 }
 
 interface ShapeOption { id: string; score: number }
-export interface NearOption {
+interface NearOption {
   ids: string[]
   groupId?: string
   note: string

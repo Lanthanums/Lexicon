@@ -9,7 +9,7 @@ import { senseGroups } from '@/lib/glossSenses'
  */
 
 /** Leading register or domain labels such as （法律） or <正式> are set quieter. */
-export function Sense({ text }: { text: string }) {
+function Sense({ text }: { text: string }) {
   const match = text.match(/^((?:[（(<〈【][^）)>〉】]*[）)>〉】]\s*)+)(.+)$/)
   if (!match) return <>{text}</>
   return <><span className="quiz-sense-label">{match[1]}</span>{match[2]}</>

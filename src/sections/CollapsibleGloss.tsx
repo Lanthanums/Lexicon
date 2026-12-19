@@ -10,7 +10,7 @@ function measureAll() {
   measurements.forEach(measure => measure())
 }
 
-export interface CollapsibleGlossProps {
+interface CollapsibleGlossProps {
   /** Gloss text. An empty value shows a quiet placeholder. */
   text: string
   className?: string

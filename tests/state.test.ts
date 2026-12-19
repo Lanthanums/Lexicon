@@ -2,7 +2,7 @@ import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { createGuideLibrary } from '../src/sections/tutorial'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { normalizeState } from '../src/lib/state'
+import { migrateLibrary, normalizeState } from '../src/lib/state'
 const legacy = { words: { a: { id: 'a', text: 'accept', gloss: '接受', meanings: [], groupId: 'g', addedAt: 1, source: 'manual' } }, groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: { a: { correct: 2, wrong: 1, level: 1, lastSeen: 123 } } }
 test('legacy backup keeps IDs, definitions, group links and review history', () => {
   const result = normalizeState(legacy)
@@ -53,8 +53,7 @@ test('invalid relation archives are rejected without discarding data', () => {
   assert.throws(() => normalizeState({ ...legacy, relationArchive: {} }), /关系归档/)
 })
 
-test('opening a library clears automatic titles that an older editor stored as names', async () => {
-  const { migrateLibrary } = await import('../src/lib/state')
+test('opening a library clears automatic titles that an older editor stored as names', () => {
   const word = (id: string) => ({ id, text: id, gloss: id, meanings: [], groupId: 'g', addedAt: 1, source: 'manual' as const })
   const words = Object.fromEntries(['bustle', 'bristle', 'rustle', 'prop'].map(id => [id, word(id)]))
   const state = migrateLibrary({

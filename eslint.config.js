@@ -5,6 +5,17 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+// An added renderer module inherits the restrictions unless it owns an explicit capability.
+const effects = ['fetch', 'Worker', 'localStorage', 'sessionStorage']
+const platformOwners = [
+  ['src/platform/lexicalTransport.ts', 'fetch'],
+  ['src/platform/libraryWorkers.ts', 'Worker'],
+  ['src/platform/{preferences,dailyWord,librarySnapshots}.ts', 'localStorage'],
+]
+function restrictGlobals(blocked) {
+  return { 'no-restricted-globals': ['error', { globals: blocked, checkGlobalObject: true }] }
+}
+
 export default defineConfig([
   globalIgnores(['dist', 'release', 'verification', 'coverage', 'playwright-report', 'test-results']),
   {
@@ -17,7 +28,7 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,tsx,mts,cts}'],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -30,29 +41,19 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/{lib,types}/**/*.{ts,tsx}', 'src/store/librarySession.ts'],
-    rules: {
-      'no-restricted-globals': ['error', {
-        globals: ['window', 'document', 'navigator', 'self', 'Worker', 'localStorage', 'sessionStorage', 'fetch'],
-        checkGlobalObject: true,
-      }],
-    },
+    files: ['src/**/*.{ts,tsx,mts,cts}'],
+    rules: restrictGlobals(effects),
   },
   {
-    files: ['src/*.{ts,tsx}', 'src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}'],
-    ignores: ['src/store/librarySession.ts'],
-    rules: {
-      'no-restricted-globals': ['error', {
-        globals: ['Worker', 'fetch', 'localStorage', 'sessionStorage'], checkGlobalObject: true,
-      }],
-    },
+    files: ['src/{lib,types}/**/*.{ts,tsx,mts,cts}', 'src/store/librarySession.ts'],
+    rules: restrictGlobals([...effects, 'window', 'document', 'navigator', 'self']),
   },
+  ...platformOwners.map(([file, allowed]) => ({
+    files: [file],
+    rules: restrictGlobals(effects.filter(name => name !== allowed)),
+  })),
   {
-    files: ['src/platform/dictionary/**/*.ts', 'src/platform/{dailyWord,dictionary,synonyms}.ts'],
-    rules: { 'no-restricted-globals': ['error', { globals: ['fetch'], checkGlobalObject: true }] },
-  },
-  {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx,mts,cts}'],
     ignores: ['src/hooks/useReducedMotion.ts', 'src/platform/preferences.ts'],
     rules: {
       'no-restricted-syntax': ['error', {
@@ -62,7 +63,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx,mts,cts}'],
     ignores: ['src/platform/desktop.ts'],
     rules: {
       'no-restricted-properties': ['error', {

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { ESLint } from 'eslint'
 
 test('the application graph follows all entrypoints, then rejects disconnected cycles and layer violations', t => {
   // Use the project's installed parser versions. No generated file is placed in the application tree.
@@ -115,6 +116,38 @@ test('project guides link to live documents, modules and npm commands', () => {
     for (const [, ref] of text.matchAll(/`((?:[\w.-]+\/)+[\w.-]+\.(?:[cm]?[jt]sx?|css|yml|json))`/g)) {
       if (ref.startsWith('backups/')) continue
       assert.ok(existsSync(path.join(root, ref)) || existsSync(path.join(root, 'src', ref)), guide + ' cites ' + ref)
+    }
+  }
+})
+
+test('new features and adapters must go through the platform owners for effects', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const attempts = [
+    ['fetch', "fetch('url')"],
+    ['fetch', "window.fetch('url')"],
+    ['fetch', "self.fetch('url')"],
+    ['worker', "new Worker('file')"],
+    ['worker', "new globalThis.Worker('file')"],
+    ['storage', "localStorage.getItem('key')"],
+    ['session', 'window.sessionStorage.clear()'],
+    ['bridge', 'window.lexicon?.openDataFolder()'],
+  ]
+  const text = attempts.map(([, code]) => code).join('\n')
+  for (const [filePath, allowed] of [
+    ['src/platform/futureProvider.ts', 'none'],
+    ['src/pages/Future.tsx', 'none'],
+    ['src/platform/new.mts', 'none'],
+    ['src/platform/lexicalTransport.ts', 'fetch'],
+    ['src/platform/libraryWorkers.ts', 'worker'],
+    ['src/platform/desktop.ts', 'bridge'],
+    ['src/platform/preferences.ts', 'storage'],
+    ['src/platform/dailyWord.ts', 'storage'],
+    ['src/platform/librarySnapshots.ts', 'storage'],
+  ]) {
+    const [report] = await lint.lintText(text, { filePath })
+    const blocked = new Set(report.messages.filter(m => m.ruleId?.startsWith('no-restricted-')).map(m => m.line))
+    for (const [index, [capability, code]] of attempts.entries()) {
+      assert.equal(blocked.has(index + 1), capability !== allowed, `${filePath} tried ${code}`)
     }
   }
 })

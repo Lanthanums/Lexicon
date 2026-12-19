@@ -199,3 +199,25 @@ export function migrateLibrary(state: LibraryState): LibraryState {
   }
   return state
 }
+
+/** Manual imports and automatic recovery accept the same historical formats. */
+export function decodeLibrary(raw: string) {
+  const data = JSON.parse(raw) as { snapshotAt?: unknown }
+  const state = migrateLibrary(normalizeState(data))
+  const at = data.snapshotAt
+  const snapshotAt = typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? at : 0
+  return { state, snapshotAt }
+}
+
+function tryDecode(raw: string | null | undefined) {
+  if (!raw) return undefined
+  try { return decodeLibrary(raw) } catch { return undefined }
+}
+
+// Prefer the first valid copy on ties. The storage adapter supplies its mirror first.
+export function chooseSnapshot(first: string | null | undefined, second: string | null) {
+  const primary = tryDecode(first)
+  if (first === second) return primary
+  const candidate = tryDecode(second)
+  return candidate && (!primary || candidate.snapshotAt > primary.snapshotAt) ? candidate : primary
+}

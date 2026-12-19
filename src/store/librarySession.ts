@@ -3,14 +3,18 @@ import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSug
 import { emptyLibrary } from '@/lib/libraryDefaults'
 import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
-import { decodeLibrary } from '@/platform/decodeSnapshot'
-import type { librarySnapshots } from '@/platform/librarySnapshots'
+import { decodeLibrary } from '@/lib/state'
 import type { LibraryState, Settings } from '@/types'
 
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed' | 'rollback-failed'
 
-type Recovery = Pick<typeof librarySnapshots, 'loadBeforeImport' | 'saveBeforeImport' | 'importFits'>
+interface Recovery {
+  importFits(state: LibraryState): boolean
+  loadBeforeImport(): Promise<string | null>
+  saveBeforeImport(state: LibraryState, stillCurrent: () => boolean): Promise<'saved' | 'failed' | 'stale' | 'rollback-failed'>
+}
+
 interface Feedback {
   undone(recovered: boolean): void
   undoFailed(error: unknown): void

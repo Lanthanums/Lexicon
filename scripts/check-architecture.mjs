@@ -43,6 +43,7 @@ function layerOf(file) {
   return folder === 'src' ? (child ? subfolder : 'shell') : folder
 }
 
+const session = 'src/store/librarySession.ts'
 const uiPackage = /^(?:@radix-ui\/|react(?:-|$)|sonner$|recharts$|reicon-react$|lucide-react$|clsx$|tailwind-merge$|class-variance-authority$|@fontsource)/
 
 function checkPackage(file, specifier) {
@@ -54,7 +55,7 @@ function checkPackage(file, specifier) {
     if (specifier === 'electron' && entries.includes(file)) return
     if (file !== 'electron/preload.cjs' && isBuiltin(specifier)) return
   } else if (!isBuiltin(specifier) && pkg !== 'electron' && packages.has(pkg)) {
-    const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === 'src/store/librarySession.ts'
+    const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === session
     if (outsideUI && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
       failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
     } else if (pkg === 'reicon-react' && file !== 'src/components/ui/icons.tsx') {
@@ -92,7 +93,8 @@ function add(file, specifier) {
   graph.get(name).add(target)
   const other = layerOf(target)
   const restrictedStyle = target.endsWith('.css') && ['types', 'lib', 'platform', 'store'].includes(layer)
-  if (restrictedStyle || entries.includes(target) || name === 'electron/preload.cjs' ||
+  const outsideSession = name === session && !['lib', 'types'].includes(other)
+  if (restrictedStyle || outsideSession || entries.includes(target) || name === 'electron/preload.cjs' ||
       (layer !== other && !layers[layer]?.includes(other))) {
     failures.push(`${name} may not depend on ${target}`)
   }

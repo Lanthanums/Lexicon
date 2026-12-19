@@ -1,4 +1,4 @@
-import { decodeLibrary } from '../src/platform/decodeSnapshot'
+import { decodeLibrary } from '../src/lib/state'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLibrarySnapshots, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'

@@ -1,15 +1,15 @@
-import type { GroupKind, LibraryState, Word, WordMeaning } from '../types'
+import type { GroupKind, LibrarySnapshot, LibraryState, WordSnapshot, WordMeaning } from '../types'
 import { editableName, userNotes } from './groupNames'
 import { saveGroup } from './grouping'
 import { rateMastery } from './memorySchedule'
 import { readRelation, type RelationTarget } from './relations'
 
-export type WordEdit = Required<Pick<Word, 'gloss' | 'phonetic' | 'usageNote' | 'example'>> & {
+export type WordEdit = Required<Pick<WordSnapshot, 'gloss' | 'phonetic' | 'usageNote' | 'example'>> & {
   // Keep slots stable until save so removing a row never retargets other edits or pending undos.
   meanings: readonly (WordMeaning | null)[]
 }
 
-export function editableWord(word: Word): WordEdit {
+export function editableWord(word: WordSnapshot): WordEdit {
   return {
     gloss: word.gloss,
     phonetic: word.phonetic ?? '',
@@ -35,7 +35,7 @@ interface EditorDraft extends GroupFields {
   mastery: Record<string, number>
 }
 
-export function openManagementDraft(state: LibraryState, target: RelationTarget): EditorDraft {
+export function openManagementDraft(state: LibrarySnapshot, target: RelationTarget): EditorDraft {
   const group = readRelation(state, target)
   const fields: GroupFields = {
     name: editableName(group),
@@ -50,7 +50,7 @@ export function openManagementDraft(state: LibraryState, target: RelationTarget)
 }
 
 /** A newly created relation requires two members. An existing workspace can fall back to editing its last word. */
-export function inspectManagementDraft(state: LibraryState, draft: EditorDraft) {
+export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraft) {
   const { target, initial, ids, baselineIds, ownMembershipChange } = draft
   const sourceGroup = readRelation(state, target)
   const sourceMissing = target.kind === 'isolated'
@@ -75,7 +75,7 @@ function discardWordFields(draft: EditorDraft, removed: string[]) {
   return { edits, mastery }
 }
 
-export function pruneMissingWords(draft: EditorDraft, words: LibraryState['words']): EditorDraft {
+export function pruneMissingWords(draft: EditorDraft, words: LibrarySnapshot['words']): EditorDraft {
   const missing = draft.ids.filter(id => !words[id])
   if (!missing.length) return draft
   return { ...draft, ids: draft.ids.filter(id => !!words[id]), ...discardWordFields(draft, missing) }

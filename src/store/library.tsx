@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { learnThreshold } from '@/platform/libraryWorkers'
 import { createDictionary } from '@/platform/dictionary'
 import { librarySnapshots } from '@/platform/librarySnapshots'
-import type { LibraryState } from '@/types'
+import type { LibrarySnapshot, LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
 import { createLibrarySession } from './librarySession'
 
@@ -31,7 +31,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   const [session] = useState(() => createLibrarySession(initialState, feedback, persist ? librarySnapshots : undefined))
   const state = useSyncExternalStore(session.subscribe, session.actions.getCurrentState)
   const latestSnapshotAt = useRef(snapshotAt)
-  const lastFlush = useRef<LibraryState | null>(preserveUnreadable ? state : null)
+  const lastFlush = useRef<LibrarySnapshot | null>(preserveUnreadable ? state : null)
 
   useEffect(() => {
     if (warnUnreadable) toast.error('未能读取词库，请在设置中检查备份。', { id: 'load-error', duration: 15000 })

@@ -1,4 +1,4 @@
-import type { GroupKind, GroupRef, LibraryState, SynonymSet, Word } from '../types/index'
+import type { GroupKind, GroupRef, LibrarySnapshot, SynonymSet, WordSnapshot } from '../types/index'
 import { readRelation, type RelationData } from './relations'
 
 export const RELATION_LABELS: Record<GroupRef['kind'], string> = {
@@ -55,7 +55,7 @@ export function cardHeading(group: NamedGroup | undefined, title: string): strin
   return group?.name?.trim() && !automaticName(group) ? titleWithoutKind(title) : ''
 }
 
-export function firstCoreGloss(words: Word[]): string {
+export function firstCoreGloss(words: WordSnapshot[]): string {
   for (const word of words) {
     const label = coreGloss(word.gloss)
     if (label) return label
@@ -63,14 +63,14 @@ export function firstCoreGloss(words: Word[]): string {
   return ''
 }
 
-export function synonymName(name: string, words: Word[], nameSource?: SynonymSet['nameSource']): string {
+export function synonymName(name: string, words: WordSnapshot[], nameSource?: SynonymSet['nameSource']): string {
   const bare = unprefix(name).replace(LEGACY_SYNONYM_SUFFIX, '').trim()
   const label = automaticName({ name, nameSource }) ? coreGloss(bare) : bare
   return RELATION_LABELS.synonym + ' · ' + (label || firstCoreGloss(words) || '未命名')
 }
 
 /** Writes historically strip fewer prefixes than display. Keep user text in stored records. */
-export function storedGroupName(state: LibraryState, kind: GroupKind, ids: string[], source: NamedGroup): string {
+export function storedGroupName(state: LibrarySnapshot, kind: GroupKind, ids: string[], source: NamedGroup): string {
   const fallback = () => kind === 'synonym' ? firstCoreGloss(ids.map(id => state.words[id])) || '未命名' : ''
   const raw = source.name?.trim()
   const derived = raw
@@ -79,7 +79,7 @@ export function storedGroupName(state: LibraryState, kind: GroupKind, ids: strin
   return source.nameSource === 'auto' && source.name ? coreGloss(derived) || fallback() : derived
 }
 
-export function memberPreview(words: Word[]): string {
+export function memberPreview(words: WordSnapshot[]): string {
   return words.slice(0, 3).map(word => word.text).join(' / ') + (words.length > 3 ? ' …' : '')
 }
 

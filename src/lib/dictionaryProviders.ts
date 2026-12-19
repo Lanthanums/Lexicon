@@ -54,7 +54,7 @@ export type DictionaryChange =
   | { type: 'prefer'; id: string }
 
 /** Provider order is persisted. A newly configured service precedes the slow fallback. */
-export function changeProviders(providers: DictProviderConfig[], change: DictionaryChange): DictProviderConfig[] {
+export function changeProviders(providers: readonly DictProviderConfig[], change: DictionaryChange): readonly DictProviderConfig[] {
   function insert(provider: DictProviderConfig) {
     const index = providers.findIndex(p => p.id === WIKTIONARY.configured.id)
     const next = [...providers]

@@ -1,4 +1,4 @@
-import type { LibraryState, SynonymSet, Word } from '../types'
+import type { LibrarySnapshot, WordSnapshot } from '../types'
 import { groupTitle, memberPreview } from './groupNames'
 import { pickScheduled, type ReviewResult } from './memorySchedule'
 import { prepareSpelling, similarityScore } from './similarity'
@@ -53,7 +53,7 @@ export interface RoundConfig {
   count: string
 }
 
-export function meaningOf(w: Word): string {
+export function meaningOf(w: WordSnapshot): string {
   const g = w.gloss.trim()
   if (g && g.toLowerCase() !== w.text.toLowerCase()) return g
   const m = w.meanings.find((x) => x.zh?.trim())?.zh ?? w.meanings[0]?.en
@@ -69,12 +69,12 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-function membersOf(state: LibraryState, set: SynonymSet) {
+function membersOf(state: LibrarySnapshot, set: LibrarySnapshot['synonymSets'][string]) {
   return set.wordIds.map(id => state.words[id]).filter(Boolean)
     .map(({ id, text }) => ({ id, text }))
 }
 
-function synonymQuestion(state: LibraryState, set: SynonymSet): SynonymQuestion | null {
+function synonymQuestion(state: LibrarySnapshot, set: LibrarySnapshot['synonymSets'][string]): SynonymQuestion | null {
   const members = membersOf(state, set)
   if (members.length < 2) return null
   return {
@@ -83,7 +83,7 @@ function synonymQuestion(state: LibraryState, set: SynonymSet): SynonymQuestion 
   }
 }
 
-export function questionIsStale(state: LibraryState, q: Question): boolean {
+export function questionIsStale(state: LibrarySnapshot, q: Question): boolean {
   if (q.mode !== 'synonym') {
     const live = state.words[q.wordId]
     return !live || (q.mode === 'en2zh' ? q.answer : q.prompt) !== meaningOf(live)
@@ -102,18 +102,18 @@ export interface RoundHistory {
 }
 
 /** Scope counts, draws and retries must all use the same live library. */
-export function quizPool(state: LibraryState) {
+export function quizPool(state: LibrarySnapshot) {
   const allWords = Object.values(state.words)
   const synonymGroups = Object.values(state.synonymSets)
     .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
     .sort((a, b) => b.createdAt - a.createdAt)
 
-  let candidates: { word: Word; spelling: ReturnType<typeof prepareSpelling> }[] | undefined
+  let candidates: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] | undefined
 
-  function distractorsFor(word: Word, labelOf: (w: Word) => string): Word[] {
+  function distractorsFor(word: WordSnapshot, labelOf: (w: WordSnapshot) => string): WordSnapshot[] {
     const sameGroup = allWords.filter(w => w.id !== word.id && w.groupId === word.groupId)
     const seen = new Set([labelOf(word)])
-    const out: Word[] = []
+    const out: WordSnapshot[] = []
     for (const peer of shuffle(sameGroup)) {
       const label = labelOf(peer)
       if (!seen.has(label) && label.trim()) {
@@ -125,7 +125,7 @@ export function quizPool(state: LibraryState) {
 
     // Only the best occurrence of each label matters. Stable ties preserve library order.
     const needed = DISTRACTORS - out.length
-    const best: { word: Word; score: number; label: string }[] = []
+    const best: { word: WordSnapshot; score: number; label: string }[] = []
     const spelling = prepareSpelling(word)
     candidates ??= allWords.map(w => ({ word: w, spelling: prepareSpelling(w) }))
     for (const candidate of candidates) {
@@ -148,9 +148,9 @@ export function quizPool(state: LibraryState) {
     return [...out, ...best.map(pick => pick.word)]
   }
 
-  function wordQuestion(word: Word, mode: WordQuestion['mode']): WordQuestion {
+  function wordQuestion(word: WordSnapshot, mode: WordQuestion['mode']): WordQuestion {
     if (mode !== 'spell') {
-      const label = mode === 'zh2en' ? (w: Word) => w.text : meaningOf
+      const label = mode === 'zh2en' ? (w: WordSnapshot) => w.text : meaningOf
       const others = distractorsFor(word, label)
       if (others.length === DISTRACTORS) {
         return {

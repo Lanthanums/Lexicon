@@ -1,6 +1,11 @@
-import type { LibraryState } from '../types'
+import type { LibrarySnapshot, LibraryState } from '../types'
 import { defaultDictionaryProviders } from './dictionaryProviders'
 import { SHAPE_THRESHOLD } from './similarity'
+
+// Structured cloning drops all readonly descriptors. Only this boundary widens the result to a draft.
+export function copyLibrary(state: LibrarySnapshot): LibraryState {
+  return structuredClone(state) as LibraryState
+}
 
 export const DEFAULT_SYNONYM_MODE = 'offline'
 export const SYNONYM_KEY_LIMIT = 256

@@ -1,22 +1,22 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Plus, Search } from '@/components/ui/icons'
 import { RELATION_LABELS } from '@/lib/groupNames'
-import type { GroupKind, Word } from '@/types'
+import type { GroupKind, WordSnapshot } from '@/types'
 
 interface PickerProps {
   input: RefObject<HTMLInputElement | null>
   query: string
   onQuery: (value: string) => void
-  candidates: Word[]
+  candidates: WordSnapshot[]
   memberships: (id: string) => GroupKind[]
-  onAdd: (word: Word) => void
+  onAdd: (word: WordSnapshot) => void
 }
 
 /** Limit the chip preview without introducing another scrolling surface.
  * The full ordered selection remains reachable in the member editor. */
 export function SelectedMembers({ words, render, onExpand }: {
-  words: Word[]
-  render: (word: Word) => ReactNode
+  words: WordSnapshot[]
+  render: (word: WordSnapshot) => ReactNode
   onExpand: () => void
 }) {
   const tray = useRef<HTMLDivElement>(null)
@@ -92,7 +92,7 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
     list.toggleAttribute('data-more', list.scrollHeight > list.clientHeight + 1)
   }, [candidates])
 
-  function add(word: Word) {
+  function add(word: WordSnapshot) {
     onAdd(word)
     input.current?.focus({ preventScroll: true })
     input.current?.select()

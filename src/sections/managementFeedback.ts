@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { showNotice } from '@/components/ui/actionNotice'
 import { useLibrary } from '@/store/libraryContext'
-import type { LibraryState } from '@/types'
+import type { LibrarySnapshot } from '@/types'
 
 type Undo = () => void
 type DraftUndo = { run: Undo; signal: AbortSignal }
 export type ManagementUndo = Undo | DraftUndo | void
 
 /** Only the open draft can service these actions. A committed edit outlives its editor. */
-export function useDraftUndo(words: LibraryState['words']) {
+export function useDraftUndo(words: LibrarySnapshot['words']) {
   const [owners] = useState(() => new Map<string, AbortController>())
   useEffect(() => {
     for (const [wordId, controller] of owners) {

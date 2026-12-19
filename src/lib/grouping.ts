@@ -1,4 +1,4 @@
-import type { DragItem, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
+import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, SynonymSet, WordGroup } from '../types/index'
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { prepareSpelling, shapeScore } from './similarity'
@@ -15,13 +15,15 @@ export function dropKindAt(position: number, active: GroupKind | null): GroupKin
 type Group = WordGroup | SynonymSet
 const uid=()=>crypto.randomUUID()
 const draftRepair = { newSingletonId: uid }
-function requireGroup(state:LibraryState,ref:GroupRef):Group {
+function requireGroup(state: LibraryState, ref: GroupRef): Group
+function requireGroup(state: LibrarySnapshot, ref: GroupRef): NonNullable<ReturnType<typeof readRelation>>
+function requireGroup(state: LibrarySnapshot, ref: GroupRef) {
   if(ref.kind==='isolated')throw new Error('请选择一个关系组')
   const group=readRelation(state, ref)
   if(!group)throw new Error('这个分组已发生变化，请重试')
   return group
 }
-function members(state:LibraryState,ref:GroupRef):string[] {
+function members(state:LibrarySnapshot,ref:GroupRef):string[] {
   if(ref.kind==='isolated') {if(!state.words[ref.id])throw new Error('这个单词已不存在');return [ref.id]}
   const ids=requireGroup(state,ref).wordIds
   if(ids.length < 2 || ids.some(id=>!state.words[id]))throw new Error('分组成员已改变，请重试')
@@ -71,7 +73,7 @@ export type DropPlan = AllowedDrop | {allowed: false; preview: string}
 export const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id === b.id
 
 /** A single-word drop preserves group cards; whole-card drops combine the participating groups. */
-export function planDrop(state: LibraryState, source: DragItem, target: GroupRef, kind: GroupKind): DropPlan {
+export function planDrop(state: LibrarySnapshot, source: DragItem, target: GroupRef, kind: GroupKind): DropPlan {
   const from = source.ref
   if (sameGroup(from, target)) return {allowed: false, preview: '原卡片'}
   let fromIds: string[], targetIds: string[]
@@ -144,7 +146,7 @@ export function mergeGroups(state: LibraryState, source: DragItem, target: Group
 }
 
 /** Check a bounded number of pairs and use stored group evidence for synonyms. */
-export function recommendDropKinds(state: LibraryState, source: DragItem, target: GroupRef, plans: Record<GroupKind, DropPlan>, cachedEvidence?: (terms: string[]) => boolean): GroupKind[] {
+export function recommendDropKinds(state: LibrarySnapshot, source: DragItem, target: GroupRef, plans: Record<GroupKind, DropPlan>, cachedEvidence?: (terms: string[]) => boolean): GroupKind[] {
   const recommended: GroupKind[] = []
   const shape = plans.shape
   if (shape.allowed) {

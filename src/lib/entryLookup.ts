@@ -1,4 +1,4 @@
-import type { LibraryState, LookupResult, Word } from '../types'
+import type { LibrarySnapshot, LookupResult, Word } from '../types'
 import { createEntryPrefetch, type EntryEvidence } from './entryPlan'
 import { indexEntryWords, parseEntries } from './entryText'
 import { dayKey } from './localCalendar'
@@ -25,7 +25,7 @@ interface LookupOptions {
 }
 
 /** Reject invalid submissions before starting any work. Results retain paste order, even across slow fallbacks. */
-export function createEntryLookup(source: string | EntryInput, state: LibraryState) {
+export function createEntryLookup(source: string | EntryInput, state: LibrarySnapshot) {
   const parsed = parseEntries(typeof source === 'string' ? source : source.text)
   const single = parsed.words.length === 1 && !parsed.invalid.length && !parsed.repeated.length
   if (typeof source !== 'string' && !single) return { kind: 'invalid' } as const

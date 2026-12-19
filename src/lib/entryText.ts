@@ -1,4 +1,4 @@
-import type { LibraryState, Word } from '../types'
+import type { LibrarySnapshot, WordSnapshot } from '../types'
 
 const MAX_ENTRY_LENGTH = 256
 
@@ -24,8 +24,8 @@ export function parseEntries(value: string) {
   return { words, invalid, repeated }
 }
 
-export function indexEntryWords(state: LibraryState): Map<string, Word> {
-  const index = new Map<string, Word>()
+export function indexEntryWords(state: LibrarySnapshot): Map<string, WordSnapshot> {
+  const index = new Map<string, WordSnapshot>()
   for (const word of Object.values(state.words)) {
     const text = normalizeEntryText(word.text)
     if (!index.has(text)) index.set(text, word)

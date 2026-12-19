@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { moveMember } from '@/lib/managementEdits'
-import type { Word } from '@/types'
+import type { WordSnapshot } from '@/types'
 
 type Gesture = {
   source: string
@@ -50,7 +50,7 @@ export function useMemberOrder(ids: string[], onChange: (next: string[]) => void
     else reorder(id, target, down)
   }
 
-  function press(event: PointerEvent<HTMLButtonElement>, word: Word) {
+  function press(event: PointerEvent<HTMLButtonElement>, word: WordSnapshot) {
     if (event.button !== 0) return
     stopHolding()
     if (event.pointerType !== 'touch') {
@@ -82,7 +82,7 @@ export function useMemberOrder(ids: string[], onChange: (next: string[]) => void
     track(null)
   }
 
-  function handleProps(word: Word) {
+  function handleProps(word: WordSnapshot) {
     return {
       'data-armed': gesture?.source === word.id,
       onPointerDown: (event: PointerEvent<HTMLButtonElement>) => press(event, word),

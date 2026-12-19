@@ -6,7 +6,7 @@ import {toast} from 'sonner'
 import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
-import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type Word} from '@/types'
+import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type WordSnapshot} from '@/types'
 import {managementPage,pageContaining,memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {mergeGroups,removeGroupMember,sameGroup} from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
@@ -169,7 +169,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   notifyManagementChange(librarySignal, title, () => { undo(); resumeInput() })
  },[guideTask,resumeInput,librarySignal])
  const {retryWord, retrying} = useDefinitionRetry(notifyUndo)
- function retryButton(suspect:Word[]){
+ function retryButton(suspect:WordSnapshot[]){
   if(!suspect.length)return null
   const word=suspect[0]
   if(suspect.length===1){
@@ -256,7 +256,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
     ? <DropZoneOverlay active={hover.kind} plans={hover.plans} recommended={hover.recommended} toolbar={toolbarRef}/>
     : null
  }
- function wordBody(word:Word,card?:ManagementCard){
+ function wordBody(word:WordSnapshot,card?:ManagementCard){
   const ref:GroupRef=card?{kind:card.kind,id:card.id}:{kind:'isolated',id:word.id}
   const item:DragItem={ref,wordId:word.id}
   const relation=model.relations[word.id]

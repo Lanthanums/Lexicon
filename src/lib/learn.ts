@@ -1,5 +1,5 @@
 import { prepareSpelling, SHAPE_THRESHOLD, similarityScore, wordPartition } from './similarity'
-import type { LearningState, LearningTrace, LibraryState, Word } from '../types'
+import type { LearningState, LearningTrace, LibrarySnapshot, Word } from '../types'
 
 type ThresholdWord = Pick<Word, 'groupId' | 'text' | 'phonetic'>
 
@@ -25,7 +25,7 @@ export function learningProgress(addCount: number) {
   return { cycle: Math.floor(addCount / ADD_INTERVAL), untilNext: ADD_INTERVAL - addCount % ADD_INTERVAL }
 }
 
-export function thresholdRequest(state: LibraryState): ThresholdRequest {
+export function thresholdRequest(state: LibrarySnapshot): ThresholdRequest {
   return {
     words: Object.values(state.words).slice(-SAMPLE_SIZE)
       .map(({ groupId, text, phonetic }) => ({ groupId, text, phonetic })),
@@ -34,7 +34,7 @@ export function thresholdRequest(state: LibraryState): ThresholdRequest {
 }
 
 export function recordSuggestion(
-  learning: LearningState, request: ThresholdRequest, result: ThresholdSuggestion | null, now = Date.now(),
+  learning: LibrarySnapshot['learning'], request: ThresholdRequest, result: ThresholdSuggestion | null, now = Date.now(),
 ): LearningState {
   const { words, threshold } = request
   const trace: LearningTrace = {

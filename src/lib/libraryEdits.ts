@@ -1,4 +1,5 @@
-import type { GroupKind, LibraryState, LookupResult, Word, WordGroup } from '../types'
+import { copyLibrary } from './libraryDefaults'
+import type { GroupKind, LibrarySnapshot, LibraryState, LookupResult, WordSnapshot, WordGroup } from '../types'
 import { archiveDissolvedRelations, relationTable, repairRelations, restoreDeletedWord, undoPatch } from './relations'
 import type { ReclusterRequest } from './similarity'
 import { normalizeState } from './state'
@@ -7,14 +8,14 @@ export type DraftEdit<T> = (draft: LibraryState) => T & (T extends PromiseLike<u
 export type ManagedKind = GroupKind | 'word'
 
 /** Validate a private draft before publishing it. Undo is relative to the latest library. */
-export function editLibrary<T>(before: LibraryState, edit: DraftEdit<T>, recoverWordId?: string) {
-  const draft = structuredClone(before)
+export function editLibrary<T>(before: LibrarySnapshot, edit: DraftEdit<T>, recoverWordId?: string) {
+  const draft = copyLibrary(before)
   const value = edit(draft)
   repairRelations(draft)
   archiveDissolvedRelations(before, draft)
   const after = normalizeState(draft, { relationsRepaired: true })
 
-  function undo(current: LibraryState) {
+  function undo(current: LibrarySnapshot) {
     try {
       const state = normalizeState(undoPatch(before, after, current), { relationsRepaired: true })
       return { state, recovered: false }
@@ -41,7 +42,7 @@ export class StaleDefinition extends Error {
 }
 
 /** A late retry may update the definition, never later edits or the identity of the word. */
-export function replaceDefinition(state: LibraryState, original: Word, result: LookupResult) {
+export function replaceDefinition(state: LibraryState, original: WordSnapshot, result: LookupResult) {
   const word = state.words[original.id]
   if (!word || word.text !== original.text || word.addedAt !== original.addedAt ||
       word.source !== original.source || word.gloss !== original.gloss || word.phonetic !== original.phonetic ||
@@ -54,8 +55,8 @@ export function replaceDefinition(state: LibraryState, original: Word, result: L
 }
 
 export interface ClusterPreview {
-  words: LibraryState['words']
-  groups: LibraryState['groups']
+  words: LibrarySnapshot['words']
+  groups: LibrarySnapshot['groups']
   threshold: number
   clusters?: string[][]
 }
@@ -68,12 +69,12 @@ export function reclusterRequest({ words, groups, threshold }: ClusterPreview): 
   }
 }
 
-export function matchesPreview(preview: ClusterPreview | null, state: LibraryState, threshold = state.settings.threshold) {
+export function matchesPreview(preview: ClusterPreview | null, state: LibrarySnapshot, threshold = state.settings.threshold) {
   return preview?.words === state.words && preview.groups === state.groups && preview.threshold === threshold
 }
 
 /** Check object identity before cloning. A review-only stats update is safe. */
-export function applyClusters(current: LibraryState, preview: ClusterPreview) {
+export function applyClusters(current: LibrarySnapshot, preview: ClusterPreview) {
   const { clusters } = preview
   if (!clusters || !matchesPreview(preview, current)) {
     throw new Error('计算期间词库或阈值发生变化，请重新分组')

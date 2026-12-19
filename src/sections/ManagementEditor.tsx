@@ -23,7 +23,7 @@ import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { memberCandidates, membershipsOf, type WordRelations } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
 import type { RelationTarget } from '@/lib/relations'
-import { RELATION_KINDS, type GroupRef, type Word } from '@/types'
+import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
 import WordFields from './WordFields'
 import { notifyManagementChange, useDraftUndo, useManagementConfirmation, type ManagementUndo } from './managementFeedback'
@@ -71,11 +71,11 @@ function WordRowMenu({
   onRemove,
   onDelete,
 }: {
-  word: Word
+  word: WordSnapshot
   groupLabel: string
   canRemove: boolean
-  onRemove: (word: Word) => ManagementUndo
-  onDelete: (word: Word) => ManagementUndo
+  onRemove: (word: WordSnapshot) => ManagementUndo
+  onDelete: (word: WordSnapshot) => ManagementUndo
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<'remove' | 'delete' | null>(null)
@@ -184,7 +184,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const addSearch = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
-  const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word),
+  const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is WordSnapshot => !!word),
     [draft.ids, state.words])
   const groupLabel = target.kind === 'isolated'
     ? `「${anchorWord?.text ?? '该单词'}」`
@@ -228,13 +228,13 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     else onClose()
   }
 
-  function addMember(word: Word) {
+  function addMember(word: WordSnapshot) {
     if (draft.ids.includes(word.id)) return
     setDraft(current => current.ids.includes(word.id) ? current : { ...current, ids: [...current.ids, word.id] })
     setAnnounce(`已添加「${word.text}」，当前第 ${draft.ids.length + 1} 个`)
   }
 
-  function updateWordEdit(word: Word, apply: (current: WordEdit) => WordEdit) {
+  function updateWordEdit(word: WordSnapshot, apply: (current: WordEdit) => WordEdit) {
     setDraft(current => {
       const existing = current.edits[word.id] ?? editableWord(word)
       const next = apply(existing)
@@ -285,7 +285,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     })
   }
 
-  function removeMember(word: Word): ManagementUndo {
+  function removeMember(word: WordSnapshot): ManagementUndo {
     const index = draft.ids.indexOf(word.id)
     const restore = () => restoreLocalMember(word.id, index)
     if (target.kind === 'isolated' || !target.id || !sourceGroup?.wordIds.includes(word.id)) {
@@ -300,7 +300,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     return () => { if (undo() === 'restored') restore() }
   }
 
-  function deleteWord(word: Word): (() => void) | void {
+  function deleteWord(word: WordSnapshot): (() => void) | void {
     const index = draft.ids.indexOf(word.id)
     const closing = (target.kind === 'isolated' && target.id === word.id) || draft.ids.length <= 1
     const undo = deleteManaged('word', word.id)
@@ -336,7 +336,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     requestAnimationFrame(() => addSearch.current?.focus({ preventScroll: true }))
   }
 
-  function chip(word: Word) {
+  function chip(word: WordSnapshot) {
     const anchor = target.kind === 'isolated' && target.id === word.id
     const persisted = sourceGroup?.wordIds.includes(word.id)
     const remove = () => {

@@ -1,18 +1,18 @@
 import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
-import { emptyLibrary } from '@/lib/libraryDefaults'
+import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
 import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
 import { decodeLibrary } from '@/lib/state'
-import type { LibraryState, Settings } from '@/types'
+import type { LibrarySnapshot, LibraryState, Settings } from '@/types'
 
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed' | 'rollback-failed'
 
 interface Recovery {
-  importFits(state: LibraryState): boolean
+  importFits(state: LibrarySnapshot): boolean
   loadBeforeImport(): Promise<string | null>
-  saveBeforeImport(state: LibraryState, stillCurrent: () => boolean): Promise<'saved' | 'failed' | 'stale' | 'rollback-failed'>
+  saveBeforeImport(state: LibrarySnapshot, stillCurrent: () => boolean): Promise<'saved' | 'failed' | 'stale' | 'rollback-failed'>
 }
 
 interface Feedback {
@@ -22,7 +22,7 @@ interface Feedback {
 }
 
 // Freeze only the new JSON graph. A transaction may retain draft rows, even inside shallow-frozen inputs.
-function snapshot(state: LibraryState, previous?: LibraryState) {
+function snapshot(state: LibrarySnapshot, previous?: LibrarySnapshot) {
   const seen = new Set<object>()
   const pending: object[] = []
   function visit<T extends object>(node: T, prior?: T) {
@@ -46,8 +46,8 @@ function snapshot(state: LibraryState, previous?: LibraryState) {
 }
 
 /** One private snapshot per provider. Reads during the same event see every committed change immediately. */
-export function createLibrarySession(initialState: LibraryState, feedback: Feedback, recovery?: Recovery) {
-  let current = snapshot(structuredClone(initialState))
+export function createLibrarySession(initialState: LibrarySnapshot, feedback: Feedback, recovery?: Recovery) {
+  let current = snapshot(copyLibrary(initialState))
   // A replacement ends the lifetime of work issued against the previous library, even if IDs match.
   let lifetime = new AbortController()
   let dictionaryLifetime = new AbortController()
@@ -61,7 +61,7 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
     return () => { listeners.delete(listener) }
   }
 
-  function publish(next: LibraryState, change: 'edit' | 'replace' = 'edit') {
+  function publish(next: LibrarySnapshot, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
     // Ordinary draft edits deep-clone settings. Equivalent providers must keep the active requests and cache.
     const providers = next.settings.dictProviders
@@ -103,11 +103,11 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
     return { value: edit.value, undo }
   }
 
-  function changeSettings(patch: Partial<Settings>) {
+  function changeSettings(patch: Partial<LibrarySnapshot['settings']>) {
     publish({ ...current, settings: { ...current.settings, ...patch } })
   }
 
-  function changeLearning(patch: Partial<LibraryState['learning']>) {
+  function changeLearning(patch: Partial<LibrarySnapshot['learning']>) {
     publish({ ...current, learning: { ...current.learning, ...patch } })
   }
 
@@ -217,4 +217,4 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   return { actions, subscribe, prepareSuggestion }
 }
 
-export type LibraryApi = ReturnType<typeof createLibrarySession>['actions'] & { state: LibraryState }
+export type LibraryApi = ReturnType<typeof createLibrarySession>['actions'] & { readonly state: LibrarySnapshot }

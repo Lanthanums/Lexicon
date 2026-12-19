@@ -1,4 +1,4 @@
-import type { DictProviderConfig, LookupResult, Word } from '@/types'
+import type { DictProviderConfig, LookupResult, WordSnapshot } from '@/types'
 import { CREDENTIAL_DICTIONARIES, WIKTIONARY, YOUDAO_WEB } from '../lib/dictionaryProviders'
 import { customLookup } from './dictionary/custom'
 import { baiduLookup, youdaoCloudLookup } from './dictionary/translation'
@@ -49,7 +49,7 @@ async function runProvider(
 async function lookupWithProviders(
   raw: string,
   signal: AbortSignal,
-  providers: DictProviderConfig[],
+  providers: readonly DictProviderConfig[],
   accept: (result: LookupResult) => boolean = () => true,
   onYoudaoFallback?: () => void,
 ): Promise<LookupResult> {
@@ -94,7 +94,7 @@ async function lookupWithProviders(
   throw new WordNotFoundError(text)
 }
 
-function hasUnverifiedGloss(result: Pick<LookupResult, 'phonetic' | 'gloss' | 'meanings'>): boolean {
+function hasUnverifiedGloss(result: Pick<WordSnapshot, 'phonetic' | 'gloss' | 'meanings'>): boolean {
   if (result.phonetic?.trim() || result.meanings.some(meaning => meaning.en.trim())) return false
   // Legacy web_trans imports could contain several untyped Chinese snippets.
   return /^\p{Script=Han}+$/u.test(result.gloss.trim()) ||
@@ -111,7 +111,7 @@ function addBuiltInBackup(providers: DictProviderConfig[]) {
   }
 }
 
-export function needsDefinitionRetry(word: Word): boolean {
+export function needsDefinitionRetry(word: WordSnapshot): boolean {
   return word.source === 'api' && hasUnverifiedGloss(word)
 }
 
@@ -119,7 +119,7 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const CACHE_LIMIT = 500
 
 /** Requests and cached entries share exactly one provider configuration and lifetime. */
-export function createDictionary(lifetime: AbortSignal, providers: DictProviderConfig[] = DEFAULT_CHAIN) {
+export function createDictionary(lifetime: AbortSignal, providers: readonly DictProviderConfig[] = DEFAULT_CHAIN) {
   const cache = new Map<string, { at: number; result: LookupResult }>()
   const backups = providers.filter(provider =>
     provider.enabled && provider.id !== YOUDAO_WEB.configured.id && provider.id !== CREDENTIAL_DICTIONARIES.youdaoCloud.id)

@@ -1,4 +1,4 @@
-import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word } from '../types'
+import { RELATION_KINDS, type GroupKind, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '../types'
 import { relationTable, type RelationData } from './relations'
 import { prepareSpelling, similarityScore } from './similarity'
 import { groupTitle, userNotes } from './groupNames'
@@ -33,17 +33,17 @@ export interface ManagementCard {
   kind: RelationFilter
   name: string
   notes?: string
-  words: Word[]
+  words: WordSnapshot[]
   latestAddedAt: number
 }
 
 export interface ManagementView {
-  words: readonly Word[]
+  words: readonly WordSnapshot[]
   relations: Record<string, WordRelations>
   cards: ManagementCard[]
 }
 
-function latestAddedAt(words: Word[]): number {
+function latestAddedAt(words: WordSnapshot[]): number {
   return words.reduce((latest, word) => Math.max(latest, word.addedAt), -Infinity)
 }
 
@@ -96,8 +96,8 @@ export function sortManagementCards(cards: ManagementCard[], sort: ManagementSor
   })
 }
 
-export function managementWords(cards: ManagementCard[], sort: ManagementSort): Word[] {
-  const unique = new Map<string, Word>()
+export function managementWords(cards: ManagementCard[], sort: ManagementSort): WordSnapshot[] {
+  const unique = new Map<string, WordSnapshot>()
   for (const card of cards) {
     for (const word of card.words) unique.set(word.id, word)
   }
@@ -125,8 +125,8 @@ const CANDIDATE_LIMIT = 80
 
 /** Picker search includes pronunciation. Only shape groups prioritize spelling neighbours. */
 export function memberCandidates(
-  words: LibraryState['words'], selected: Word[], kind: GroupKind, threshold: number, query: string,
-): Word[] {
+  words: LibrarySnapshot['words'], selected: WordSnapshot[], kind: GroupKind, threshold: number, query: string,
+): WordSnapshot[] {
   const excluded = new Set(selected.map(word => word.id))
   const needle = query.trim().toLocaleLowerCase()
   const matching = Object.values(words).filter(word => !excluded.has(word.id) &&
@@ -160,7 +160,7 @@ export function createManagementSearch(view: ManagementView) {
     word,
     text: `${word.text} ${word.gloss} ${word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')} ${namesByWord.get(word.id) ?? ''}`.toLocaleLowerCase(),
   }))
-  return (query: string): Word[] => {
+  return (query: string): WordSnapshot[] => {
     const q = query.trim().toLocaleLowerCase()
     if (!q) return []
     return rows.filter(row => row.text.includes(q)).map(row => row.word)

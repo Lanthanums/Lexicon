@@ -1,4 +1,4 @@
-import type { LibraryState } from '../types'
+import type { LibrarySnapshot, LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
 import { emptyLibrary } from '../lib/libraryDefaults'
 import { restoreSnapshot } from './libraryWorkers'
@@ -41,7 +41,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     return { state: emptyLibrary(), snapshotAt: 0, preserveUnreadable, warnUnreadable: preserveUnreadable || mirror === undefined }
   }
 
-  async function save(state: LibraryState, snapshotAt: number) {
+  async function save(state: LibrarySnapshot, snapshotAt: number) {
     const raw = JSON.stringify({ ...state, snapshotAt })
     let mirrored = false
     try {
@@ -58,12 +58,12 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     }
   }
 
-  function importFits(state: LibraryState) {
+  function importFits(state: LibrarySnapshot) {
     // Leave space for the timestamp and its property name on disk.
     return !desktop() || new Blob([JSON.stringify(state)]).size <= snapshotLimits.maxBytes - snapshotLimits.snapshotTimestampReserveBytes
   }
 
-  async function saveBeforeImport(state: LibraryState, stillCurrent: () => boolean) {
+  async function saveBeforeImport(state: LibrarySnapshot, stillCurrent: () => boolean) {
     const raw = JSON.stringify(state)
     const files = desktop()
     let savedToDisk = false
@@ -103,7 +103,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
 }
 
 // User downloads are portable, human-readable JSON without the automatic save timestamp.
-export function downloadBackup(state: LibraryState, selection: 'library' | 'archive') {
+export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'archive') {
   const archive = selection === 'archive'
   const data = archive ? state.relationArchive : state
   if (!data) return

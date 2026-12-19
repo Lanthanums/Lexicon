@@ -24,7 +24,7 @@ function headlineSize(text: string): string {
 }
 
 /** Prompt view: the first sense as a headline, remaining senses listed by part of speech. */
-export function GlossPrompt({ gloss, meanings }: { gloss: string; meanings?: WordMeaning[] }) {
+export function GlossPrompt({ gloss, meanings }: { gloss: string; meanings?: readonly WordMeaning[] }) {
   const groups = senseGroups(gloss, meanings)
   const [head, ...firstRest] = groups[0].senses
   const rows = [{ pos: undefined as string | undefined, senses: firstRest }, ...groups.slice(1)].filter(row => row.senses.length)
@@ -64,7 +64,7 @@ export function GlossPrompt({ gloss, meanings }: { gloss: string; meanings?: Wor
 }
 
 /** Compact view for answer options and review cards: one line of emphasis, the rest muted and clamped. */
-export function GlossCompact({ gloss, meanings, className = '' }: { gloss: string; meanings?: WordMeaning[]; className?: string }) {
+export function GlossCompact({ gloss, meanings, className = '' }: { gloss: string; meanings?: readonly WordMeaning[]; className?: string }) {
   const groups = senseGroups(gloss, meanings)
   const senses = groups.flatMap(group => group.senses)
   return <span className={'quiz-gloss-compact font-word ' + className} data-hint={gloss}>

@@ -33,7 +33,7 @@ interface SenseGroup { pos?: string; senses: string[] }
 
 const senseKey = (sense: string) => sense.replace(/[\s，,。.]/g, '')
 
-export function senseGroups(gloss: string, meanings: WordMeaning[] = []): SenseGroup[] {
+export function senseGroups(gloss: string, meanings: readonly WordMeaning[] = []): SenseGroup[] {
   const senses = splitSenses(gloss)
   const posOf = new Map<string, string>()
   for (const meaning of meanings) {

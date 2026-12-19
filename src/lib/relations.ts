@@ -1,10 +1,15 @@
+import { copyLibrary } from './libraryDefaults'
 import { normalizeEntryText } from './entryText'
-import type { ArchivedRelation, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
+import type { ArchivedRelation, GroupKind, GroupRef, LibrarySnapshot, LibraryState, SynonymSet, WordGroup } from '../types/index'
 
-export type RelationData = Pick<LibraryState, 'words' | 'groups' | 'synonymSets' | 'customSets'>
+export type RelationData = Pick<LibrarySnapshot, 'words' | 'groups' | 'synonymSets' | 'customSets'>
 export type RelationTarget = GroupRef | { kind: GroupKind; id?: undefined }
 
-export function relationTable(state: RelationData, kind: GroupKind): Record<string, WordGroup | SynonymSet> {
+type Group = RelationData['groups'][string] | RelationData['synonymSets'][string]
+
+export function relationTable(state: LibraryState, kind: GroupKind): Record<string, WordGroup | SynonymSet>
+export function relationTable(state: RelationData, kind: GroupKind): Readonly<Record<string, Group>>
+export function relationTable(state: RelationData, kind: GroupKind): Readonly<Record<string, Group>> {
   switch (kind) {
     case 'shape': return state.groups
     case 'synonym': return state.synonymSets
@@ -82,14 +87,14 @@ export function repairRelations(state: LibraryState, {
   if (archive.length) state.relationArchive = archive
 }
 
-export function reconcileRelations(input: LibraryState, migrate = false): LibraryState {
-  const state = structuredClone(input)
+export function reconcileRelations(input: LibrarySnapshot, migrate = false): LibraryState {
+  const state = copyLibrary(input)
   repairRelations(state, { migrate })
   return state
 }
 
 /** Keep group metadata when editing or deleting a member dissolves a relation. */
-export function archiveDissolvedRelations(before: LibraryState, after: LibraryState): void {
+export function archiveDissolvedRelations(before: LibrarySnapshot, after: LibraryState): void {
   const tables = [
     ['shape', before.groups, after.groups],
     ['synonym', before.synonymSets, after.synonymSets],
@@ -115,8 +120,8 @@ export function archiveDissolvedRelations(before: LibraryState, after: LibrarySt
   if (archive.length) after.relationArchive = archive
 }
 
-export function undoPatch(before: LibraryState, after: LibraryState, current: LibraryState): LibraryState {
-  const restored = structuredClone(current)
+export function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: LibrarySnapshot): LibraryState {
+  const restored = copyLibrary(current)
   const currentTexts = new Set(Object.values(current.words).map(word => normalizeEntryText(word.text)))
   for (const word of Object.values(before.words)) {
     if (!after.words[word.id] && !current.words[word.id] && currentTexts.has(normalizeEntryText(word.text))) {
@@ -146,14 +151,14 @@ export function undoPatch(before: LibraryState, after: LibraryState, current: Li
 }
 
 /** Preserve deleted content without overwriting later relationship edits. */
-export function restoreDeletedWord(before: LibraryState, current: LibraryState, id: string): LibraryState {
+export function restoreDeletedWord(before: LibrarySnapshot, current: LibrarySnapshot, id: string): LibraryState {
   const original = before.words[id]
   if (!original || current.words[id] || Object.values(current.words).some(w => normalizeEntryText(w.text) === normalizeEntryText(original.text))) {
     throw new Error('已存在同名词或该词已恢复，请在管理页检查；后续编辑已保留。')
   }
-  const next = structuredClone(current)
+  const next = copyLibrary(current)
   const groupId = availableShapeId(next.groups, `recovered-${id}`)
-  next.words[id] = { ...structuredClone(original), groupId }
+  next.words[id] = structuredClone({ ...original, groupId, meanings: [...original.meanings] })
   next.groups[groupId] = { id: groupId, wordIds: [id], kind: 'single', manual: true, createdAt: Date.now() }
   if (before.stats[id]) next.stats[id] = structuredClone(before.stats[id])
   return next

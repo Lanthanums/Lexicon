@@ -1,4 +1,4 @@
-import type { LibraryState, Word } from '../types/index'
+import type { LibrarySnapshot, WordSnapshot } from '../types/index'
 import { prepareSpelling, shapeScore } from './similarity'
 import { normalizeLemma, WORDNET_LABEL, type SynonymSense } from './wordnet'
 
@@ -25,19 +25,19 @@ export interface EntryPlan {
 }
 export const isTie = (items: {score:number}[]) => items.length > 1 && items[0].score-items[1].score <= .05
 
-export function createEntryPlanner(state: LibraryState, signal: AbortSignal, evidence: EntryEvidence) {
-  const library: { word: Word; spelling: ReturnType<typeof prepareSpelling> }[] = []
+export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, evidence: EntryEvidence) {
+  const library: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] = []
   const byLemma = new Map<string, string>()
 
   // A draft only appends words during an attempt. Replanning starts with a fresh index.
-  function include(word: Word) {
+  function include(word: WordSnapshot) {
     library.push({ word, spelling: prepareSpelling(word) })
     byLemma.set(normalizeLemma(word.text), word.id)
   }
   Object.values(state.words).forEach(include)
 
   async function planEntry(
-    input: Pick<Word, 'text' | 'phonetic'>,
+    input: Pick<WordSnapshot, 'text' | 'phonetic'>,
     excludedShape?: ReadonlySet<string>,
   ): Promise<EntryPlan> {
     const shapeMap = new Map<string, number>()
@@ -106,7 +106,7 @@ export function createEntryPlanner(state: LibraryState, signal: AbortSignal, evi
 }
 
 // Snapshot only the membership used to warm the network cache. The final plan always uses the live draft.
-export function createEntryPrefetch(state: LibraryState, evidence: EntryEvidence, texts: string[], signal: AbortSignal) {
+export function createEntryPrefetch(state: LibrarySnapshot, evidence: EntryEvidence, texts: string[], signal: AbortSignal) {
   const known = state.settings.synonymMode === 'verified'
     ? new Set([...Object.values(state.words).map(word => normalizeLemma(word.text)), ...texts.map(normalizeLemma)])
     : undefined

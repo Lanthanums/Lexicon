@@ -1,4 +1,4 @@
-import type { LibraryState, WordStats } from '../types/index'
+import type { LibrarySnapshot, LibraryState, WordStats } from '../types/index'
 import { dayKey } from './localCalendar'
 
 export const DAY = 86_400_000
@@ -80,18 +80,20 @@ export interface ReviewResult {
 }
 
 /** A single question may grade a whole set. Keep per-word order and publish one consistent snapshot. */
-export function recordReviews(state: LibraryState, results: readonly ReviewResult[], clock = Date.now): LibraryState {
-  let next = state
+export function recordReviews(state: LibrarySnapshot, results: readonly ReviewResult[], clock = Date.now): LibrarySnapshot {
+  let stats: LibraryState['stats'] | undefined
+  let activity: LibraryState['activity'] | undefined
   for (const { wordId, correct } of results) {
     if (!Object.hasOwn(state.words, wordId)) continue
-    if (next === state) next = { ...state, stats: { ...state.stats }, activity: { ...state.activity } }
+    stats ??= { ...state.stats }
+    activity ??= { ...state.activity }
     const at = clock()
-    next.stats[wordId] = scheduleAnswer(next.stats[wordId], correct, at)
+    stats[wordId] = scheduleAnswer(stats[wordId], correct, at)
     const today = dayKey(new Date(at))
-    const day = next.activity[today] ?? { added: 0, reviewed: 0 }
-    next.activity[today] = { ...day, reviewed: day.reviewed + 1 }
+    const day = activity[today] ?? { added: 0, reviewed: 0 }
+    activity[today] = { ...day, reviewed: day.reviewed + 1 }
   }
-  return next
+  return stats && activity ? { ...state, stats, activity } : state
 }
 
 /** Freeze priorities at the start of a draw. Preserve input order inside each tier for deterministic sampling. */

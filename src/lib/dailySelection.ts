@@ -1,4 +1,4 @@
-import type { Word } from '../types'
+import type { WordSnapshot } from '../types'
 
 function dayHash(day: string) {
   let hash = 0
@@ -7,11 +7,11 @@ function dayHash(day: string) {
 }
 
 export function selectDailyWord(
-  words: Record<string, Word>,
+  words: Record<string, WordSnapshot>,
   day: string,
   previous?: string,
   random = Math.random,
-): Word | undefined {
+): WordSnapshot | undefined {
   const ordered = Object.values(words).sort((a, b) => a.text.localeCompare(b.text))
   if (!ordered.length) return undefined
   if (previous === undefined) return ordered[dayHash(day) % ordered.length]

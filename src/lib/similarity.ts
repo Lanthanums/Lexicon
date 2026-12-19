@@ -163,7 +163,7 @@ interface ClusterInput {
 export interface ReclusterRequest {
   words: ClusterInput[]
   threshold: number
-  locked: string[][]
+  locked: readonly (readonly string[])[]
 }
 
 // Both the learner and the reclustering worker need transitive components.
@@ -192,7 +192,7 @@ export function wordPartition(size: number) {
 export function clusterWords(
   words: ClusterInput[],
   threshold: number,
-  lockedSets: string[][] = [],
+  lockedSets: readonly (readonly string[])[] = [],
 ): string[][] {
   const index = new Map(words.map((w, i) => [w.id, i]))
   const { find, union } = wordPartition(words.length)

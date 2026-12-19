@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useState} from 'react'
 import {Bar,BarChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
-import type {LibraryState} from '@/types'
+import type {LibrarySnapshot} from '@/types'
 import {dayKey} from '@/lib/localCalendar'
 
-export default function ActivityChart({state}:{state:LibraryState}){
+export default function ActivityChart({state}:{state:LibrarySnapshot}){
   const [range,setRange]=useState(14)
   const [now,setNow]=useState(()=>Date.now())
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(timer)},[])

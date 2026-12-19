@@ -1,4 +1,5 @@
-import type { LibraryState } from '../types'
+import type { LibrarySnapshot, LibraryState } from '../types'
+import { copyLibrary } from './libraryDefaults'
 import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
 import { createEntryPlanner, isTie, type EntryEvidence, type EntryPlan } from './entryPlan'
 import type { EntryBatch, EntryInput } from './entryLookup'
@@ -21,7 +22,7 @@ export type EntryReviewAnswer =
 interface BatchOptions {
   signal: AbortSignal
   evidence: EntryEvidence
-  getCurrentState: () => LibraryState
+  getCurrentState: () => LibrarySnapshot
   commit: (apply: (draft: LibraryState) => void) => void
   review: (task: EntryReviewTask) => Promise<EntryReviewAnswer | undefined>
   planning: (position: number, text: string, verified: boolean) => () => void
@@ -92,7 +93,7 @@ function reviewCandidates(plan: EntryPlan, draft: LibraryState): Candidate[] {
 }
 
 /** Summarize final membership. Later words in the same batch can group with a previously isolated entry. */
-function entryResult(saved: LibraryState, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
+function entryResult(saved: LibrarySnapshot, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
   const ids = new Set(entries.map(entry => entry.id))
   const nearCounts = new Map<string, number>()
   const nearGroups = Object.values(saved.synonymSets).filter(group => {
@@ -147,7 +148,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
   const choices = new Map<string, { id: string; signature: string }>()
   while (!signal.aborted) {
     const baseline = getCurrentState()
-    const draft = structuredClone(baseline)
+    const draft = copyLibrary(baseline)
     const words = indexEntryWords(draft)
     const planner = createEntryPlanner(draft, signal, evidence)
     const excludedShape = new Set<string>()

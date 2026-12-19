@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { replaceDefinition, StaleDefinition } from '@/lib/libraryEdits'
 import { useLibrary } from '@/store/libraryContext'
-import type { Word } from '@/types'
+import type { WordSnapshot } from '@/types'
 
 /** A word can appear in several cards or the list. They share one request and busy indicator. */
 export function useDefinitionRetry(notify: (title: string, undo: () => void) => void) {
@@ -28,7 +28,7 @@ export function useDefinitionRetry(notify: (title: string, undo: () => void) => 
     }
   }, [dictionarySignal])
 
-  async function retryWord(word: Word) {
+  async function retryWord(word: WordSnapshot) {
     const pending = requests.current
     if (pending.has(word.id) || dictionarySignal.aborted) return
     const controller = new AbortController()

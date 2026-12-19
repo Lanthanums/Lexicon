@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { dropKindAt, planDrop, recommendDropKinds, sameGroup, type DropPlan } from '@/lib/grouping'
 import { hasCachedSynonymEvidence } from '@/platform/synonyms'
 import { useLibrary } from '@/store/libraryContext'
-import { RELATION_KINDS, type DragItem, type GroupKind, type GroupRef, type LibraryState } from '@/types'
+import { RELATION_KINDS, type DragItem, type GroupKind, type GroupRef, type LibrarySnapshot } from '@/types'
 
 const MIME = 'application/x-lexicon-group'
 const DROP_SURFACE = '[data-card-id], [data-list-drop-target]'
@@ -15,7 +15,7 @@ interface DropHover {
   kind: GroupKind
   plans: Record<GroupKind, DropPlan>
   recommended: GroupKind[]
-  snapshot: LibraryState
+  snapshot: LibrarySnapshot
 }
 
 interface DragOptions {

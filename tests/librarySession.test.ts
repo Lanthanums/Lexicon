@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
-import { createLibrarySession } from '../src/store/librarySession'
+import { createLibrarySession, type LibraryApi } from '../src/store/librarySession'
 
 function fixture() {
   const state = emptyLibrary()
@@ -75,6 +75,26 @@ test('published snapshots and references retained by edits cannot change between
   assert.equal(getCurrentState().words, restored.words)
   assert.equal(Reflect.set(getCurrentState().stats.a.memory!, 'stability', -1), false)
   assert.equal(onChange.mock.callCount(), 3)
+})
+
+test('session and React readers expose readonly words, memberships and settings at compile time and runtime', () => {
+  const { actions } = createLibrarySession(fixture(), feedback())
+  const api: LibraryApi = { ...actions, state: actions.getCurrentState() }
+  assert.throws(() => {
+    // @ts-expect-error Direct writes bypass transaction validation.
+    api.state.words.a.gloss = 'outside'
+  }, TypeError)
+  assert.throws(() => {
+    // @ts-expect-error Published membership order is part of the snapshot.
+    actions.getCurrentState().groups.g.wordIds.push('outside')
+  }, TypeError)
+  assert.throws(() => {
+    // @ts-expect-error Changing a dictionary requires a session action.
+    api.state.settings.dictProviders[0].enabled = false
+  }, TypeError)
+  actions.managementTransaction(draft => { draft.words.a.gloss = 'updated' })
+  assert.equal(api.state.words.a.gloss, '能够')
+  assert.equal(api.getCurrentState().words.a.gloss, 'updated')
 })
 
 test('settings actions own the provider copy and apply only requested synonym fields', () => {

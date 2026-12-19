@@ -109,6 +109,12 @@ export interface LearningState {
   traces: LearningTrace[]
 }
 
+type Immutable<T> = T extends object ? { readonly [K in keyof T]: Immutable<T[K]> } : T
+
+/** Readers may retain a snapshot. Mutations require a private LibraryState draft. */
+export type LibrarySnapshot = Immutable<LibraryState>
+export type WordSnapshot = Immutable<Word>
+
 export interface LibraryState {
   customSets?: Record<string, CustomSet>
   relationArchive?: ArchivedRelation[]

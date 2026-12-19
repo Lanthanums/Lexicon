@@ -27,8 +27,12 @@ const failures = []
 
 // Raw palette values live in theme custom properties. System colors and alpha masks stay local.
 const literalColor = /(?:^|[\s,(])(?:#[0-9a-f]{3,8}\b|(?:rgba?|hsla?)\(\s*[-+.\d])/i
+const colorProperty = /(?:^(?:fill|stroke|background|border|outline|boxShadow|textShadow|color)$|Color$)/
 function checkColor(file, value) {
-  if (literalColor.test(value)) failures.push(`${relative(file)} must use theme colors for ${value}`)
+  // A local SVG paint server such as url(#abc) is an identifier, even if it looks like a hex color.
+  if (literalColor.test(value.replace(/\burl\([^)]*\)/gi, ''))) {
+    failures.push(`${relative(file)} must use theme colors for ${value}`)
+  }
 }
 
 const layers = {
@@ -126,7 +130,7 @@ for (const file of files) {
   const literal = node => add(file, node && ts.isStringLiteralLike(node) ? node.text : undefined)
   visit(source)
   function visit(node) {
-    if (ts.isJsxAttribute(node) && ['fill', 'stroke', 'color'].includes(node.name.getText())) {
+    if ((ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) && colorProperty.test(node.name.text)) {
       const input = node.initializer
       const value = input && ts.isJsxExpression(input) ? input.expression : input
       if (value && ts.isStringLiteralLike(value)) checkColor(file, value.text)

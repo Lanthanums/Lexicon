@@ -69,6 +69,19 @@ test('notices retain nested versions, prefer packaged texts, and reject unknown 
   }
   const license = readFileSync(new URL('../docs/licenses/reicon-react-LICENSE.txt', import.meta.url), 'utf8')
   assert.ok(text.includes(license.trim()))
+  const variant = install('one', '1', { LICENSE: 'variant text' }, path.dirname(other))
+  const duplicate = install(
+    'one',
+    '1',
+    { LICENCE: 'first text', 'NOTICE.md': 'first notice' },
+    path.dirname(variant),
+  )
+  const merged = notices([main, variant, duplicate])
+  assert.equal(merged.split('one@1').length, 2)
+  for (const expected of ['variant text', 'first text', 'first notice']) {
+    assert.equal(merged.split(expected).length, 2, expected)
+  }
+  assert.equal(merged, notices([variant, duplicate, main]))
   const unlicensed = install('unknown', '5', {})
   assert.throws(() => notices([main, unlicensed, unlicensed + '?raw']), /Missing license texts: unknown$/)
 })

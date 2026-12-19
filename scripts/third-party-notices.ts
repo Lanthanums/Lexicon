@@ -41,7 +41,9 @@ export function thirdPartyNotices(): Plugin {
   return {
     name: 'third-party-notices',
     generateBundle() {
-      const packages = new Map([['shadcn/ui (component templates)', checkedInLicense('shadcn-ui')]])
+      const packages = new Map([
+        ['shadcn/ui (component templates)', new Set([checkedInLicense('shadcn-ui')])],
+      ])
       const missing = new Set<string>()
       for (const [root, name] of packageDirectories(this.getModuleIds())) {
         try {
@@ -52,7 +54,11 @@ export function thirdPartyNotices(): Plugin {
             continue
           }
           const license = typeof pkg.license === 'string' ? pkg.license : 'See license text'
-          packages.set(`${pkg.name}@${pkg.version}`, `License: ${license}\n\n${texts.join('\n\n')}`)
+          // Identically versioned installations can carry different bundled notices.
+          const key = `${pkg.name}@${pkg.version}`
+          const variants = packages.get(key) ?? new Set<string>()
+          variants.add(`License: ${license}\n\n${texts.join('\n\n')}`)
+          packages.set(key, variants)
         } catch (error) {
           const detail =
             error instanceof Error
@@ -66,7 +72,7 @@ export function thirdPartyNotices(): Plugin {
       const line = '='.repeat(72)
       const content = [...packages.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([name, text]) => `${line}\n${name}\n${line}\n${text}\n`)
+        .map(([name, variants]) => `${line}\n${name}\n${line}\n${[...variants].sort().join('\n\n')}\n`)
         .join('\n')
       this.emitFile({
         type: 'asset',

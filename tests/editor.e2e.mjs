@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
 import { withBrowser } from './browserFixture.mjs'
 
+async function removeFirstMeaning(page, dialog) {
+  await dialog.getByRole('button', { name: '移除此条释义' }).first().click()
+  const popover = page.locator('[data-slot=popover-content]')
+  await popover.getByRole('button', { name: '确认', exact: true }).click()
+  await popover.waitFor({ state: 'detached' })
+}
+
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
     const ids = ['adapt', 'adept', 'adopt']
     const words = Object.fromEntries(ids.map(id => [id, {
-      id, text: id, gloss: '例词', meanings: [], source: 'manual', groupId: 'g', addedAt: 1,
+      id, text: id, gloss: '例词', meanings: [{ pos: 'v.', en: 'example' }], source: 'manual', groupId: 'g', addedAt: 1,
     }]))
     const groups = { g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 } }
     localStorage.setItem('lexicon-guide-v3', 'complete')
@@ -39,7 +46,14 @@ await withBrowser(async (page, origin) => {
     await popover.getByRole('button', { name: title, exact: true }).click()
     await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
   }
+  const row = dialog.locator('[data-editor-row-id="adapt"]')
+  await row.getByRole('button', { name: '编辑词条' }).click()
+  await removeFirstMeaning(page, dialog)
+  const meaningUndo = page.locator('[data-sonner-toast]').filter({ hasText: '已移除这条释义' })
+  await meaningUndo.waitFor()
+  await row.getByRole('button', { name: '收起词条编辑' }).click()
   await operation('adapt', '删除单词')
+  await meaningUndo.waitFor({ state: 'detached', timeout: 2500 })
   await operation('adept', '移出本组')
   // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.
   await page.locator('[data-sonner-toast][data-front=true]').filter({ hasText: '移出「adept」' }).hover()
@@ -69,13 +83,11 @@ await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(6000)
   await page.goto(origin)
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
-  await page.locator('[data-card-id=bank]').getByRole('button', { name: /^编辑 / }).click()
+  const edit = page.locator('[data-card-id=bank]').getByRole('button', { name: /^编辑 / })
+  await edit.click()
   const dialog = page.getByRole('dialog')
   const english = dialog.getByRole('textbox', { name: /条英文释义$/ })
-  await dialog.getByRole('button', { name: '移除此条释义' }).first().click()
-  const popover = page.locator('[data-slot=popover-content]')
-  await popover.getByRole('button', { name: '确认', exact: true }).click()
-  await popover.waitFor({ state: 'detached' })
+  await removeFirstMeaning(page, dialog)
   assert.equal(await english.first().inputValue(), 'river bank')
   await english.first().fill('edge of a river')
   await dialog.getByRole('button', { name: '添加词典释义' }).click()
@@ -89,5 +101,18 @@ await withBrowser(async (page, origin) => {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings.length === 3)
   const meanings = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings)
   assert.deepEqual(meanings.map(meaning => meaning.en), expected)
+
+  // Save has its own, durable undo. The previous draft actions must go away with that editor.
+  await edit.click()
+  await removeFirstMeaning(page, dialog)
+  await removed.waitFor()
+  await dialog.getByRole('button', { name: '保存词条' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await removed.waitFor({ state: 'detached', timeout: 2500 })
+  const saved = page.locator('[data-sonner-toast][data-front=true][data-removed=false]').filter({ hasText: '词条已保存' })
+  await saved.getByRole('button', { name: '撤销' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings.length === 3)
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings)
+  assert.deepEqual(restored, meanings)
 })
 console.log('Undo restores only the removed definition, preserving later changes and additions.')

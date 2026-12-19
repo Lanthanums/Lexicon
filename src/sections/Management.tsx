@@ -3,6 +3,7 @@ import type React from 'react'
 import {createPortal,flushSync} from 'react-dom'
 import {LayoutGrid,List,Pencil,Plus,RotateCw,Search,LibraryBig,Unlink} from '@/components/ui/icons'
 import {toast} from 'sonner'
+import {notifyManagementChange} from './managementFeedback'
 import {useLibrary} from '@/store/libraryContext'
 import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
@@ -219,7 +220,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
  }, [active, locateRequest, locateWord])
  const notifyUndo=useCallback((title:string,undo:()=>void)=>{
   if(guideTask)return
-  toast.success(title,{duration:10000,action:{label:'撤销',onClick:()=>{undo();resumeInput()}}})
+  notifyManagementChange(title, () => { undo(); resumeInput() })
  },[guideTask,resumeInput])
  useEffect(()=>{
   if(!active || !drag)return

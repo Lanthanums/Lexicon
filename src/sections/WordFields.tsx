@@ -5,14 +5,16 @@ import { Textarea } from '@/components/ui/textarea'
 import type { WordEdit } from '@/lib/managementEdits'
 import type { Word, WordMeaning } from '@/types'
 import ConfirmManagement from './ConfirmManagement'
+import type { useDraftUndo } from './managementFeedback'
 
 interface WordFieldsProps {
   word: Pick<Word, 'id' | 'text'>
   edit: WordEdit
+  draftUndo: ReturnType<typeof useDraftUndo>
   update: (apply: (current: WordEdit) => WordEdit) => void
 }
 
-export default function WordFields({ word, edit, update }: WordFieldsProps) {
+export default function WordFields({ word, edit, draftUndo, update }: WordFieldsProps) {
   const visible = edit.meanings.flatMap((meaning, slot) => meaning ? [{ meaning, slot }] : [])
 
   function change(fields: Partial<Omit<WordEdit, 'meanings'>>) {
@@ -30,7 +32,7 @@ export default function WordFields({ word, edit, update }: WordFieldsProps) {
 
   function removeMeaning(slot: number, meaning: WordMeaning) {
     setMeaning(slot, null)
-    return () => setMeaning(slot, meaning, true)
+    return draftUndo(word.id, () => setMeaning(slot, meaning, true))
   }
 
   function addMeaning() {

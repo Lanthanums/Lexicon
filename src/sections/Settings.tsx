@@ -8,6 +8,7 @@ import { LibraryBig, SlidersHorizontal, CircleHelp } from '@/components/ui/icons
 import DataTransfer from './DataTransfer'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { notifyManagementChange } from './managementFeedback'
 import { useLibrary } from '@/store/libraryContext'
 import DictionarySettings from './DictionarySettings'
 import { SHAPE_THRESHOLD, type ReclusterRequest } from '@/lib/similarity'
@@ -209,7 +210,7 @@ export default function Settings({
                 if (!clusters) return
                 try {
                   const undo = recluster(current)
-                  toast.success('已按当前阈值重新分组', { description: '手动形近组、近义关系与学习记录保持不变。', duration: 10000, action: { label: '撤销', onClick: undo } })
+                  notifyManagementChange('已按当前阈值重新分组', undo, '手动形近组、近义关系与学习记录保持不变。')
                 }
                 catch (error) { toast.error(error instanceof Error ? error.message : '重新分组未完成') }
               }}>重新分组</AlertDialogAction></AlertDialogFooter>

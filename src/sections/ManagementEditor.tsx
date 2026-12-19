@@ -26,6 +26,7 @@ import type { RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type Word } from '@/types'
 import { Button } from '@/components/ui/button'
 import WordFields from './WordFields'
+import { notifyManagementChange, useDraftUndo, useManagementConfirmation, type ManagementUndo } from './managementFeedback'
 import {
   Dialog,
   DialogContent,
@@ -73,12 +74,12 @@ function WordRowMenu({
   word: Word
   groupLabel: string
   canRemove: boolean
-  onRemove: (word: Word) => (() => void) | void
-  onDelete: (word: Word) => (() => void) | void
+  onRemove: (word: Word) => ManagementUndo
+  onDelete: (word: Word) => ManagementUndo
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<'remove' | 'delete' | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, confirm } = useManagementConfirmation()
   const removeTitle = `从${groupLabel}移出「${word.text}」？`
   const deleteTitle = `删除「${word.text}」？`
   const title = pending === 'delete' ? deleteTitle : removeTitle
@@ -87,30 +88,13 @@ function WordRowMenu({
     : '只解除这一个词与本组的关系；单词、笔记和学习记录都会保留。可在提示中撤销。'
 
   function finish() {
-    if (!pending || busy) return
-    setBusy(true)
-    try {
-      const undo = pending === 'remove' ? onRemove(word) : onDelete(word)
+    if (!pending) return
+    const remove = pending === 'remove'
+    const message = remove ? `已从${groupLabel}移出「${word.text}」` : `已删除「${word.text}」`
+    confirm(message, () => remove ? onRemove(word) : onDelete(word), () => {
       setOpen(false)
       setPending(null)
-      toast.success(pending === 'remove' ? `已从${groupLabel}移出「${word.text}」` : `已删除「${word.text}」`, {
-        duration: 10000,
-        action: undo
-          ? {
-              label: '撤销',
-              onClick: () => {
-                try { undo() } catch (error) {
-                  toast.error(error instanceof Error ? error.message : '无法撤销，当前数据已保留')
-                }
-              },
-            }
-          : undefined,
-      })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '操作未完成')
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   return (
@@ -185,6 +169,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const { state, managementTransaction, deleteManaged } = useLibrary()
 
   const [draft, setDraft] = useState(() => openManagementDraft(state, target))
+  const draftUndo = useDraftUndo(state.words)
   const { initial } = draft
   const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } =
     inspectManagementDraft(state, draft)
@@ -282,7 +267,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
     try {
       const { undo } = managementTransaction(transactionDraft => saveManagementEdits(transactionDraft, draft))
-      toast.success(singleWorkspace ? '词条已保存' : '更改已保存', {duration:10000,action:{label:'撤销',onClick:undo}})
+      notifyManagementChange(singleWorkspace ? '词条已保存' : '更改已保存', undo)
     } catch (error) {
       toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
       return
@@ -299,13 +284,13 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     })
   }
 
-  function removeMember(word: Word): (() => void) | void {
+  function removeMember(word: Word): ManagementUndo {
     const index = draft.ids.indexOf(word.id)
     const restore = () => restoreLocalMember(word.id, index)
     if (target.kind === 'isolated' || !target.id || !sourceGroup?.wordIds.includes(word.id)) {
       setDraft(current => removeDraftMember(current, word.id, 'local'))
       setAnnounce(`已从本组暂存移除「${word.text}」，保存前尚未写入。`)
-      return restore
+      return draftUndo(word.id, restore)
     }
     const source: GroupRef = {kind: target.kind, id: target.id}
     const { undo } = managementTransaction(transactionDraft => removeGroupMember(transactionDraft, source, word.id))
@@ -446,7 +431,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                 </div>
               </div>
 
-              {expanded && <WordFields word={word} edit={edit} update={apply => updateWordEdit(word, apply)} />}
+              {expanded && <WordFields word={word} edit={edit} draftUndo={draftUndo} update={apply => updateWordEdit(word, apply)} />}
             </li>
           )
         })}

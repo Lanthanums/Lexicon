@@ -1,18 +1,9 @@
-import type {LibraryState, Word} from '../types/index'
+import type { LibraryState } from '../types'
 import { firstCoreGloss } from './groupNames'
-import type {EntryPlan} from './entryPlan'
-import { normalizeEntryText } from './entryText'
+import type { EntryPlan } from './entryPlan'
+import type { EntryInput } from './entryLookup'
+import { indexEntryWords, normalizeEntryText } from './entryText'
 
-export function indexEntryWords(state: LibraryState): Map<string, Word> {
-  const index = new Map<string, Word>()
-  for (const word of Object.values(state.words)) {
-    const text = normalizeEntryText(word.text)
-    if (!index.has(text)) index.set(text, word)
-  }
-  return index
-}
-
-export type EntryInput=Omit<Word,'id'|'groupId'|'addedAt'>
 export function insertPlanned(draft:LibraryState,input:EntryInput,plan:EntryPlan,shapeId:string,id:string,now:number,date:string,words=indexEntryWords(draft)){
   const existing=words.get(normalizeEntryText(input.text))
   if(existing)return {id:existing.id,duplicate:true,shape:false,near:false}

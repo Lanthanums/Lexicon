@@ -105,18 +105,19 @@ export async function planEntry(
   return plan
 }
 
-/**
- * Start the slow parts of planning early: load the offline shard and, in verified
- * mode, request verification only when the library (or this batch) has a candidate.
- */
-export async function prefetchEntry(text: string, state: LibraryState, evidence: EntryEvidence, batchTexts: Iterable<string> = []): Promise<void> {
-  try {
-    const senses = await evidence.lookup(text)
-    if (state.settings.synonymMode !== 'verified' || !senses.length) return
-    const lemma = normalizeLemma(text)
-    const known = new Set([...Object.values(state.words).map(word => normalizeLemma(word.text)), ...[...batchTexts].map(normalizeLemma)])
-    if (senses.some(sense => matchingTerms(sense, lemma, known).length > 0)) await evidence.verify(text)
-  } catch { /* planning reports the failure when it needs the result */ }
+// Snapshot only the membership used to warm the network cache. The final plan always uses the live draft.
+export function createEntryPrefetch(state: LibraryState, evidence: EntryEvidence, texts: string[], signal: AbortSignal) {
+  const known = state.settings.synonymMode === 'verified'
+    ? new Set([...Object.values(state.words).map(word => normalizeLemma(word.text)), ...texts.map(normalizeLemma)])
+    : undefined
+  return async (text: string) => {
+    try {
+      const senses = await evidence.lookup(text)
+      if (!known || signal.aborted || !senses.length) return
+      const lemma = normalizeLemma(text)
+      if (senses.some(sense => matchingTerms(sense, lemma, known).length > 0)) await evidence.verify(text)
+    } catch { /* Planning reports a failure if it needs the result. */ }
+  }
 }
 
 function makeNote(sense: SynonymSense, verified: boolean): string {

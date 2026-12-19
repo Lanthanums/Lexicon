@@ -1,11 +1,11 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
-import {dayKey} from '@/lib/localCalendar'
 import {lookupWord} from '@/platform/dictionary'
-import {planEntry,prefetchEntry,isTie,type EntryEvidence,type EntryPlan} from '@/lib/entryPlan'
+import {planEntry,isTie,type EntryEvidence,type EntryPlan} from '@/lib/entryPlan'
 import {createEntryEvidence} from '@/platform/synonyms'
-import {indexEntryWords,insertPlanned,type EntryInput} from '@/lib/batchEntry'
-import {parseEntries} from '@/lib/entryText'
+import { insertPlanned } from '@/lib/batchEntry'
+import { createEntryLookup, ENTRY_BATCH_LIMIT, type EntryBatch, type EntryInput } from '@/lib/entryLookup'
+import { indexEntryWords } from '@/lib/entryText'
 import { groupTitle, titleWithoutKind } from '@/lib/groupNames'
 import type {LibraryState} from '@/types'
 import {Plus} from '@/components/ui/icons'
@@ -15,21 +15,11 @@ import {useEntrySession} from './entrySession'
 import EntryReview,{type EntryReviewAnswer,type EntryReviewTask} from '@/sections/EntryReview'
 
 type Choice = { id: string; signature: string }
-interface Item { id: string; text: string; input?: EntryInput; shape?: Choice }
 type Prepared = { id: string; input: EntryInput; plan: EntryPlan; shape: string; index: number }
-interface Batch {
-  items: Item[]
-  invalid: string[]
-  repeated: number
-  startedAt: number
-  date: string
-  remaining: string[]
-  evidence: EntryEvidence
+interface ActiveEntry {
+  controller: AbortController
   resolveReview?: (answer: EntryReviewAnswer | undefined) => void
 }
-const KEEP_BATCH = 100
-/** Dictionary requests in flight at once; keeps a 100-word batch quick without flooding the provider. */
-const LOOKUP_CONCURRENCY = 4
 const summarize = (entries: string[]) => entries.slice(0, 6).map(entry => entry.length > 48 ? entry.slice(0, 48) + '…' : entry).join('、') + (entries.length > 6 ? ` 等 ${entries.length} 项` : '')
 
 interface UnifiedEntryProps {
@@ -46,7 +36,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
   const {getCurrentState,managementTransaction}=useLibrary()
   const session = useEntrySession()
   const [owner]=useState(()=>Symbol('entry'))
-  const active=useRef<{controller: AbortController; batch: Batch} | null>(null)
+  const active=useRef<ActiveEntry | null>(null)
   const [value,setValue]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState('')
   const step = useRef(0)
   const [review,setReview]=useState<(EntryReviewTask & {step: number})|null>(null)
@@ -54,7 +44,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     const current = active.current
     active.current = null
     current?.controller.abort()
-    current?.batch.resolveReview?.(undefined)
+    current?.resolveReview?.(undefined)
     session.release(owner)
   }, [owner, session])
 
@@ -83,34 +73,37 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     session.notify('info','已取消入库',{description:'本次查询的单词尚未加入词库。',duration:5000})
   }
 
-  function ask(batch: Batch, task: EntryReviewTask) {
+  function ask(task: EntryReviewTask) {
+    const current = active.current
+    if (!current) return
     setReview({...task, step: ++step.current})
     setProgress('')
     setBusy(false)
-    return new Promise<EntryReviewAnswer | undefined>(resolve => { batch.resolveReview = resolve })
+    return new Promise<EntryReviewAnswer | undefined>(resolve => { current.resolveReview = resolve })
   }
 
-  async function chooseShape(batch: Batch, item: Item, input: EntryInput, plan: EntryPlan, draft: LibraryState) {
-    const previous = item.shape
-    const currentSignature = JSON.stringify(plan.shape.map(option => [option.id, option.label, option.memberIds]))
-    if (previous?.signature === currentSignature) return previous.id
-    if (!previous && !isTie(plan.shape)) return plan.shape[0]?.id ?? ''
-    const answer = await ask(batch, {kind: 'shape', input, options: plan.shape, draft, changed: !!previous})
-    if (answer?.kind !== 'group') return undefined
-    item.shape = {id: answer.id, signature: currentSignature}
-    return answer.id
-  }
-
-  async function prepare(batch: Batch, controller: AbortController) {
+  async function prepare(batch: EntryBatch, controller: AbortController, evidence: EntryEvidence) {
     const currentWords = indexEntryWords(getCurrentState())
     const missingGlosses = batch.items.filter(item => !item.input && !currentWords.has(item.text))
     if (missingGlosses.length) {
-      const answer = await ask(batch, {kind: 'gloss', words: missingGlosses})
+      const answer = await ask({kind: 'gloss', words: missingGlosses})
       if (!alive(controller) || answer?.kind !== 'gloss') return
       for (const item of missingGlosses) {
         const gloss = answer.values[item.id]?.trim()
         if (gloss) item.input = {text: item.text, gloss, meanings: [{pos: '', en: '', zh: gloss}], source: 'manual'}
       }
+    }
+
+    const choices = new Map<string, Choice>()
+    async function chooseShape(id: string, input: EntryInput, plan: EntryPlan, draft: LibraryState) {
+      const previous = choices.get(id)
+      const currentSignature = JSON.stringify(plan.shape.map(option => [option.id, option.label, option.memberIds]))
+      if (previous?.signature === currentSignature) return previous.id
+      if (!previous && !isTie(plan.shape)) return plan.shape[0]?.id ?? ''
+      const answer = await ask({kind: 'shape', input, options: plan.shape, draft, changed: !!previous})
+      if (answer?.kind !== 'group') return undefined
+      choices.set(id, {id: answer.id, signature: currentSignature})
+      return answer.id
     }
 
     const {startedAt, date} = batch
@@ -136,14 +129,14 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
         const slow = draft.settings.synonymMode === 'verified' ? window.setTimeout(() => {
           if (alive(controller)) setProgress(`正在联网校验近义词 ${index + 1}/${batch.items.length}：${item.text}…`)
         }, 700) : 0
-        const plan = await planEntry(input, draft, controller.signal, batch.evidence, excludedShape).finally(() => window.clearTimeout(slow))
+        const plan = await planEntry(input, draft, controller.signal, evidence, excludedShape).finally(() => window.clearTimeout(slow))
         if (!alive(controller)) return
-        const shape = await chooseShape(batch, item, input, plan, draft)
+        const shape = await chooseShape(item.id, input, plan, draft)
         if (!alive(controller) || shape === undefined) return
 
         insertPlanned(draft, input, plan, shape, item.id, startedAt + index, date, words)
         prepared.push({id: item.id, input, plan, shape, index})
-        if (item.shape?.id === '') excludedShape.add(item.id)
+        if (choices.get(item.id)?.id === '') excludedShape.add(item.id)
       }
 
       const live = getCurrentState()
@@ -200,64 +193,35 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       session.notify('info', '请先完成正在进行的入库', { duration: 5000 })
       return
     }
-    const parsed = parseEntries(input?.text ?? value)
-    if (input && (parsed.words.length !== 1 || parsed.invalid.length || parsed.repeated.length)) {
-      session.release(owner)
-      session.notify('error', '无法识别这个单词')
-      return
-    }
-    if (!parsed.words.length) {
-      session.release(owner)
-      session.notify('info', '请输入英文单词', { duration: 5000, description: '多个单词之间用分号或换行分隔，每批最多查询 100 个。' })
-      return
-    }
     const baseline = getCurrentState()
-    const words = indexEntryWords(baseline)
-    const existing = words.get(parsed.words[0])
-    if (existing && parsed.words.length===1 && !parsed.invalid.length && !parsed.repeated.length) {
+    const request = createEntryLookup(input ?? value, baseline)
+    if (request.kind !== 'ready') {
       session.release(owner)
-      session.notify('info', '「'+existing.text+'」已在词库中', {
-        duration: 5000, action: {label:'查看',onClick:()=>onLocateWord(existing.id)},
+      if (request.kind === 'invalid') session.notify('error', '无法识别这个单词')
+      else if (request.kind === 'empty') session.notify('info', '请输入英文单词', {
+        duration: 5000, description: `多个单词之间用分号或换行分隔，每批最多查询 ${ENTRY_BATCH_LIMIT} 个。`,
       })
-      setValue('')
-      onResumeInput?.()
+      else {
+        const existing = request.word
+        session.notify('info', '「'+existing.text+'」已在词库中', {
+          duration: 5000, action: {label:'查看',onClick:()=>onLocateWord(existing.id)},
+        })
+        setValue('')
+        onResumeInput?.()
+      }
       return
     }
-    const controller=new AbortController();setBusy(true)
-    const texts = parsed.words.slice(0, KEEP_BATCH)
-    const batch:Batch={items:texts.map(text=>({id:crypto.randomUUID(),text})),invalid:parsed.invalid,repeated:parsed.repeated.length,startedAt:Date.now(),date:dayKey(),remaining:parsed.words.slice(KEEP_BATCH),
-      evidence:createEntryEvidence(baseline.settings.synonymApiKey ?? '',controller.signal)}
-    active.current={controller,batch}
-    try{
-      let finished = 0, fallback = false, latest = ''
-      const report = () => {
-        if (!alive(controller)) return
-        const lookups = batch.items.filter(item => !words.has(item.text) && !input).length
-        if (!lookups) return
-        setProgress(`正在查询 ${Math.min(finished + 1, lookups)}/${lookups}${latest ? '：' + latest : ''}` +
-          (fallback ? '。有道暂未返回可用释义，正在使用备用词典，速度较慢，请稍候……' : ''))
-      }
-      let next = 0
-      const worker = async () => {
-        while (alive(controller) && next < batch.items.length) {
-          const item = batch.items[next++]
-          if (words.has(item.text)) continue
-          if (input) { item.input = {...input, text: item.text}; continue }
-          latest = item.text
-          report()
-          try {
-            const result = await lookupWord(item.text, controller.signal, baseline.settings.dictProviders, () => { fallback = true; report() })
-            if (result.gloss.trim() && result.gloss.trim().toLowerCase() !== item.text) item.input = {...result, text: item.text, source: 'api'}
-          } catch { if (!alive(controller)) return }
-          finished++
-          report()
-          // Synonym verification for this word can run while the next lookups wait.
-          void prefetchEntry(item.text, baseline, batch.evidence, texts)
-        }
-      }
-      await Promise.all(Array.from({length: Math.min(LOOKUP_CONCURRENCY, batch.items.length)}, worker))
-      if (!alive(controller)) return
-      await prepare(batch,controller)
+    const controller = new AbortController()
+    active.current = { controller }
+    setBusy(true)
+    try {
+      const evidence = createEntryEvidence(baseline.settings.synonymApiKey ?? '', controller.signal)
+      const batch = await request.run({
+        signal: controller.signal, evidence, lookup: lookupWord,
+        report: (current, total, text, fallback) => setProgress(`正在查询 ${current}/${total}：${text}` +
+          (fallback ? '。有道暂未返回可用释义，正在使用备用词典，速度较慢，请稍候……' : '')),
+      })
+      if (alive(controller)) await prepare(batch, controller, evidence)
     }catch(error){
       if(alive(controller))session.notify('error','入库未完成',{duration:5000,description:error instanceof Error?error.message:'请重试。'})
     }finally{
@@ -275,7 +239,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       {compact&&<h2 className="mb-5">录入新词</h2>}
       <form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(!busy)void submit()}}>
         <Plus aria-hidden="true" className="entry-plus"/>
-        <Input ref={inputRef} aria-label="录入英文单词" placeholder="输入英文单词" data-hint="用分号或换行分隔，每批最多 100 词" value={value} readOnly={busy||!!review} onChange={e=>setValue(e.target.value)} onPaste={event => {
+        <Input ref={inputRef} aria-label="录入英文单词" placeholder="输入英文单词" data-hint={`用分号或换行分隔，每批最多 ${ENTRY_BATCH_LIMIT} 词`} value={value} readOnly={busy||!!review} onChange={e=>setValue(e.target.value)} onPaste={event => {
           if (busy || review) return
           const clipboard = event.clipboardData.getData('text')
           if (!/[\r\n]/.test(clipboard)) return
@@ -293,7 +257,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     </>}
     <EntryReview task={review} busy={busy} progress={progress} onCancel={cancel} onCloseAutoFocus={onResumeInput}
       onAnswer={answer=>{
-        const batch=active.current?.batch
+        const batch=active.current
         if(!batch?.resolveReview)return
         const resolve=batch.resolveReview
         batch.resolveReview=undefined

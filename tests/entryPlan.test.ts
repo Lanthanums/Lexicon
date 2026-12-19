@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { planEntry as planWithEvidence, isTie, prefetchEntry } from '../src/lib/entryPlan'
+import { planEntry as planWithEvidence, isTie, createEntryPrefetch } from '../src/lib/entryPlan'
 import { createEntryEvidence } from '../src/platform/synonyms'
 import { insertPlanned } from '../src/lib/batchEntry'
 import { deriveManagementView } from '../src/lib/managementView'
@@ -147,11 +147,11 @@ test('prefetch and planning share eligibility for the batch synonym source', asy
     verify: async (word: string) => { verified.push(word); return new Set(['contented']) },
   }
   const signal = new AbortController().signal
-  await prefetchEntry('tranquil', state, evidence)
+  await createEntryPrefetch(state, evidence, [], signal)('tranquil')
   assert.deepEqual((await planWithEvidence({ text: 'tranquil' }, state, signal, evidence)).near, [])
   assert.deepEqual(verified, [])
 
-  await prefetchEntry('tranquil', state, evidence, ['contented'])
+  await createEntryPrefetch(state, evidence, ['contented'], signal)('tranquil')
   assert.deepEqual(verified, ['tranquil'])
   state.words.calm = { ...state.words.calm, text: 'contented' }
   const plan = await planWithEvidence({ text: 'tranquil' }, state, signal, evidence)

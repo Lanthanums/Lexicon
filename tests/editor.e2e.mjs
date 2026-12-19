@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import { withBrowser } from './browserFixture.mjs'
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const ids = ['adapt', 'adept', 'adopt']
+    const words = Object.fromEntries(ids.map(id => [id, {
+      id, text: id, gloss: '例词', meanings: [], source: 'manual', groupId: 'g', addedAt: 1,
+    }]))
+    const groups = { g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 } }
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
+  const dialog = page.getByRole('dialog')
+  const rows = () => dialog.locator('[data-editor-row-id]').evaluateAll(items => items.map(item => item.dataset.editorRowId))
+  const grip = dialog.locator('[data-editor-row-id="adapt"] .management-grip')
+  const over = dialog.locator('[data-editor-row-id="adept"]')
+  await grip.hover()
+  for (const end of ['pointercancel', 'pointerup']) {
+    await grip.dispatchEvent('pointerdown', { pointerType: 'touch', button: 0 })
+    await dialog.locator('.management-grip[data-armed=true]').waitFor()
+    const box = await over.boundingBox()
+    assert.ok(box)
+    await grip.dispatchEvent('pointermove', { pointerType: 'touch', clientX: box.x + 25, clientY: box.y + box.height - 5 })
+    await grip.dispatchEvent(end, { pointerType: 'touch' })
+    await dialog.locator('.management-grip[data-armed=true]').waitFor({ state: 'hidden' })
+    assert.deepEqual(await rows(), end === 'pointercancel' ? ['adapt', 'adept', 'adopt'] : ['adept', 'adapt', 'adopt'])
+  }
+  await grip.press('ArrowUp')
+  assert.deepEqual(await rows(), ['adapt', 'adept', 'adopt'])
+  const operation = async (text, title) => {
+    await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
+    const popover = page.locator('[data-slot=popover-content]')
+    await popover.getByRole('button', { name: new RegExp('^' + title) }).click()
+    await popover.getByRole('button', { name: title, exact: true }).click()
+    await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
+  }
+  await operation('adapt', '删除单词')
+  await operation('adept', '移出本组')
+  // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.
+  await page.locator('[data-sonner-toast][data-front=true]').filter({ hasText: '移出「adept」' }).hover()
+  await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' })
+    .getByRole('button', { name: '撤销' }).click()
+  await page.getByText('已恢复为独立单词', { exact: true }).waitFor()
+  await page.waitForFunction(() => {
+    const state = JSON.parse(localStorage.getItem('lexicon-state-v1'))
+    const word = state.words.adapt
+    return word && word.groupId !== 'g' && state.groups[word.groupId]?.wordIds.length === 1
+  })
+  assert.deepEqual(await rows(), ['adopt'])
+  assert.ok(await dialog.getByRole('button', { name: '保存词条' }).isEnabled())
+})
+console.log('Touch cancellation, touch release and keyboard ordering passed. A conflicting delete undo recovers the word independently without rejoining the open group draft.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const word = {
+      id: 'bank', groupId: 'g', text: 'bank', gloss: '银行', source: 'manual', addedAt: 1,
+      meanings: [{ pos: 'n.', en: 'financial institution' }, { pos: 'n.', en: 'river bank' }],
+    }
+    const group = { id: 'g', wordIds: ['bank'], manual: true, createdAt: 1 }
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words: { bank: word }, groups: { g: group }, stats: {} }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.locator('[data-card-id=bank]').getByRole('button', { name: /^编辑 / }).click()
+  const dialog = page.getByRole('dialog')
+  const english = dialog.getByRole('textbox', { name: /条英文释义$/ })
+  await dialog.getByRole('button', { name: '移除此条释义' }).first().click()
+  const popover = page.locator('[data-slot=popover-content]')
+  await popover.getByRole('button', { name: '确认', exact: true }).click()
+  await popover.waitFor({ state: 'detached' })
+  assert.equal(await english.first().inputValue(), 'river bank')
+  await english.first().fill('edge of a river')
+  await dialog.getByRole('button', { name: '添加词典释义' }).click()
+  await english.nth(1).fill('a row')
+  const removed = page.locator('[data-sonner-toast]').filter({ hasText: '已移除这条释义' })
+  await removed.getByRole('button', { name: '撤销' }).click()
+  const expected = ['financial institution', 'edge of a river', 'a row']
+  assert.deepEqual(await english.evaluateAll(fields => fields.map(field => field.value)), expected)
+  await dialog.getByRole('button', { name: '保存词条' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings.length === 3)
+  const meanings = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings)
+  assert.deepEqual(meanings.map(meaning => meaning.en), expected)
+})
+console.log('Undo restores only the removed definition, preserving later changes and additions.')

@@ -1,11 +1,13 @@
-import type { GroupKind, LibraryState, Word } from '../types'
+import type { GroupKind, LibraryState, Word, WordMeaning } from '../types'
 import { editableName, userNotes } from './groupNames'
 import { saveGroup } from './grouping'
 import { rateMastery } from './memorySchedule'
 import { readRelation, type RelationTarget } from './relations'
 
-export type WordEdit = Pick<Word, 'gloss' | 'meanings'> &
-  Required<Pick<Word, 'phonetic' | 'usageNote' | 'example'>>
+export type WordEdit = Required<Pick<Word, 'gloss' | 'phonetic' | 'usageNote' | 'example'>> & {
+  // Keep slots stable until save so removing a row never retargets other edits or pending undos.
+  meanings: readonly (WordMeaning | null)[]
+}
 
 export function editableWord(word: Word): WordEdit {
   return {
@@ -135,7 +137,7 @@ export function saveManagementEdits(state: LibraryState, draft: EditorDraft, now
     if (!word) continue
     word.gloss = edit.gloss.trim()
     word.phonetic = edit.phonetic.trim()
-    word.meanings = structuredClone(edit.meanings)
+    word.meanings = structuredClone(edit.meanings.filter(meaning => meaning !== null))
     word.usageNote = edit.usageNote.trim()
     word.example = edit.example.trim()
   }

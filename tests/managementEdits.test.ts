@@ -101,3 +101,16 @@ test('row-relative moves agree in both directions and ignore a vanished target',
   assert.equal(moveMember(ids, 'missing', 'c', false), ids)
   assert.deepEqual(ids, ['a', 'b', 'c', 'd'])
 })
+
+test('meaning removal leaves no draft slots or shared definition objects in the saved library', () => {
+  const state = fixture()
+  const original = openManagementDraft(state, { kind: 'isolated', id: 'a' })
+  const meaning = { pos: 'n.', en: 'first', zh: '第一' }
+  const edit = { ...editableWord(state.words.a), meanings: [null, meaning, null, { pos: 'n.', en: 'second' }] }
+  saveManagementEdits(state, { ...original, edits: { a: edit } })
+  assert.deepEqual(state.words.a.meanings, [meaning, { pos: 'n.', en: 'second' }])
+  meaning.en = 'only the draft changed'
+  assert.equal(state.words.a.meanings[0].en, 'first')
+  saveManagementEdits(state, { ...original, edits: { a: { ...edit, meanings: [null] } } })
+  assert.deepEqual(state.words.a.meanings, [])
+})

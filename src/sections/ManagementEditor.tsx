@@ -23,10 +23,9 @@ import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { memberCandidates, membershipsOf, type WordRelations } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
 import type { RelationTarget } from '@/lib/relations'
-import { RELATION_KINDS, type GroupRef, type Word, type WordMeaning } from '@/types'
+import { RELATION_KINDS, type GroupRef, type Word } from '@/types'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import WordFields from './WordFields'
 import {
   Dialog,
   DialogContent,
@@ -63,8 +62,6 @@ export interface ManagementEditorProps {
   focusWordId?: string
   practice?: MemberPractice
 }
-
-type WordField = keyof WordEdit
 
 function WordRowMenu({
   word,
@@ -251,20 +248,13 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     setAnnounce(`已添加「${word.text}」，当前第 ${draft.ids.length + 1} 个`)
   }
 
-  function updateWordEdit<K extends WordField>(word: Word, field: K, value: WordEdit[K]) {
+  function updateWordEdit(word: Word, apply: (current: WordEdit) => WordEdit) {
     setDraft(current => {
       const existing = current.edits[word.id] ?? editableWord(word)
-      return { ...current, edits: { ...current.edits, [word.id]: { ...existing, [field]: value } } }
+      const next = apply(existing)
+      if (next === existing) return current
+      return { ...current, edits: { ...current.edits, [word.id]: next } }
     })
-  }
-
-  function editValue<K extends WordField>(word: Word, field: K): WordEdit[K] {
-    return (draft.edits[word.id] ?? editableWord(word))[field]
-  }
-
-  function updateMeaning(word: Word, index: number, patch: Partial<WordMeaning>) {
-    const meanings = editValue(word, 'meanings').map((meaning, i) => i === index ? { ...meaning, ...patch } : meaning)
-    updateWordEdit(word, 'meanings', meanings)
   }
 
   const order = useMemberOrder(draft.ids, ids => {
@@ -395,6 +385,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
         {selectedWords.map((word, index) => {
           const expanded = expandedId === word.id
+          const edit = draft.edits[word.id] ?? editableWord(word)
           const memberships = membershipsOf(relations[word.id]).filter(kind => kind !== draft.kind)
           const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
           return (
@@ -426,7 +417,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                     {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
                     {memberships.map(kind => <RelationTag key={kind} kind={kind} also/>)}
                   </div>
-                  <CollapsibleGloss text={editValue(word, 'gloss')} className="mt-1" />
+                  <CollapsibleGloss text={edit.gloss} className="mt-1" />
                   <div hidden={guided} className="member-tools mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <button
                       type="button"
@@ -455,36 +446,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                 </div>
               </div>
 
-              {expanded && (
-                <div id={`word-fields-${word.id}`} className="management-word-fields grid min-w-0 gap-3 p-3 sm:grid-cols-2 sm:p-4">
-                  <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
-                    中文释义
-                    <Textarea aria-label={`编辑 ${word.text} 的中文释义`} value={editValue(word, 'gloss')} onChange={event => updateWordEdit(word, 'gloss', event.target.value)} rows={2} />
-                  </label>
-                  <label className="grid min-w-0 gap-2 text-xs font-medium">
-                    音标
-                    <Input aria-label={`编辑 ${word.text} 的音标`} value={editValue(word, 'phonetic')} onChange={event => updateWordEdit(word, 'phonetic', event.target.value)} />
-                  </label>
-                  <label className="grid min-w-0 gap-2 text-xs font-medium">
-                    用法笔记
-                    <Textarea aria-label={`编辑 ${word.text} 的用法笔记`} value={editValue(word, 'usageNote')} onChange={event => updateWordEdit(word, 'usageNote', event.target.value)} rows={2} />
-                  </label>
-                  <div className="min-w-0 space-y-2 sm:col-span-2"><p className="text-xs font-medium">词典释义</p>
-                    {editValue(word,'meanings').map((meaning,meaningIndex)=><div key={meaningIndex} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
-                      <Input aria-label={`${word.text} 第 ${meaningIndex+1} 条词性`} placeholder="词性" value={meaning.pos} onChange={event=>updateMeaning(word,meaningIndex,{pos:event.target.value})}/>
-                      <Textarea aria-label={`${word.text} 第 ${meaningIndex+1} 条英文释义`} placeholder="英文释义" rows={2} value={meaning.en} onChange={event=>updateMeaning(word,meaningIndex,{en:event.target.value})}/>
-                      <Textarea className="sm:col-span-2" aria-label={`${word.text} 第 ${meaningIndex+1} 条中文释义`} placeholder="中文释义" rows={2} value={meaning.zh??''} onChange={event=>updateMeaning(word,meaningIndex,{zh:event.target.value})}/>
-                      <div className="sm:col-span-2"><ConfirmManagement title="移除这条词典释义？" successMessage="已移除这条释义" description="保存词条后生效，可在提示中撤销。" onConfirm={()=>{const before=editValue(word,'meanings');updateWordEdit(word,'meanings',before.filter((_,index)=>index!==meaningIndex));return ()=>updateWordEdit(word,'meanings',before)}}><Button size="sm" variant="ghost">移除此条释义</Button></ConfirmManagement></div>
-                    </div>)}
-                    <Button size="sm" variant="outline" onClick={()=>updateWordEdit(word,'meanings',[...editValue(word,'meanings'),{pos:'',en:'',zh:''}])}><Plus/>添加词典释义</Button>
-                  </div>
-                  <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
-                    英文例句
-                    <Textarea className="font-word" aria-label={`编辑 ${word.text} 的例句`} value={editValue(word, 'example')} onChange={event => updateWordEdit(word, 'example', event.target.value)} rows={2} />
-                  </label>
-
-                </div>
-              )}
+              {expanded && <WordFields word={word} edit={edit} update={apply => updateWordEdit(word, apply)} />}
             </li>
           )
         })}

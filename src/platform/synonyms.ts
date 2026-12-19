@@ -19,7 +19,7 @@ export function hasCachedSynonymEvidence(words: string[]): boolean {
 }
 
 async function loadShard(first: string): Promise<SynonymShard> {
-  const response = await fetch(`/wordnet/${first}.json`)
+  const response = await fetchLexical(`/wordnet/${first}.json`, { route: 'direct' })
   const data: unknown = response.ok ? await response.json() : undefined
   if (!isRecord(data) || !isRecord(data.lookup) || !isRecord(data.senses)) {
     throw new Error('离线词库未能加载，请检查安装文件是否完整。')
@@ -46,7 +46,7 @@ export async function lookupSynonyms(word: string): Promise<SynonymSense[]> {
 }
 
 /** The API corroborates a lemma relation, not the selected sense or interchangeability. */
-export async function verifySynonyms(word: string, key: string, signal: AbortSignal, request: typeof fetch = fetch): Promise<Set<string>> {
+export async function verifySynonyms(word: string, key: string, signal: AbortSignal, request?: typeof fetch): Promise<Set<string>> {
   const params = new URLSearchParams({ rel_syn: normalizeLemma(word), max: '1000' })
   if (key.trim()) params.set('key', key.trim())
   const url = 'https://api.datamuse.com/words?' + params.toString()
@@ -59,10 +59,10 @@ export async function verifySynonyms(word: string, key: string, signal: AbortSig
 
 function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise
-  if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
-    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
 }
@@ -72,11 +72,15 @@ function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
  * run in parallel, and are reused when planning restarts. After the service fails
  * once, the remaining words fail fast instead of each waiting for a timeout.
  */
-export function createEntryEvidence(key: string, batch: AbortSignal, request: typeof fetch = fetch): EntryEvidence {
+export function createEntryEvidence(key: string, batch: AbortSignal, request?: typeof fetch): EntryEvidence {
   const results = new Map<string, Promise<Set<string>>>()
   let failure: Error | undefined
   return {
-    lookup: lookupSynonyms,
+    async lookup(word) {
+      // The shard is shared by the whole page. Only cancel this batch's wait.
+      batch.throwIfAborted()
+      return waitFor(lookupSynonyms(word), batch)
+    },
     verify(word, signal) {
       const lemma = normalizeLemma(word)
       let pending = results.get(lemma)

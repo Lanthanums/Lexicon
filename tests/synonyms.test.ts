@@ -136,3 +136,41 @@ test('a failed shard is evicted so the next lookup can recover', async t => {
   assert.deepEqual(await lookupSynonyms('zonk'), [])
   assert.equal(request.mock.callCount(), 3)
 })
+
+test('cancelling one batch releases just its waiter on a shared offline shard', { timeout: 2000 }, async t => {
+  const first = new AbortController(), second = new AbortController()
+  const cancelled = createEntryEvidence('', first.signal)
+  const active = createEntryEvidence('', second.signal)
+  let reply!: (response: Response) => void
+  let requestSignal: AbortSignal | undefined
+  const request = t.mock.method(globalThis, 'fetch', (_path: string, init?: RequestInit) => {
+    requestSignal = init?.signal ?? undefined
+    return new Promise<Response>(resolve => { reply = resolve })
+  })
+  const firstResult = cancelled.lookup('quiet')
+  const secondResult = active.lookup('quiet')
+  first.abort()
+  await assert.rejects(firstResult, { name: 'AbortError' })
+  await assert.rejects(cancelled.lookup('another'), { name: 'AbortError' })
+  assert.equal(requestSignal?.aborted, false)
+  const sense = { id: 'q', pos: 'a', definition: 'quiet', terms: ['quiet', 'still'] }
+  reply(Response.json({ lookup: { quiet: ['q'] }, senses: { q: sense } }))
+  assert.deepEqual(await secondResult, [sense])
+  assert.equal(request.mock.callCount(), 1)
+})
+
+test('a local shard deadline evicts the failed request and allows another load', { timeout: 2000 }, async t => {
+  const deadline = new AbortController()
+  const timer = t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const request = t.mock.method(globalThis, 'fetch', (_path: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+    }))
+  const pending = lookupSynonyms('yellow')
+  deadline.abort(new DOMException('offline deadline', 'TimeoutError'))
+  await assert.rejects(pending, { name: 'TimeoutError' })
+  timer.mock.restore()
+  request.mock.mockImplementation(async () => Response.json({ lookup: {}, senses: {} }))
+  assert.deepEqual(await lookupSynonyms('yellow'), [])
+  assert.equal(request.mock.callCount(), 2)
+})

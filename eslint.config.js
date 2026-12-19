@@ -39,7 +39,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}', 'src/platform/dictionary/**/*.ts', 'src/platform/{dailyWord,dictionary}.ts'],
+    files: ['src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}', 'src/platform/dictionary/**/*.ts', 'src/platform/{dailyWord,dictionary,synonyms}.ts'],
     ignores: ['src/store/librarySession.ts'],
     rules: { 'no-restricted-globals': ['error', { globals: ['fetch'], checkGlobalObject: true }] },
   },

@@ -1,6 +1,13 @@
 import { indexEntryWords, normalizeEntryText } from './entryText'
 import { copyLibrary } from './libraryDefaults'
-import type { GroupKind, LibrarySnapshot, LibraryState, LookupResult, WordSnapshot, WordGroup } from '../types'
+import type {
+  GroupKind,
+  LibrarySnapshot,
+  LibraryState,
+  LookupResult,
+  WordSnapshot,
+  WordGroup,
+} from '../types'
 import { archiveDissolvedRelations, availableShapeId, relationTable, repairRelations } from './relations'
 import type { ReclusterRequest } from './similarity'
 import { normalizeState, validateLibraryTables } from './state'
@@ -29,6 +36,41 @@ export function editLibrary<T>(before: LibrarySnapshot, edit: DraftEdit<T>, reco
   return { value, after, undo }
 }
 
+function undoTable<T>(
+  before: Readonly<Record<string, T>>,
+  after: Readonly<Record<string, T>>,
+  current: Readonly<Record<string, T>>,
+): Readonly<Record<string, T>> {
+  const priorIds = Object.keys(before)
+  const nextIds = Object.keys(after)
+  // There can be no conflict in a table that has not changed. Keep the order
+  // of surviving keys. Previously deleted keys are appended by the patch below.
+  if (
+    current === after &&
+    priorIds.length === nextIds.length &&
+    priorIds.every((id, i) => id === nextIds[i])
+  ) {
+    return before
+  }
+
+  const restored = { ...current }
+  for (const id of new Set([...priorIds, ...nextIds])) {
+    const prior = before[id]
+    const next = after[id]
+    if (prior === next) continue
+    if (current !== after) {
+      const expected = JSON.stringify(next)
+      if (JSON.stringify(prior) === expected) continue
+      if (JSON.stringify(current[id]) !== expected) {
+        throw new Error('相关词条已发生其他更改，无法安全撤销；当前数据已保留')
+      }
+    }
+    if (prior === undefined) delete restored[id]
+    else restored[id] = prior
+  }
+  return restored
+}
+
 function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: LibrarySnapshot): LibraryState {
   let currentTexts: ReturnType<typeof indexEntryWords> | undefined
   for (const word of Object.values(before.words)) {
@@ -38,23 +80,22 @@ function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: Lib
       throw new Error('已存在同名词，请在管理页检查；后续录入已保留。')
     }
   }
-  const restored = copyLibrary(current)
-  for (const section of ['words','groups','synonymSets','customSets','stats'] as const) {
-    const keys = new Set([...Object.keys(before[section] ?? {}), ...Object.keys(after[section] ?? {})])
-    for (const id of keys) {
-      const prior = before[section]?.[id], next = after[section]?.[id]
-      if (JSON.stringify(prior) === JSON.stringify(next)) continue
-      if (JSON.stringify(current[section]?.[id]) !== JSON.stringify(next)) throw new Error('相关词条已发生其他更改，无法安全撤销；当前数据已保留')
-      if (section === 'customSets') restored.customSets ??= {}
-      if (prior === undefined) delete restored[section]![id]
-      else (restored[section] as Record<string, unknown>)[id] = structuredClone(prior)
-    }
-  }
+  // Compare first and clone once. A conflict does not need a private copy.
+  const restored = copyLibrary({
+    ...current,
+    words: undoTable(before.words, after.words, current.words),
+    groups: undoTable(before.groups, after.groups, current.groups),
+    synonymSets: undoTable(before.synonymSets, after.synonymSets, current.synonymSets),
+    customSets: undoTable(before.customSets ?? {}, after.customSets ?? {}, current.customSets ?? {}),
+    stats: undoTable(before.stats, after.stats, current.stats),
+  })
   // Only undo archive entries created by this action. Preserve newer entries.
-  const priorArchive = new Set((before.relationArchive ?? []).map(item => JSON.stringify(item)))
-  const additions = new Set((after.relationArchive ?? []).map(item => JSON.stringify(item)).filter(key => !priorArchive.has(key)))
+  const priorArchive = new Set((before.relationArchive ?? []).map((item) => JSON.stringify(item)))
+  const additions = new Set(
+    (after.relationArchive ?? []).map((item) => JSON.stringify(item)).filter((key) => !priorArchive.has(key)),
+  )
   if (additions.size && restored.relationArchive) {
-    restored.relationArchive = restored.relationArchive.filter(item => !additions.has(JSON.stringify(item)))
+    restored.relationArchive = restored.relationArchive.filter((item) => !additions.has(JSON.stringify(item)))
     if (!restored.relationArchive.length) delete restored.relationArchive
   }
   return repairRelations(restored)
@@ -87,15 +128,23 @@ export function deleteManagedItem(draft: LibraryState, kind: ManagedKind, id: st
 }
 
 export class StaleDefinition extends Error {
-  constructor() { super('词条已更新或移除，请检查当前释义。') }
+  constructor() {
+    super('词条已更新或移除，请检查当前释义。')
+  }
 }
 
 /** A late retry may update the definition, never later edits or the identity of the word. */
 export function replaceDefinition(state: LibraryState, original: WordSnapshot, result: LookupResult) {
   const word = state.words[original.id]
-  if (!word || word.text !== original.text || word.addedAt !== original.addedAt ||
-      word.source !== original.source || word.gloss !== original.gloss || word.phonetic !== original.phonetic ||
-      JSON.stringify(word.meanings) !== JSON.stringify(original.meanings)) {
+  if (
+    !word ||
+    word.text !== original.text ||
+    word.addedAt !== original.addedAt ||
+    word.source !== original.source ||
+    word.gloss !== original.gloss ||
+    word.phonetic !== original.phonetic ||
+    JSON.stringify(word.meanings) !== JSON.stringify(original.meanings)
+  ) {
     throw new StaleDefinition()
   }
   word.gloss = result.gloss
@@ -114,11 +163,17 @@ export function reclusterRequest({ words, groups, threshold }: ClusterPreview): 
   return {
     words: Object.values(words).map(({ id, text, phonetic }) => ({ id, text, phonetic })),
     threshold,
-    locked: Object.values(groups).filter(group => group.manual && group.wordIds.length > 1).map(group => group.wordIds),
+    locked: Object.values(groups)
+      .filter((group) => group.manual && group.wordIds.length > 1)
+      .map((group) => group.wordIds),
   }
 }
 
-export function matchesPreview(preview: ClusterPreview | null, state: LibrarySnapshot, threshold = state.settings.threshold) {
+export function matchesPreview(
+  preview: ClusterPreview | null,
+  state: LibrarySnapshot,
+  threshold = state.settings.threshold,
+) {
   return preview?.words === state.words && preview.groups === state.groups && preview.threshold === threshold
 }
 
@@ -128,14 +183,14 @@ export function applyClusters(current: LibrarySnapshot, preview: ClusterPreview)
   if (!clusters || !matchesPreview(preview, current)) {
     throw new Error('计算期间词库或阈值发生变化，请重新分组')
   }
-  return editLibrary(current, draft => {
+  return editLibrary(current, (draft) => {
     const groups: Record<string, WordGroup> = {}
     for (const cluster of clusters) {
       const existing = draft.groups[draft.words[cluster[0]].groupId]
-      const preserved = !!existing && (
+      const preserved =
+        !!existing &&
         existing.wordIds.length === cluster.length &&
-        cluster.every(id => draft.words[id].groupId === existing.id)
-      )
+        cluster.every((id) => draft.words[id].groupId === existing.id)
       const group = preserved ? existing : { id: crypto.randomUUID(), manual: false, createdAt: Date.now() }
       groups[group.id] = { ...group, wordIds: cluster, kind: cluster.length > 1 ? 'confusable' : 'single' }
       for (const id of cluster) draft.words[id].groupId = group.id

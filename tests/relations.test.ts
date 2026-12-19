@@ -221,3 +221,33 @@ test('immediate undo restores definitions without changing shared membership', (
   assert.deepEqual(state.words, before.words)
   assert.deepEqual(state.synonymSets, after.synonymSets)
 })
+
+test('undo preserves surviving key order and rejects a later change to a touched row only', () => {
+  const before = repairRelations(fixture())
+  const { after, undo } = editLibrary(before, draft => {
+    draft.words.b.gloss = '香膏'
+    const a = draft.words.a
+    delete draft.words.a
+    draft.words.a = a
+  })
+  assert.deepEqual(Object.keys(undo(after).state.words), ['b', 'c', 'a'])
+  const changed = structuredClone(after)
+  changed.words.c.gloss = '安宁'
+  assert.equal(undo(changed).state.words.c.gloss, '安宁')
+  changed.words.b.meanings.push({ pos: 'n.', en: 'healing' })
+  assert.throws(() => undo(changed), /相关词条/)
+  assert.equal(changed.words.b.gloss, '香膏')
+  assert.equal(changed.words.c.gloss, '安宁')
+})
+
+test('a newly inserted word is removed on undo even if the table size did not change', () => {
+  const before = repairRelations(fixture())
+  const { after, undo } = editLibrary(before, draft => {
+    draft.words.d = { ...draft.words.c, id: 'd', text: 'quiet' }
+    draft.groups.c.wordIds = ['d']
+    deleteManagedItem(draft, 'word', 'c')
+  })
+  assert.deepEqual(undo(after).state.words, before.words)
+  assert.deepEqual(undo(after).state.groups, before.groups)
+  assert.deepEqual(undo(after).state.synonymSets, before.synonymSets)
+})

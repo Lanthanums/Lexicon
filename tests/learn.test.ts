@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { learningProgress, recordSuggestion, suggestThreshold, thresholdRequest } from '../src/lib/learn'
+import { EMPTY } from '../src/lib/libraryDefaults'
+
+test('learning cadence handles exact boundaries and multi-add jumps', () => {
+  assert.deepEqual(learningProgress(0), { cycle: 0, untilNext: 50 })
+  assert.deepEqual(learningProgress(49), { cycle: 0, untilNext: 1 })
+  assert.deepEqual(learningProgress(50), { cycle: 1, untilNext: 50 })
+  assert.deepEqual(learningProgress(103), { cycle: 2, untilNext: 47 })
+})
+
+test('learner sees a bounded recent sample without personal annotations', () => {
+  const state = structuredClone(EMPTY)
+  for (let i = 0; i < 301; i++) {
+    const id = 'w' + i
+    state.words[id] = { id, text: id, groupId: 'g' + (i % 2), phonetic: '/x/',
+      usageNote: 'private', gloss: 'private', meanings: [], source: 'manual', addedAt: i }
+  }
+  const input = thresholdRequest(state)
+  assert.equal(input.words.length, 300)
+  assert.deepEqual(input.words[0], { text: 'w1', groupId: 'g1', phonetic: '/x/' })
+  assert.equal(input.words.at(-1)?.text, 'w300')
+  const result = recordSuggestion(state.learning, input, null, 100)
+  assert.equal(result.traces[0].groupCount, 2)
+  assert.equal(result.traces[0].ack, true)
+  assert.equal(result.traces[0].suggested, state.settings.threshold)
+  assert.equal(state.learning.traces.length, 0)
+})
+
+test('suggestions record all results, notify only material changes, and cap history', () => {
+  const input = thresholdRequest(EMPTY)
+  let learning = EMPTY.learning
+  for (let i = 0; i < 21; i++) {
+    learning = recordSuggestion(learning, input, { suggested: i === 20 ? .8 : .71, f1: 1, positivePairs: 1 }, i)
+  }
+  assert.equal(learning.traces.length, 20)
+  assert.equal(learning.traces[0].at, 20)
+  assert.equal(learning.traces[0].ack, false)
+  assert.equal(learning.traces[1].ack, true)
+  assert.equal(learning.traces.at(-1)?.at, 1)
+})
+
+test('threshold search uses homophones and transitive shape components, with ties near the current setting', () => {
+  const words = ['adopt', 'adept', 'adapt', 'adapts', 'sew', 'so', 'sewer', 'slow'].map((text, i) => ({
+    text, groupId: i < 4 ? 'first' : i < 6 ? 'second' : text, phonetic: i === 4 || i === 5 ? '/səʊ/' : undefined,
+  }))
+  assert.equal(suggestThreshold(words.slice(0, 7), .7), null)
+  assert.equal(suggestThreshold(words.map(w => ({ ...w, groupId: w.text })), .7), null)
+  assert.deepEqual(suggestThreshold(words, .7), { suggested: .7, f1: 1, positivePairs: 7 })
+})

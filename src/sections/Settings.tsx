@@ -1,3 +1,4 @@
+import { learningProgress } from '@/lib/learn'
 import { matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
@@ -53,7 +54,7 @@ const LearningCard = memo(function LearningCard() {
     clearTraces,
   } = useLibrary()
   const { enabled, addCount, traces } = state.learning
-  const untilNext = 50 - (addCount % 50)
+  const { untilNext } = learningProgress(addCount)
 
   return (
     <div

@@ -142,17 +142,10 @@ export interface ReclusterRequest {
   locked: string[][]
 }
 
-/**
- * Union-find clustering of words by pairwise similarity.
- * `lockedSets` are groups that must stay united (manual groups).
- */
-export function clusterWords(
-  words: ClusterInput[],
-  threshold: number,
-  lockedSets: string[][] = [],
-): string[][] {
-  const index = new Map(words.map((w, i) => [w.id, i]))
-  const parent = words.map((_, i) => i)
+// Both the learner and the reclustering worker need transitive components.
+// Their policies for curated groups remain different.
+export function wordPartition(size: number) {
+  const parent = Int32Array.from({ length: size }, (_, i) => i)
   const find = (x: number): number => {
     while (parent[x] !== x) {
       parent[x] = parent[parent[x]]
@@ -165,6 +158,20 @@ export function clusterWords(
     const ry = find(y)
     if (rx !== ry) parent[ry] = rx
   }
+  return { find, union }
+}
+
+/**
+ * Union-find clustering of words by pairwise similarity.
+ * `lockedSets` are groups that must stay united (manual groups).
+ */
+export function clusterWords(
+  words: ClusterInput[],
+  threshold: number,
+  lockedSets: string[][] = [],
+): string[][] {
+  const index = new Map(words.map((w, i) => [w.id, i]))
+  const { find, union } = wordPartition(words.length)
 
   // locked (manual) sets first
   for (const set of lockedSets) {

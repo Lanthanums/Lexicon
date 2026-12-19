@@ -17,22 +17,9 @@ import type {
   LibraryState,
   Settings,
 } from '@/types'
-import type { ThresholdRequest, ThresholdSuggestion } from '@/lib/learn'
+import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { EMPTY } from '@/lib/libraryDefaults'
 import { decodeLibrary, librarySnapshots } from '@/platform/librarySnapshots'
-
-/** learner notifies only when the suggestion moves at least this much */
-const LEARN_NOTIFY_DELTA = 0.02
-/** learner runs after every N successful word adds */
-const LEARN_EVERY = 50
-
-function uid(): string {
-  return (
-    Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-  ).toLowerCase()
-}
-
-/* ---------- provider ---------- */
 
 export function LibraryProvider({ children, initialState, snapshotAt = 0, preserveUnreadable = false, warnUnreadable = false, persist = true }: {
   children: ReactNode; initialState: LibraryState; snapshotAt?: number; preserveUnreadable?: boolean; warnUnreadable?: boolean; persist?: boolean
@@ -113,30 +100,18 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
   useEffect(() => {
     const count = state.learning.addCount
     if (!state.learning.enabled) { lastLearned.current=count; return }
-    if (!count || Math.floor(count / LEARN_EVERY) <= Math.floor(lastLearned.current / LEARN_EVERY)) return
+    if (!count || learningProgress(count).cycle <= learningProgress(lastLearned.current).cycle) return
     lastLearned.current = count
-    const snapshot = stateRef.current
-    const words = Object.values(snapshot.words).slice(-300)
+    const request = thresholdRequest(stateRef.current)
     const worker = new Worker(new URL('../lib/threshold.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<ThresholdSuggestion | null>) => {
-      const sug = event.data
-      setState(prev => {
-        if (prev.learning.addCount !== count) return prev
-        const trace: LearningTrace = {
-          id: uid(), at: Date.now(), previous: snapshot.settings.threshold,
-          suggested: sug?.suggested ?? snapshot.settings.threshold, f1: sug?.f1 ?? 0,
-          wordCount: words.length, groupCount: new Set(words.map(w => w.groupId)).size,
-          applied: false, ack: !(sug && Math.abs(sug.suggested - snapshot.settings.threshold) >= LEARN_NOTIFY_DELTA),
-        }
-        return { ...prev, learning: { ...prev.learning, traces: [trace, ...prev.learning.traces].slice(0, 20) } }
+      setState(prev => prev.learning.addCount !== count ? prev : {
+        ...prev, learning: recordSuggestion(prev.learning, request, event.data),
       })
       worker.terminate()
     }
     worker.onerror = () => { worker.terminate(); toast.info('本次阈值建议未生成，录入与复习已保存') }
-    worker.postMessage({
-      words: words.map(({ groupId, text, phonetic }) => ({ groupId, text, phonetic })),
-      threshold: snapshot.settings.threshold,
-    } satisfies ThresholdRequest)
+    worker.postMessage(request)
     return () => worker.terminate()
   }, [state.learning.addCount, state.learning.enabled, setState])
 

@@ -1,5 +1,5 @@
-import { SHAPE_THRESHOLD, wordSimilarity } from './similarity'
-import type { Word } from '@/types'
+import { SHAPE_THRESHOLD, wordPartition, wordSimilarity } from './similarity'
+import type { LearningState, LearningTrace, LibraryState, Word } from '../types'
 
 type ThresholdWord = Pick<Word, 'groupId' | 'text' | 'phonetic'>
 
@@ -14,6 +14,41 @@ export interface ThresholdSuggestion {
   f1: number
   /** number of same-group word pairs the learner could learn from */
   positivePairs: number
+}
+
+const ADD_INTERVAL = 50
+const SAMPLE_SIZE = 300
+const TRACE_LIMIT = 20
+const NOTIFY_DELTA = 0.02
+
+export function learningProgress(addCount: number) {
+  return { cycle: Math.floor(addCount / ADD_INTERVAL), untilNext: ADD_INTERVAL - addCount % ADD_INTERVAL }
+}
+
+export function thresholdRequest(state: LibraryState): ThresholdRequest {
+  return {
+    words: Object.values(state.words).slice(-SAMPLE_SIZE)
+      .map(({ groupId, text, phonetic }) => ({ groupId, text, phonetic })),
+    threshold: state.settings.threshold,
+  }
+}
+
+export function recordSuggestion(
+  learning: LearningState, request: ThresholdRequest, result: ThresholdSuggestion | null, now = Date.now(),
+): LearningState {
+  const { words, threshold } = request
+  const trace: LearningTrace = {
+    id: now.toString(36) + Math.random().toString(36).slice(2, 8),
+    at: now,
+    previous: threshold,
+    suggested: result?.suggested ?? threshold,
+    f1: result?.f1 ?? 0,
+    wordCount: words.length,
+    groupCount: new Set(words.map(w => w.groupId)).size,
+    applied: false,
+    ack: !(result && Math.abs(result.suggested - threshold) >= NOTIFY_DELTA),
+  }
+  return { ...learning, traces: [trace, ...learning.traces].slice(0, TRACE_LIMIT) }
 }
 
 /**
@@ -42,46 +77,28 @@ export function suggestThreshold(
   if (positivePairs === 0) return null // no multi-word groups: nothing to learn
 
   // pairwise similarity, computed once
-  const sim: Float64Array = new Float64Array((n * (n - 1)) / 2)
-  const homo: Uint8Array = new Uint8Array((n * (n - 1)) / 2)
-  const idx = (i: number, j: number): number =>
-    i < j ? i * n - (i * (i + 1)) / 2 + (j - i - 1) : idx(j, i)
+  // Store each upper-triangle row in iteration order. Homophones already score 1.
+  const scores = new Float64Array((n * (n - 1)) / 2)
+  let index = 0
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      const { score, homophone } = wordSimilarity(
-        words[i].text,
-        words[j].text,
-        words[i].phonetic,
-        words[j].phonetic,
-      )
-      sim[idx(i, j)] = homophone ? 1 : score
-      homo[idx(i, j)] = homophone ? 1 : 0
+      const a = words[i], b = words[j]
+      scores[index++] = wordSimilarity(a.text, b.text, a.phonetic, b.phonetic).score
     }
-  }
-
-  const parent = new Int32Array(n)
-  function find(x: number): number {
-    while (parent[x] !== x) {
-      parent[x] = parent[parent[x]]
-      x = parent[x]
-    }
-    return x
   }
 
   let bestT = current
   let bestF1 = -1
   const { min, max, step } = SHAPE_THRESHOLD
   for (let t = min; t <= max + step / 100; t += step) {
-    for (let i = 0; i < n; i++) parent[i] = i
-    const union = (a: number, b: number) => {
-      parent[find(a)] = find(b)
+    const { find, union } = wordPartition(n)
+    // Manual groups are the learning signal and must be free to split here.
+    index = 0
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (scores[index++] >= t) union(i, j)
+      }
     }
-    // NOTE: manual groups are deliberately NOT locked here — they are the
-    // learning signal. If the user merged words the algorithm would split,
-    // only a lower threshold reproduces that, and vice versa for detaches.
-    for (let i = 0; i < n; i++)
-      for (let j = i + 1; j < n; j++)
-        if (homo[idx(i, j)] || sim[idx(i, j)] >= t) union(i, j)
 
     let tp = 0
     let fp = 0

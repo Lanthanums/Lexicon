@@ -11,7 +11,7 @@ export const SNAPSHOT_LIMIT_MIB = snapshotLimits.maxBytes / (1024 * 1024)
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<Window['lexicon']>,
-  'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport'>
+  'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport'>
 
 export interface LibraryBootstrap {
   state: LibraryState
@@ -90,12 +90,23 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
       try { await files.saveBeforeImport(raw); savedToDisk = true }
       catch { /* the browser copy can still serve as recovery */ }
     }
-    if (!stillCurrent()) return 'stale'
+    async function cancel(reason: 'stale' | 'failed') {
+      if (savedToDisk && files?.finishBeforeImport) {
+        try { await files.finishBeforeImport(false) }
+        catch { return 'rollback-failed' as const }
+      }
+      return reason
+    }
+    if (!stillCurrent()) return cancel('stale')
     try { storage().setItem(BEFORE_IMPORT_KEY, raw) }
     catch {
       if (!savedToDisk) return 'failed'
-      storage().removeItem(BEFORE_IMPORT_KEY)
+      try { storage().removeItem(BEFORE_IMPORT_KEY) }
+      catch { return cancel('failed') }
     }
+    // This acknowledgement only releases the rollback buffer. No further disk
+    // write or async gap is needed between validating the snapshot and publishing.
+    if (savedToDisk) void files?.finishBeforeImport?.(true).catch(() => { /* durable copy already published */ })
     return 'saved'
   }
 

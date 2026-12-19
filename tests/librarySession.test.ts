@@ -122,6 +122,7 @@ test('a practice session has no access to personal recovery copies', async () =>
   const { actions } = createLibrarySession(fixture(), feedback())
   const initial = actions.getCurrentState()
   assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'invalid')
+  assert.equal(await actions.replaceLibrary({ operation: 'import', text: JSON.stringify(emptyLibrary()) }), 'invalid')
   assert.equal(actions.getCurrentState(), initial)
 })
 

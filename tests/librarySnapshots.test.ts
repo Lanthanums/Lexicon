@@ -107,3 +107,11 @@ test('desktop import measures UTF-8 bytes and reserves space for its timestamp',
   state.settings.synonymApiKey += '词'
   assert.equal(snapshots.importFits(state), false)
 })
+
+test('an interrupted rollback is distinguished from an ordinary stale operation', async () => {
+  const { files, storage } = fixture(null)
+  const snapshots = createLibrarySnapshots(() => storage, () => ({
+    ...files, finishBeforeImport: async () => { throw Error('disk is read-only') },
+  }))
+  assert.equal(await snapshots.saveBeforeImport(emptyLibrary(), () => false), 'rollback-failed')
+})

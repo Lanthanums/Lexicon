@@ -20,6 +20,9 @@ export function notifyLibraryImport(result: LibraryImportResult, operation: 'imp
     case 'stale':
       toast.error(restoring ? '备份期间词库发生变化，请重新恢复' : '备份期间词库发生变化，请重新导入')
       break
+    case 'rollback-failed':
+      toast.error('未能还原上一次恢复副本，当前词库已保留', { description: '请在数据文件夹中检查带时间戳的备份。' })
+      break
     case 'recovery-failed':
       toast.error('无法保存恢复副本，词库未更改', { description: '请检查可用存储空间后重试。' })
       break

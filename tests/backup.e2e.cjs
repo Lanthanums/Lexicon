@@ -1,5 +1,5 @@
 const { desktopFixture, out } = require('./desktopFixture.cjs')
-const { launchDesktop } = desktopFixture('backup')
+const { launchDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
 const legacy = { words: { old: { id: 'old', text: 'accept', gloss: '接受', phonetic: '/əkˈsept/', meanings: [{ pos: 'v.', en: 'to receive willingly', zh: '接受' }], source: 'manual', groupId: 'g', addedAt: 1 } }, groups: { g: { id: 'g', wordIds: ['old'], manual: false, createdAt: 1 } }, stats: { old: { correct: 4, wrong: 2, level: 2 } } }
@@ -57,6 +57,48 @@ let app
   await page.waitForTimeout(300)
   assert.deepEqual((await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))).words,legacy.words)
   report.checks.push('Restore import snapshot replaces library only after confirmation')
+
+  const head = path.join(profile, 'backups', 'before-import-latest.json')
+  const previousDisk = await fs.readFile(head, 'utf8')
+  const previousMirror = await page.evaluate(() => localStorage.getItem('lexicon-before-import'))
+  // Pause the actual promotion in this disposable Electron process, then edit the library.
+  await app.evaluate((_, head) => {
+    const disk = process.getBuiltinModule('node:fs/promises')
+    const original = disk.rename
+    let paused, release
+    const pending = new Promise(resolve => { paused = resolve })
+    const proceed = new Promise(resolve => { release = resolve })
+    disk.rename = async (staged, target) => {
+      if (target === head) {
+        paused()
+        await proceed
+      }
+      return original(staged, target)
+    }
+    globalThis.recoveryProbe = { pending, finish() { disk.rename = original; release() } }
+  }, head)
+  const learning = page.getByRole('switch', { name: '自动分组建议开关' })
+  const originalSetting = await learning.isChecked()
+  try {
+    await page.getByRole('button', { name: '恢复导入前副本', exact: true }).click()
+    await page.getByRole('button', { name: '确认恢复', exact: true }).click()
+    await app.evaluate(async () => {
+      let timer
+      try {
+        await Promise.race([globalThis.recoveryProbe.pending, new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Recovery write did not reach promotion')), 5000)
+        })])
+      } finally { clearTimeout(timer) }
+    })
+    await learning.click()
+  } finally {
+    await app.evaluate(() => { globalThis.recoveryProbe.finish(); delete globalThis.recoveryProbe })
+  }
+  await page.getByText('备份期间词库发生变化，请重新恢复', { exact: true }).waitFor({ timeout: 5000 })
+  assert.equal(await learning.isChecked(), !originalSetting)
+  assert.equal(await fs.readFile(head, 'utf8'), previousDisk)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), previousMirror)
+  report.checks.push('An edit during disk promotion keeps the edit and both previous recovery copies')
 
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('snapshot:before-import')

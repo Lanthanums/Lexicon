@@ -8,7 +8,7 @@ import type { librarySnapshots } from '@/platform/librarySnapshots'
 import type { LibraryState, Settings } from '@/types'
 
 type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
-export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed'
+export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed' | 'rollback-failed'
 
 type Recovery = Pick<typeof librarySnapshots, 'loadBeforeImport' | 'saveBeforeImport' | 'importFits'>
 interface Feedback {
@@ -65,22 +65,22 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   }
 
   async function replaceLibrary(source: LibraryImport): Promise<LibraryImportResult> {
+    if (!recovery) return 'invalid'
     if (importing) return 'busy'
     importing = true
     try {
       // Capture before the async read so an edit during recovery cannot be replaced.
       const before = current
-      const json = source.operation === 'import' ? source.text : await recovery?.loadBeforeImport()
+      const json = source.operation === 'import' ? source.text : await recovery.loadBeforeImport()
       if (current !== before) return 'stale'
       if (!json) return 'invalid'
       let parsed: LibraryState
       try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
-      if (recovery) {
-        if (!recovery.importFits(parsed)) return 'too-large'
-        const result = await recovery.saveBeforeImport(before, () => current === before).catch(() => 'failed')
-        if (result === 'stale' || current !== before) return 'stale'
-        if (result !== 'saved') return 'recovery-failed'
-      }
+      if (!recovery.importFits(parsed)) return 'too-large'
+      const result = await recovery.saveBeforeImport(before, () => current === before).catch(() => 'failed')
+      if (result === 'rollback-failed') return result
+      if (result === 'stale' || current !== before) return 'stale'
+      if (result !== 'saved') return 'recovery-failed'
       publish(parsed)
       return 'imported'
     } finally {

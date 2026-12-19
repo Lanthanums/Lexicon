@@ -1,4 +1,5 @@
 const path = require('node:path')
+const { randomUUID } = require('node:crypto')
 const { maxBytes: snapshotMaxBytes } = require('../shared/snapshot-limits.json')
 const fs = require('node:fs/promises')
 
@@ -71,6 +72,14 @@ function createSnapshotStore(profile) {
   const latest = path.join(directory, 'latest.json')
   const recovery = path.join(directory, 'before-import-latest.json')
   let settled = Promise.resolve()
+  let recoveryWrites = Promise.resolve()
+  let pendingRecovery
+
+  function enqueueRecovery(operation) {
+    const result = recoveryWrites.then(operation)
+    recoveryWrites = result.then(() => {}, () => {})
+    return result
+  }
 
   async function publish(file, raw) {
     const staged = file + '.tmp'
@@ -97,17 +106,40 @@ function createSnapshotStore(profile) {
     return result
   }
 
+  // Keep the previous head only until the originating renderer has checked its
+  // snapshot. Dated archives are independent and remain available on either outcome.
   async function saveBeforeImport(raw) {
     validSnapshot(raw)
     await fs.mkdir(directory, { recursive: true })
     const dated = path.join(directory, 'before-import-' + Date.now() + '.json')
+    const previous = await fs.readFile(recovery).catch(error => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
     await fs.writeFile(dated, raw, { encoding: 'utf8', flag: 'wx' })
     await publish(recovery, raw)
+    pendingRecovery = { ticket: randomUUID(), previous, raw }
+    return pendingRecovery.ticket
+  }
+
+  async function finishBeforeImport({ ticket, keep }) {
+    if (!pendingRecovery || ticket !== pendingRecovery.ticket || typeof keep !== 'boolean') {
+      throw new Error('恢复副本请求已失效')
+    }
+    const { previous, raw } = pendingRecovery
+    pendingRecovery = undefined
+    if (keep) return
+    if (await fs.readFile(recovery, 'utf8') !== raw) throw new Error('恢复副本已被其他操作更改')
+    if (previous === null) await fs.unlink(recovery)
+    else await publish(recovery, previous)
   }
 
   const read = file => fs.readFile(file, 'utf8').catch(() => null)
   return {
-    save, saveBeforeImport, settled: () => settled,
+    save,
+    saveBeforeImport: raw => enqueueRecovery(() => saveBeforeImport(raw)),
+    finishBeforeImport: request => enqueueRecovery(() => finishBeforeImport(request)),
+    settled: () => Promise.all([settled, recoveryWrites]),
     load: () => read(latest),
     loadBeforeImport: () => read(recovery),
     async hasBeforeImport() {

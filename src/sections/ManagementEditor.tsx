@@ -516,7 +516,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     setBaseline(current=>({...current,ids:current.ids.filter(id=>id!==word.id)}))
     setDraft(current => ({ ...current, ids: current.ids.filter(id => id !== word.id) }))
     setAnnounce(`已把「${word.text}」移出本组，可在提示中撤销。`)
-    return () => { undo(); restore() }
+    return () => { if (undo() === 'restored') restore() }
   }
 
   function deleteWord(word: Word): (() => void) | void {
@@ -537,7 +537,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       return { ...current, ids: current.ids.filter(id => id !== word.id), edits, mastery }
     })
     setAnnounce(`已删除「${word.text}」，可在提示中撤销。`)
-    return () => { undo(); restoreLocalMember(word.id, index) }
+    return () => { if (undo() === 'restored') restoreLocalMember(word.id, index) }
   }
 
   function dissolve(): (() => void) | void {

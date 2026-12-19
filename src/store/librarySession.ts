@@ -37,15 +37,18 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
   function commitEdit<T>(edit: ReturnType<typeof editLibrary<T>>) {
     publish(edit.after)
     let used = false
-    function undo() {
-      if (used) return
+    // Only an exact restoration permits an open editor to restore local membership.
+    function undo(): 'restored' | 'independent' | 'unchanged' {
+      if (used) return 'unchanged'
       try {
         const result = edit.undo(current)
         used = true
         publish(result.state)
         feedback.undone(result.recovered)
+        return result.recovered ? 'independent' : 'restored'
       } catch (error) {
         feedback.undoFailed(error)
+        return 'unchanged'
       }
     }
     return { value: edit.value, undo }

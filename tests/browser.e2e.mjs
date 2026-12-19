@@ -265,3 +265,41 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
 }, { pageOptions: { colorScheme: 'dark' } })
 console.log('Blocked optional preferences preserve system appearance and manual guide access.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const ids = ['adapt', 'adept', 'adopt']
+    const words = Object.fromEntries(ids.map(id => [id, {
+      id, text: id, gloss: '例词', meanings: [], source: 'manual', groupId: 'g', addedAt: 1,
+    }]))
+    const groups = { g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 } }
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
+  const dialog = page.getByRole('dialog')
+  const operation = async (text, title) => {
+    await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
+    const popover = page.locator('[data-slot=popover-content]')
+    await popover.getByRole('button', { name: new RegExp('^' + title) }).click()
+    await popover.getByRole('button', { name: title, exact: true }).click()
+    await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
+  }
+  await operation('adapt', '删除单词')
+  await operation('adept', '移出本组')
+  await page.locator('[data-sonner-toast][data-front=true]').hover()
+  await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' })
+    .getByRole('button', { name: '撤销' }).click()
+  await page.getByText('已恢复为独立单词', { exact: true }).waitFor()
+  await page.waitForFunction(() => {
+    const state = JSON.parse(localStorage.getItem('lexicon-state-v1'))
+    const word = state.words.adapt
+    return word && word.groupId !== 'g' && state.groups[word.groupId]?.wordIds.length === 1
+  })
+  assert.deepEqual(await dialog.locator('[data-editor-row-id]').evaluateAll(rows => rows.map(row => row.dataset.editorRowId)), ['adopt'])
+  assert.ok(await dialog.getByRole('button', { name: '保存词条' }).isEnabled())
+})
+console.log('A conflicting delete undo recovers the word independently without rejoining the open group draft.')

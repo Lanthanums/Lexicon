@@ -130,6 +130,8 @@ export default function Management({practice,active=true,locateRequest}:{practic
  const listing = useMemo(() => view === 'cards'
   ? { view, ...managementPage(cards, pageIndex) } as const
   : { view, ...managementPage(words, pageIndex) } as const, [view, cards, words, pageIndex])
+ // Forget an invalid page when rows disappear so later additions do not jump backwards.
+ if (listing.page !== pageIndex) setPageIndex(listing.page)
  const checked=Object.values(filters).filter(Boolean).length
  const allChecked=checked===4
  function filterBy(kind?:RelationFilter){
@@ -434,6 +436,8 @@ function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
  const search = useMemo(() => hasQuery ? createManagementSearch(model) : null, [model, hasQuery])
  const results=useMemo(()=>pending?[]:search?.(settled)??[],[search,settled,pending])
  const matches = managementPage(results, resultPage)
+ // A closed dialog releases its index. Only a completed search can invalidate a saved page.
+ if (hasQuery && !pending && matches.page !== resultPage) setResultPage(matches.page)
  function searchKeys(event:ReactKeyboardEvent){
   if(event.nativeEvent.isComposing)return
   if(pending && (event.key==='Enter'||event.key==='ArrowDown')){

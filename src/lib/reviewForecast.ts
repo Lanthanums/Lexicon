@@ -2,14 +2,8 @@ import { clampMasteryLevel, MAX_MASTERY_LEVEL, reviewDueAt, scheduleAnswer } fro
 import { dayKey, localDayStart } from './localCalendar'
 import type { WordStats } from '../types/index'
 
-/**
- * Deterministic "what if" review forecast.
- *
- * This is NOT a memory-retention model. It answers one narrow question:
- * if the learner reviews exactly when due, answers every card correctly and
- * adds no new words, how would the four mastery bands move over the next
- * seven days under the intervals the app already uses?
- */
+// Model the existing schedule under on-time, correct answers and no new words.
+export const FORECAST_DAYS = 7
 
 export type MasteryBand = 'unfamiliar' | 'vague' | 'mastered' | 'familiar'
 
@@ -43,7 +37,7 @@ export interface ForecastDay {
   reviewed: number
 }
 
-export interface ReviewForecast {
+interface ReviewForecast {
   days: ForecastDay[]
   totalWords: number
   scheduledWords: number
@@ -62,39 +56,11 @@ interface ForecastOptions {
   days?: number
 }
 
-function masteryBandOf(level: number | undefined): MasteryBand {
-  const value = clampMasteryLevel(level)
+function masteryBandOf(value: number): MasteryBand {
   if (value <= 0) return 'unfamiliar'
   if (value <= 2) return 'vague'
   if (value < MAX_MASTERY_LEVEL) return 'mastered'
   return 'familiar'
-}
-
-function wordIds(
-  words: Record<string, unknown> | ReadonlyArray<{ id: string }>,
-): string[] {
-  return Array.isArray(words)
-    ? words.map((word) => word.id)
-    : Object.keys(words)
-}
-
-/** Current four-band composition, straight from stored levels. */
-export function summarizeMastery(
-  words: Record<string, unknown> | ReadonlyArray<{ id: string }>,
-  stats: Record<string, WordStats>,
-): MasteryDistribution {
-  const distribution: MasteryDistribution = {
-    unfamiliar: 0,
-    vague: 0,
-    mastered: 0,
-    familiar: 0,
-    total: 0,
-  }
-  for (const id of wordIds(words)) {
-    distribution.total++
-    distribution[masteryBandOf(stats[id]?.level)]++
-  }
-  return distribution
 }
 
 function labelFor(timestamp: number, today: number): string {
@@ -107,65 +73,98 @@ function labelFor(timestamp: number, today: number): string {
 const FORECAST_ASSUMPTION =
   '推演假设：按现有到期计划复习且全部答对，不新增词。没有复习计划的词保持原等级；曲线反映调度规则，不代表真实记忆保持率。'
 
-export function buildReviewForecast(
-  words: Record<string, unknown> | ReadonlyArray<{ id: string }>,
-  stats: Record<string, WordStats>,
-  options: ForecastOptions = {},
-): ReviewForecast {
-  const now = options.now ?? Date.now()
-  const dayCount = Math.max(1, Math.min(14, Math.floor(options.days ?? 7)))
-  const ids = wordIds(words)
-  const today = localDayStart(now)
+// Legacy imports accept fractional levels. Only the initial chart rounds them.
+// Keep the historical closed interval for subsequent simulated answers.
+function forecastBand(level: number) {
+  if (level >= MAX_MASTERY_LEVEL) return 'familiar'
+  if (level >= 1 && level <= MAX_MASTERY_LEVEL - 1) return 'needsReview'
+  return 'unfamiliar'
+}
 
-  const states = ids.map((id) => {
-    const level = clampMasteryLevel(stats[id]?.level)
-    return { id, level, stat: stats[id], dueAt: reviewDueAt(stats[id]) }
-  })
-  const scheduledWords = states.filter((state) => state.dueAt !== undefined).length
-  const horizonEnd = localDayStart(today, dayCount) - 1
-  const dueWithinHorizon = states.filter(
-    (state) => state.dueAt !== undefined && state.dueAt <= horizonEnd,
-  ).length
+interface ScheduledWord {
+  stat: WordStats
+  dueAt: number
+  band: ReturnType<typeof forecastBand>
+}
 
-  const days: ForecastDay[] = []
-  for (let index = 0; index < dayCount; index++) {
-    const dayStart = localDayStart(today, index)
-    const dayEnd = localDayStart(today, index + 1) - 1
-    let reviewed = 0
+/** A single read of the current library supplies both charts. Clock ticks only rerun the simulation. */
+export function createReviewPlan(
+  words: Readonly<Record<string, unknown>>,
+  stats: Readonly<Record<string, WordStats>>,
+) {
+  const scheduled: ScheduledWord[] = []
+  const distribution: MasteryDistribution = {
+    unfamiliar: 0,
+    vague: 0,
+    mastered: 0,
+    familiar: 0,
+    total: 0,
+  }
+  for (const id of Object.keys(words)) {
+    const stat = stats[id]
+    const level = clampMasteryLevel(stat?.level)
+    distribution[masteryBandOf(level)]++
+    distribution.total++
+    const dueAt = reviewDueAt(stat)
+    if (dueAt !== undefined) scheduled.push({ stat, dueAt, band: forecastBand(level) })
+  }
 
-    for (const state of states) {
-      if (state.dueAt === undefined || state.dueAt > dayEnd) continue
-      reviewed++
-      state.stat = scheduleAnswer(state.stat,true,Math.max(now,dayStart))
-      state.level = state.stat.level
-      state.dueAt = state.stat.dueAt
+  function forecast({
+    now = Date.now(),
+    days: length = FORECAST_DAYS,
+  }: ForecastOptions = {}): ReviewForecast {
+    const dayCount = Math.max(1, Math.min(14, Math.floor(length)))
+    const today = localDayStart(now)
+    const horizonEnd = localDayStart(today, dayCount) - 1
+    // Words outside the horizon contribute to totals without participating in simulated answers.
+    const pending: ScheduledWord[] = []
+    for (const item of scheduled) {
+      if (item.dueAt <= horizonEnd) pending.push({ ...item })
     }
 
-    const familiar = states.filter((state) => state.level >= MAX_MASTERY_LEVEL).length
-    const needsReview = states.filter(
-      (state) => state.level >= 1 && state.level <= MAX_MASTERY_LEVEL - 1,
-    ).length
-    const unfamiliar = states.length - familiar - needsReview
-    days.push({
-      key: dayKey(new Date(dayStart)),
-      label: labelFor(dayStart, today),
-      timestamp: dayStart,
-      familiar,
-      needsReview,
-      unfamiliar,
-      total: states.length,
-      reviewed,
-    })
+    const counts = {
+      familiar: distribution.familiar,
+      needsReview: distribution.vague + distribution.mastered,
+      unfamiliar: distribution.unfamiliar,
+    }
+    const days: ForecastDay[] = []
+    for (let index = 0; index < dayCount; index++) {
+      const dayStart = localDayStart(today, index)
+      const dayEnd = localDayStart(today, index + 1) - 1
+      let reviewed = 0
+      for (const item of pending) {
+        if (item.dueAt > dayEnd) continue
+        const next = scheduleAnswer(item.stat, true, Math.max(now, dayStart))
+        counts[item.band]--
+        item.band = forecastBand(next.level)
+        counts[item.band]++
+        item.stat = next
+        item.dueAt = next.dueAt
+        reviewed++
+      }
+      days.push({
+        key: dayKey(new Date(dayStart)),
+        label: labelFor(dayStart, today),
+        timestamp: dayStart,
+        familiar: counts.familiar,
+        needsReview: counts.needsReview,
+        unfamiliar: counts.unfamiliar,
+        total: distribution.total,
+        reviewed,
+      })
+    }
+
+    return {
+      days,
+      totalWords: distribution.total,
+      scheduledWords: scheduled.length,
+      unscheduledWords: distribution.total - scheduled.length,
+      hasWords: distribution.total > 0,
+      hasPlan: scheduled.length > 0,
+      dueWithinHorizon: pending.length,
+      assumption: FORECAST_ASSUMPTION,
+    }
   }
 
-  return {
-    days,
-    totalWords: ids.length,
-    scheduledWords,
-    unscheduledWords: ids.length - scheduledWords,
-    hasWords: ids.length > 0,
-    hasPlan: scheduledWords > 0,
-    dueWithinHorizon,
-    assumption: FORECAST_ASSUMPTION,
-  }
+  return { distribution: Object.freeze(distribution), forecast }
 }

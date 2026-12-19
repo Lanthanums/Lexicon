@@ -44,7 +44,9 @@ function reviewWeight(stat?: WordStats, now = Date.now()): number {
   return 1 + (1 - recallProbability(stat, now)) * 12 + (stat?.lastResult === false ? 3 : 0)
 }
 
-export function scheduleAnswer(previous: WordStats | undefined, correct: boolean, now = Date.now()): WordStats {
+export function scheduleAnswer(
+  previous: WordStats | undefined, correct: boolean, now = Date.now(),
+): WordStats & { dueAt: number } {
   const old = previous ?? { correct: 0, wrong: 0, level: 0 }
   const difficulty = clamp((old.memory?.difficulty ?? 5) + (correct ? -.2 : .8), 1, 10)
   const elapsed = old.lastSeen ? Math.max(0, now - old.lastSeen) / DAY : 0

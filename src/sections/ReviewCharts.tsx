@@ -16,8 +16,8 @@ import {
 import { CalendarClock, ChartPie as PieChartIcon } from '@/components/ui/icons'
 import { useLibrary } from '@/store/libraryContext'
 import {
-  buildReviewForecast,
-  summarizeMastery,
+  createReviewPlan,
+  FORECAST_DAYS,
   type ForecastDay,
   type MasteryBand,
 } from '@/lib/reviewForecast'
@@ -157,14 +157,9 @@ export default function ReviewCharts() {
   const reduced = useReducedMotion()
   const now = useLearningTime()
 
-  const distribution = useMemo(
-    () => summarizeMastery(state.words, state.stats),
-    [state.words, state.stats],
-  )
-  const forecast = useMemo(
-    () => buildReviewForecast(state.words, state.stats, { now }),
-    [state.words, state.stats, now],
-  )
+  const plan = useMemo(() => createReviewPlan(state.words, state.stats), [state.words, state.stats])
+  const { distribution } = plan
+  const forecast = useMemo(() => plan.forecast({ now }), [plan, now])
 
   const pieData = useMemo<PieDatum[]>(
     () =>
@@ -186,7 +181,7 @@ export default function ReviewCharts() {
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3>未来 7 天</h3>
+              <h3>未来 {FORECAST_DAYS} 天</h3>
             </div>
             <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
               <LegendDot
@@ -206,7 +201,7 @@ export default function ReviewCharts() {
             <ChartEmpty
               icon={CalendarClock}
               title="还没有可推演的单词"
-              text="录入单词并完成第一次复习后，这里会显示未来 7 天的掌握构成。"
+              text={`录入单词并完成第一次复习后，这里会显示未来 ${FORECAST_DAYS} 天的掌握构成。`}
             />
           ) : !hasForecast ? (
             <ChartEmpty
@@ -218,7 +213,7 @@ export default function ReviewCharts() {
             <>
               {forecast.dueWithinHorizon === 0 ? (
                 <p className="rounded-lg bg-background px-3 py-2 text-xs leading-5 text-muted-foreground">
-                  未来 7 天暂无到期复习，预计构成保持不变。
+                  未来 {FORECAST_DAYS} 天暂无到期复习，预计构成保持不变。
                 </p>
               ) : null}
               <div className="h-56 w-full" role="img" aria-label="未来七天已熟识与需巩固词数折线图">

@@ -3,7 +3,7 @@ import { dayKey } from '../src/lib/localCalendar'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {recordReviews,MAX_MASTERY_LEVEL,DAY,recallProbability,stabilityOf,scheduleAnswer,rateMastery,pickScheduled,reviewDueAt,reviewTier} from '../src/lib/memorySchedule'
-import { buildReviewForecast } from '../src/lib/reviewForecast'
+import { createReviewPlan } from '../src/lib/reviewForecast'
 
 const now=Date.UTC(2026,9,29,12)
 test('forgetting estimate decays with time and reaches 90% at stability',()=>{
@@ -56,7 +56,7 @@ test('explicit plans and legacy inferred dates agree with the forecast', () => {
   assert.equal(reviewTier(explicit, now), 1)
   assert.equal(reviewTier(inferred, now), 0)
   const stats = { explicit, inferred, unscheduled }
-  const forecast = buildReviewForecast(stats, stats, { now, days: 1 })
+  const forecast = createReviewPlan(stats, stats).forecast({ now, days: 1 })
   assert.equal(forecast.scheduledWords, 2)
   assert.equal(forecast.days[0].reviewed, 2)
 })

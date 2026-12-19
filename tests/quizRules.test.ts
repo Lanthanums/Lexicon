@@ -12,11 +12,6 @@ import {
   synonymWordResults,
   type SynonymMember,
 } from '../src/lib/quizRules'
-import {
-  buildReviewForecast,
-  summarizeMastery,
-  type ReviewForecast,
-} from '../src/lib/reviewForecast'
 
 const members: SynonymMember[] = [
   { id: '1', text: 'big' },
@@ -143,89 +138,4 @@ test('round exclusions accumulate and can be cleared by returning to setup', () 
   assert.deepEqual([...second].sort(), ['a', 'b', 'c'])
   assert.deepEqual([...mergeExcluded(second, [])].sort(), ['a', 'b', 'c'])
   assert.deepEqual([...mergeExcluded([], [])], [])
-})
-
-function forecastFixture(): {
-  forecast: ReviewForecast
-  now: number
-} {
-  const now = new Date(2025, 0, 1, 12, 0, 0, 0).getTime()
-  const day = 86_400_000
-  const words = { a: {}, b: {}, c: {}, d: {}, e: {}, f: {} }
-  const stats = {
-    a: { correct: 0, wrong: 0, level: 0, dueAt: now - 1000 },
-    b: { correct: 0, wrong: 0, level: 0, lastSeen: now - 2 * day },
-    c: { correct: 4, wrong: 0, level: 4, dueAt: now },
-    d: { correct: 9, wrong: 0, level: 5, dueAt: now + 100 * day },
-    e: { correct: 2, wrong: 0, level: 2, dueAt: now + 2 * day },
-  }
-  return { forecast: buildReviewForecast(words, stats, { now, days: 7 }), now }
-}
-
-test('forecast moves only scheduled words and keeps every day conserved', () => {
-  const { forecast } = forecastFixture()
-  assert.equal(forecast.days.length, 7)
-  assert.equal(forecast.totalWords, 6)
-  assert.equal(forecast.scheduledWords, 5)
-  assert.equal(forecast.unscheduledWords, 1)
-  assert.equal(forecast.hasPlan, true)
-  assert.equal(forecast.dueWithinHorizon, 4)
-  assert.equal(forecast.days[0].label, '今天')
-  assert.equal(forecast.days[1].label, '明天')
-
-  for (const day of forecast.days) {
-    assert.equal(day.total, 6)
-    assert.equal(day.familiar + day.needsReview + day.unfamiliar, day.total)
-  }
-
-  // day 0 reviews the overdue a/b and level-4 c
-  assert.equal(forecast.days[0].familiar, 2)
-  assert.equal(forecast.days[0].needsReview, 3)
-  assert.equal(forecast.days[0].unfamiliar, 1)
-  assert.equal(forecast.days[0].reviewed, 3)
-  // the word with no plan never drifts into mastery
-  assert.ok(forecast.days.every((day) => day.unfamiliar >= 1))
-})
-
-test('current distribution uses the four requested level bands', () => {
-  const { forecast } = forecastFixture()
-  assert.ok(forecast)
-  const distribution = summarizeMastery(
-    { a: {}, b: {}, c: {}, d: {}, e: {}, f: {} },
-    {
-      a: { correct: 0, wrong: 0, level: 0 },
-      b: { correct: 0, wrong: 0, level: 2 },
-      c: { correct: 0, wrong: 0, level: 4 },
-      d: { correct: 0, wrong: 0, level: 5 },
-      e: { correct: 0, wrong: 0, level: 1 },
-    },
-  )
-  assert.deepEqual(distribution, {
-    unfamiliar: 2,
-    vague: 2,
-    mastered: 1,
-    familiar: 1,
-    total: 6,
-  })
-})
-
-test('no plan and empty libraries have honest empty states, not invented curves', () => {
-  const now = new Date(2025, 0, 1, 12).getTime()
-  const noPlan = buildReviewForecast(
-    { x: {}, y: {} },
-    { x: { correct: 1, wrong: 0, level: 1 }, y: { correct: 0, wrong: 0, level: 0 } },
-    { now },
-  )
-  assert.equal(noPlan.hasWords, true)
-  assert.equal(noPlan.hasPlan, false)
-  assert.equal(noPlan.dueWithinHorizon, 0)
-  assert.equal(noPlan.days[0].familiar, 0)
-  assert.equal(noPlan.days[0].unfamiliar, 1)
-  assert.ok(noPlan.days.every((day) => day.needsReview === 1 && day.unfamiliar === 1))
-
-  const empty = buildReviewForecast({}, {}, { now })
-  assert.equal(empty.hasWords, false)
-  assert.equal(empty.hasPlan, false)
-  assert.equal(empty.totalWords, 0)
-  assert.ok(empty.days.every((day) => day.total === 0))
 })

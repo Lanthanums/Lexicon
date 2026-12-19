@@ -265,3 +265,36 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
 }, { pageOptions: { colorScheme: 'dark' } })
 console.log('Blocked optional preferences preserve system appearance and manual guide access.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
+  page.setDefaultTimeout(5000)
+  const nav = page.getByRole('navigation')
+  const url = origin + '/?profile=1#learning'
+  await page.goto(url)
+  await nav.waitFor()
+  const historyLength = await page.evaluate(() => history.length)
+  await nav.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.getByRole('button', { name: '搜索词库' }).waitFor()
+  assert.equal(page.url(), url)
+  assert.equal(await page.evaluate(() => history.length), historyLength)
+
+  // Test external history changes. Tabs remain local and only root paths mount Home.
+  await page.evaluate(() => {
+    history.pushState({}, '', '/unknown')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await nav.waitFor({ state: 'detached' })
+  await page.goBack()
+  await nav.waitFor()
+  assert.equal(page.url(), url)
+  for (const [pathname, renders] of [['///', true], ['/index.html', false], ['/%2F', false], ['/', true]]) {
+    await page.evaluate(path => {
+      history.replaceState({}, '', location.origin + path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }, pathname)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await nav.count(), Number(renders), pathname)
+  }
+})
+console.log('The workspace retains root URLs, query parameters, fragments and browser history semantics.')

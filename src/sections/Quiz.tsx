@@ -1,14 +1,15 @@
 import { Check, X } from '@/components/ui/icons'
-import {pickScheduled} from '@/lib/memorySchedule'
+import {
+  finishRound, masteryResults, meaningOf, questionIsStale, quizPool,
+  type AnswerRec, type Question, type RoundConfig, type RoundHistory,
+} from '@/lib/quizRound'
 import {groupTitle} from '@/lib/groupNames'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
-import { wordSimilarity } from '@/lib/similarity'
-import type { QuizMode, SynonymSet, Word } from '@/types'
+import type { QuizMode } from '@/types'
 import {
   checkSpelling,
   evaluateSynonymAttempt,
-  mergeExcluded,
   nextSpellHint,
   normalizeAnswer,
   requiredCorrect,
@@ -40,41 +41,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 
-type QMode = 'zh2en' | 'en2zh' | 'spell' | 'synonym'
-type WordMode = 'zh2en' | 'en2zh' | 'spell'
-
-interface Question {
-  key: string
-  mode: QMode
-  wordId?: string
-  setId?: string
-  setName?: string
-  prompt: string
-  sub?: string
-  phonetic?: string
-  options?: Array<{ id: string; label: string }>
-  answer: string
-  members?: Array<{ id: string; text: string }>
-  /** 'wrong-only': recognition warm-up in progressive mode — a correct pick
-      proves little, so only a miss touches the mastery stats */
-  credit?: 'wrong-only'
-}
-
-interface AnswerRec {
-  q: Question
-  correct: boolean
-  given: string
-  skipped?: boolean
-  synonym?: SynonymEvaluation
-  hintUsed?: number
-}
-
-interface RoundConfig {
-  mode: QuizMode
-  scope: string
-  count: string
-}
-
 const MODE_LABEL: Record<QuizMode, string> = {
   zh2en: '看中文 · 选英文',
   en2zh: '看英文 · 选中文',
@@ -93,30 +59,8 @@ const MODE_SUB: Record<QuizMode, string> = {
   synonym: '每组一题 · 按词计分',
 }
 
-const MODES: QuizMode[] = ['zh2en', 'en2zh', 'spell', 'mixed', 'progressive', 'synonym']
-
-const BADGE_LABEL: Record<QMode, string> = {
-  zh2en: '看中文 · 选英文',
-  en2zh: '看英文 · 选中文',
-  spell: '听义拼写',
-  synonym: '近义组回忆',
-}
-
-function meaningOf(w: Word): string {
-  const g = w.gloss.trim()
-  if (g && g.toLowerCase() !== w.text.toLowerCase()) return g
-  const m = w.meanings.find((x) => x.zh?.trim())?.zh ?? w.meanings[0]?.en
-  return m?.trim() || '（无释义）'
-}
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
+const MODES = Object.keys(MODE_LABEL) as QuizMode[]
+const emptyHistory = (): RoundHistory => ({ retries: [], words: [], sets: [] })
 
 export default function Quiz({
   autoStartKey,
@@ -125,7 +69,7 @@ export default function Quiz({
   autoStartKey?: number
 }) {
   const { state, recordAnswer } = useLibrary()
-  const allWords = useMemo(() => Object.values(state.words), [state.words])
+  const pool = useMemo(() => quizPool(state), [state])
 
   const [phase, setPhase] = useState<'setup' | 'running' | 'summary'>('setup')
   const [mode, setMode] = useState<QuizMode>('mixed')
@@ -136,7 +80,7 @@ export default function Quiz({
   const [questions, setQuestions] = useState<Question[]>([])
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<AnswerRec[]>([])
-  const [retryQueue, setRetryQueue] = useState<AnswerRec[]>([])
+  const [history, setHistory] = useState(emptyHistory)
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>('idle')
   const [chosen, setChosen] = useState<string | null>(null)
   const [spellInput, setSpellInput] = useState('')
@@ -146,8 +90,6 @@ export default function Quiz({
   const [synonymEval, setSynonymEval] = useState<SynonymEvaluation | null>(null)
   const [confirmEarly, setConfirmEarly] = useState(false)
   const [roundConfig, setRoundConfig] = useState<RoundConfig>({ mode: 'mixed', scope: 'all', count: '10' })
-  const [excludedWords, setExcludedWords] = useState<string[]>([])
-  const [excludedSets, setExcludedSets] = useState<string[]>([])
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const spellRef = useRef<HTMLInputElement>(null)
@@ -155,73 +97,13 @@ export default function Quiz({
   const pendingRec = useRef<AnswerRec | null>(null)
   const synonymKeyRef = useRef('')
 
-  const confusableGroups = useMemo(
-    () =>
-      Object.values(state.groups)
-        .filter((g) => g.kind !== 'single' && g.wordIds.length > 1)
-        .sort((a, b) => b.wordIds.length - a.wordIds.length),
-    [state.groups],
-  )
-
-  const synonymGroups = useMemo(
-    () =>
-      Object.values(state.synonymSets)
-        .filter((set) => set.wordIds.filter((id) => !!state.words[id]).length >= 2)
-        .sort((a, b) => b.createdAt - a.createdAt),
-    [state.synonymSets, state.words],
-  )
-
-  function wordsInScope(scopeValue: string): Word[] {
-    if (scopeValue.startsWith('custom:')) {
-      return (state.customSets?.[scopeValue.slice(7)]?.wordIds ?? []).map(id=>state.words[id]).filter((word):word is Word=>!!word)
-    }
-    if (scopeValue.startsWith('group:')) {
-      const group = state.groups[scopeValue.slice(6)]
-      if (!group) return allWords
-      return group.wordIds
-        .map((id) => state.words[id])
-        .filter((word): word is Word => !!word)
-    }
-    return allWords
-  }
-
-  function setsInScope(scopeValue: string): SynonymSet[] {
-    if (scopeValue.startsWith('set:')) {
-      const id = scopeValue.slice(4)
-      return synonymGroups.filter((set) => set.id === id)
-    }
-    return synonymGroups
-  }
-
-  const scopeWords = useMemo(
-    () => wordsInScope(scope),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scope, allWords, state.groups, state.words, state.customSets],
-  )
-  const scopeSets = useMemo(
-    () => setsInScope(scope),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scope, synonymGroups],
-  )
-  const availableCount = mode === 'synonym' ? scopeSets.length : scopeWords.length
+  const { confusableGroups, synonymGroups } = pool
+  const availableCount = useMemo(() => pool.available(mode, scope), [pool, mode, scope])
   const q = questions[index]
   const liveWord = q?.wordId ? state.words[q.wordId] : undefined
 
-  const liveSynonymMembers = useMemo(() => {
-    if (!q || q.mode !== 'synonym' || !q.setId) return []
-    const set = state.synonymSets[q.setId]
-    if (!set) return []
-    return set.wordIds
-      .map((id) => state.words[id])
-      .filter((word): word is Word => !!word)
-      .map((word) => ({ id: word.id, text: word.text }))
-  }, [q, state.synonymSets, state.words])
-
   const membersForQuestion = q?.members ?? []
-  const isStale = feedback === 'idle' && !!q && (q.mode === 'synonym'
-    ? liveSynonymMembers.length < 2 || (!state.synonymSets[q.setId!] || groupTitle(state,{kind:'synonym',id:q.setId!}) !== q.setName) ||
-      JSON.stringify(liveSynonymMembers) !== JSON.stringify(membersForQuestion)
-    : !liveWord || (q.mode === 'en2zh' ? q.answer !== meaningOf(liveWord) : q.prompt !== meaningOf(liveWord)))
+  const isStale = useMemo(() => feedback === 'idle' && !!q && questionIsStale(state, q), [state, q, feedback])
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
@@ -290,179 +172,7 @@ export default function Quiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStartKey])
 
-  /* ---------- question building ---------- */
-
-  function distractorsFor(word: Word, labelOf: (w: Word) => string): Word[] {
-    const others = allWords.filter((w) => w.id !== word.id)
-    const sameGroup = others.filter((w) => w.groupId === word.groupId)
-    const scored = others
-      .filter((w) => w.groupId !== word.groupId)
-      .map((w) => ({
-        w,
-        s: wordSimilarity(word.text, w.text, word.phonetic, w.phonetic).score,
-      }))
-      .sort((a, b) => b.s - a.s)
-      .map((x) => x.w)
-    const ordered = [...shuffle(sameGroup), ...scored]
-    const seen = new Set<string>([labelOf(word)])
-    const out: Word[] = []
-    for (const w of ordered) {
-      const label = labelOf(w)
-      if (!seen.has(label) && label.trim()) {
-        seen.add(label)
-        out.push(w)
-      }
-      if (out.length >= 3) break
-    }
-    return out
-  }
-
-  function buildWordQuestion(word: Word, m: WordMode): Question {
-    if (m === 'zh2en') {
-      const ds = distractorsFor(word, (w) => w.text)
-      if (ds.length < 3) return buildWordQuestion(word, 'spell')
-      return {
-        key: `zh2en:${word.id}`,
-        mode: m,
-        wordId: word.id,
-        prompt: meaningOf(word),
-        sub: '选择对应的英文单词',
-        options: shuffle([
-          { id: word.id, label: word.text },
-          ...ds.map((w) => ({ id: w.id, label: w.text })),
-        ]),
-        answer: word.text,
-      }
-    }
-    if (m === 'en2zh') {
-      const ds = distractorsFor(word, meaningOf)
-      if (ds.length < 3) return buildWordQuestion(word, 'spell')
-      return {
-        key: `en2zh:${word.id}`,
-        mode: m,
-        wordId: word.id,
-        prompt: word.text,
-        sub: word.phonetic,
-        options: shuffle([
-          { id: word.id, label: meaningOf(word) },
-          ...ds.map((w) => ({ id: w.id, label: meaningOf(w) })),
-        ]),
-        answer: meaningOf(word),
-      }
-    }
-    // Spelling never shows the phonetic or a letter count up front; both are
-    // behind the explicit three-step hint control.
-    return {
-      key: `spell:${word.id}`,
-      mode: 'spell',
-      wordId: word.id,
-      prompt: meaningOf(word),
-      sub: word.meanings[0]?.pos || undefined,
-      phonetic: word.phonetic,
-      answer: word.text,
-    }
-  }
-
-  function buildSynonymQuestion(set: SynonymSet): Question | null {
-    const members = set.wordIds
-      .map((id) => state.words[id])
-      .filter((word): word is Word => !!word)
-      .map((word) => ({ id: word.id, text: word.text }))
-    if (members.length < 2) return null
-    return {
-      key: `synonym:${set.id}`,
-      mode: 'synonym',
-      setId: set.id,
-      setName: groupTitle(state,{kind:'synonym',id:set.id}),
-      // Only the group name is shown before submission — never the notes.
-      prompt: groupTitle(state,{kind:'synonym',id:set.id}),
-      sub: undefined,
-      answer: members.map((member) => member.text).join(' · '),
-      members,
-    }
-  }
-
-  /* ---------- round control ---------- */
-
-  function startRound(
-    config: RoundConfig,
-    options: { resetExclusions: boolean; fromSummary?: boolean },
-  ): boolean {
-    const blockedWords = options.resetExclusions ? [] : excludedWords
-    const blockedSets = options.resetExclusions ? [] : excludedSets
-    const prefix = options.fromSummary ? '下一轮' : ''
-    let qs: Question[] = []
-
-    if (config.mode === 'synonym') {
-      const pool = setsInScope(config.scope).filter((set) => !blockedSets.includes(set.id))
-      if (pool.length === 0) {
-        setNotice(
-          `${prefix}没有可抽的近义组了。${
-            blockedSets.length > 0
-              ? '之前未通过的词群已按规则排除；'
-              : '请先在「录入与管理词汇」中创建至少两个成员的近义组；'
-          }可以重练错题，或返回设置重新选择。`,
-        )
-        return false
-      }
-      const n =
-        config.count === 'all'
-          ? pool.length
-          : Math.min(Number(config.count) || pool.length, pool.length)
-      qs = pickScheduled(pool, set=>set.wordIds.map(id=>state.stats[id]), n)
-        .map((set) => buildSynonymQuestion(set))
-        .filter((item): item is Question => !!item)
-    } else {
-      const pool = wordsInScope(config.scope).filter((word) => !blockedWords.includes(word.id))
-      if (pool.length === 0) {
-        setNotice(
-          `${prefix}没有可抽的单词了。${
-            blockedWords.length > 0
-              ? '之前答错的词已按规则排除；'
-              : '请先在词库中录入单词；'
-          }可以重练错题，或返回设置重新选择。`,
-        )
-        return false
-      }
-      const n =
-        config.count === 'all'
-          ? pool.length
-          : Math.min(Number(config.count) || pool.length, pool.length)
-      const picked = pickScheduled(pool, word=>[state.stats[word.id]], n)
-      if (config.mode === 'progressive') {
-        const stage1 = picked
-          .map((word, i) => {
-            const question = buildWordQuestion(word, i % 2 === 0 ? 'zh2en' : 'en2zh')
-            if (question.mode !== 'spell') question.credit = 'wrong-only'
-            return question
-          })
-          .filter((item): item is Question => !!item)
-        const stage2 = shuffle(picked).map((word) => buildWordQuestion(word, 'spell'))
-        qs = [...stage1, ...stage2]
-      } else {
-        const modes: WordMode[] =
-          config.mode === 'mixed' ? ['zh2en', 'en2zh', 'spell'] : [config.mode]
-        picked.forEach((word, i) => {
-          const question = buildWordQuestion(word, modes[i % modes.length])
-          if (question) qs.push(question)
-        })
-      }
-    }
-
-    if (qs.length === 0) {
-      setNotice(`${prefix}没有生成可作答的题目，请检查词库内容或返回设置重新选择。`)
-      return false
-    }
-
-    if (options.resetExclusions) {
-      setExcludedWords([])
-      setExcludedSets([])
-      setRetryQueue([])
-    }
-    setRoundConfig(config)
-    setQuestions(qs)
-    setIndex(0)
-    setAnswers([])
+  function resetAnswer() {
     setFeedback('idle')
     setChosen(null)
     setSpellInput('')
@@ -470,9 +180,35 @@ export default function Quiz({
     setHint(0)
     setSynonymInputs([])
     setSynonymEval(null)
+  }
+
+  function openRound(qs: Question[]) {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    pendingRec.current = null
+    setQuestions(qs)
+    setIndex(0)
+    setAnswers([])
+    resetAnswer()
     setNotice('')
     setPhase('running')
-    return true
+  }
+
+  function startRound(config: RoundConfig, fresh: boolean) {
+    const qs = pool.draw(config, fresh ? undefined : history)
+    if (!qs.length) {
+      const prefix = fresh ? '' : '下一轮'
+      const sets = config.mode === 'synonym'
+      const blocked = !fresh && (sets ? history.sets : history.words).length > 0
+      const detail = sets
+        ? (blocked ? '之前未通过的词群已按规则排除；' : '请先在「录入与管理词汇」中创建至少两个成员的近义组；')
+        : (blocked ? '之前答错的词已按规则排除；' : '请先在词库中录入单词；')
+      setNotice(`${prefix}没有可抽的${sets ? '近义组' : '单词'}了。${detail}可以重练错题，或返回设置重新选择。`)
+      return
+    }
+    if (fresh) setHistory(emptyHistory())
+    setRoundConfig(config)
+    openRound(qs)
   }
 
   function start() {
@@ -484,11 +220,11 @@ export default function Quiz({
       )
       return
     }
-    startRound({ mode, scope, count }, { resetExclusions: true })
+    startRound({ mode, scope, count }, true)
   }
 
   function nextRound() {
-    startRound(roundConfig, { resetExclusions: false, fromSummary: true })
+    startRound(roundConfig, false)
   }
 
   function backToSetup() {
@@ -497,40 +233,20 @@ export default function Quiz({
       timer.current = null
     }
     pendingRec.current = null
-    setExcludedWords([])
-    setExcludedSets([])
-    setRetryQueue([])
+    setHistory(emptyHistory())
     setQuestions([])
     setAnswers([])
     setIndex(0)
-    setFeedback('idle')
-    setSynonymEval(null)
-    setSynonymInputs([])
-    setSpellInput('')
-    setSpellWrong('')
+    resetAnswer()
     setNotice('')
     setPhase('setup')
   }
 
   /* ---------- answering ---------- */
 
-  function needsRetry(record: AnswerRec): boolean {
-    return !record.skipped && (!record.correct || !!record.hintUsed ||
-      !!record.synonym?.entries.some(entry => entry.verdict !== 'correct'))
-  }
-
-  function missesOf(records: AnswerRec[]): { words: string[]; sets: string[] } {
-    const words: string[] = []
-    const sets: string[] = []
-    for (const record of records) {
-      if (!needsRetry(record)) continue
-      if (record.q.mode === 'synonym') {
-        if (record.q.setId) sets.push(record.q.setId)
-      } else if (record.q.wordId) {
-        words.push(record.q.wordId)
-      }
-    }
-    return { words, sets }
+  function score(record: AnswerRec) {
+    for (const result of masteryResults(record)) recordAnswer(result.wordId, result.correct)
+    setFeedback(record.correct ? 'correct' : 'wrong')
   }
 
   function commit(record: AnswerRec) {
@@ -538,32 +254,11 @@ export default function Quiz({
     const nextAnswers = [...answers, record]
     setAnswers(nextAnswers)
     if (index + 1 >= questions.length) {
-      setRetryQueue(previous => {
-        const byKey = new Map(previous.map(record => [record.q.key, record]))
-        for (const record of nextAnswers) {
-          if (record.skipped) continue
-          if (needsRetry(record)) byKey.set(record.q.key, record)
-          else byKey.delete(record.q.key)
-        }
-        return [...byKey.values()]
-      })
-      const missed = missesOf(nextAnswers)
-      if (missed.words.length > 0) {
-        setExcludedWords((previous) => [...mergeExcluded(previous, missed.words)])
-      }
-      if (missed.sets.length > 0) {
-        setExcludedSets((previous) => [...mergeExcluded(previous, missed.sets)])
-      }
+      setHistory(previous => finishRound(previous, nextAnswers))
       setPhase('summary')
     } else {
       setIndex(index + 1)
-      setFeedback('idle')
-      setChosen(null)
-      setSpellInput('')
-      setSpellWrong('')
-      setHint(0)
-      setSynonymInputs([])
-      setSynonymEval(null)
+      resetAnswer()
     }
   }
 
@@ -578,12 +273,9 @@ export default function Quiz({
   function answerChoice(optionId: string, label: string) {
     if (feedback !== 'idle' || !q || isStale) return
     const correct = label === q.answer
-    if (q.wordId && (q.credit !== 'wrong-only' || !correct)) {
-      recordAnswer(q.wordId, correct)
-    }
     setChosen(optionId)
-    setFeedback(correct ? 'correct' : 'wrong')
     const record: AnswerRec = { q, correct, given: label }
+    score(record)
     if (correct) {
       advance(record, 750)
     } else {
@@ -596,9 +288,8 @@ export default function Quiz({
     const raw = spellInput.trim()
     if (!raw) return
     const correct = checkSpelling(raw, q.answer)
-    if (q.wordId && (!correct || hint === 0 || hint === SPELL_HINT_LIMIT)) recordAnswer(q.wordId, correct && hint === 0)
-    setFeedback(correct ? 'correct' : 'wrong')
     const record: AnswerRec = { q, correct, given: raw, hintUsed: hint }
+    score(record)
     if (correct) {
       advance(record, 750)
     } else {
@@ -617,27 +308,15 @@ export default function Quiz({
       return
     }
     const evaluation = evaluateSynonymAttempt(synonymInputs, members)
-    // One honest record per member: words actually written correctly get
-    // credit, missing/misspelled words are recorded as wrong. A single group
-    // answer can never inflate all members' scores.
-    for (const entry of evaluation.entries) {
-      recordAnswer(entry.wordId, entry.verdict === 'correct')
-    }
-    setSynonymEval(evaluation)
-    setFeedback(evaluation.passed ? 'correct' : 'wrong')
-    pendingRec.current = {
+    const record = {
       q,
       correct: evaluation.passed,
-      given: synonymInputs.filter((value) => normalizeAnswer(value).length > 0).join(' / '),
+      given: synonymInputs.filter(value => normalizeAnswer(value)).join(' / '),
       synonym: evaluation,
     }
-  }
-
-  function requestSynonymSubmit() {
-    if (feedback !== 'idle' || !q || q.mode !== 'synonym' || isStale) return
-    const filled = synonymInputs.filter((value) => normalizeAnswer(value).length > 0).length
-    if (filled < requiredCorrect(membersForQuestion.length)) setConfirmEarly(true)
-    else submitSynonym(false)
+    score(record)
+    setSynonymEval(evaluation)
+    pendingRec.current = record
   }
 
   function nextNow() {
@@ -664,51 +343,12 @@ export default function Quiz({
   }
 
   function retryWrong() {
-    const wrong = retryQueue
-    const seen = new Set<string>()
-    const qs: Question[] = []
-    for (const answer of wrong) {
-      const dedupeKey =
-        answer.q.mode === 'synonym' ? `set:${answer.q.setId}` : `${answer.q.mode}:${answer.q.wordId}`
-      if (seen.has(dedupeKey)) continue
-      if (answer.q.mode === 'synonym') {
-        const set = answer.q.setId ? state.synonymSets[answer.q.setId] : undefined
-        if (set) {
-          const built = buildSynonymQuestion(set)
-          if (built) {
-            qs.push(built)
-            seen.add(dedupeKey)
-          }
-        }
-      } else if (answer.q.wordId) {
-        const word = state.words[answer.q.wordId]
-        if (word) {
-          qs.push(buildWordQuestion(word, answer.q.mode as WordMode))
-          seen.add(dedupeKey)
-        }
-      }
-    }
+    const qs = pool.retry(history.retries)
     if (qs.length === 0) {
       setNotice('错题对应的单词或近义组已从词库中删除，暂时无法重练。可以再来一轮或返回设置。')
       return
     }
-    if (timer.current) {
-      clearTimeout(timer.current)
-      timer.current = null
-    }
-    pendingRec.current = null
-    setQuestions(qs)
-    setIndex(0)
-    setAnswers([])
-    setFeedback('idle')
-    setChosen(null)
-    setSpellInput('')
-    setSpellWrong('')
-    setHint(0)
-    setSynonymInputs([])
-    setSynonymEval(null)
-    setNotice('')
-    setPhase('running')
+    openRound(qs)
   }
 
   /* ---------- setup ---------- */
@@ -761,7 +401,7 @@ export default function Quiz({
                       <SelectItem value="all">
                         {synonymMode
                           ? `全部近义组（${synonymGroups.length}）`
-                          : `全部单词（${allWords.length}）`}
+                          : `全部单词（${pool.totalWords}）`}
                       </SelectItem>
                       {synonymMode
                         ? synonymGroups.map((set) => {
@@ -836,7 +476,7 @@ export default function Quiz({
     const skipped = answers.filter((answer) => answer.skipped)
     const correct = answered.filter((answer) => answer.correct).length
     const pct = answered.length ? Math.round((correct / answered.length) * 100) : 0
-    const wrong = retryQueue
+    const wrong = history.retries
     return (
       <div className="space-y-6">
         <div className="py-6 text-center">
@@ -1061,7 +701,7 @@ export default function Quiz({
         <div className="quiz-prompt">
           <div className="quiz-prompt-meta sr-only">
             <span className="quiz-number">第 {index + 1} 题</span>
-            <span>{BADGE_LABEL[q.mode]}</span>
+            <span>{MODE_LABEL[q.mode]}</span>
             <span className="text-xs text-muted-foreground">{kindLabel}</span>
             {q.mode === 'synonym' ? (
               <span>{membersForQuestion.length} 个成员</span>
@@ -1109,7 +749,7 @@ export default function Quiz({
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' || event.nativeEvent.isComposing || feedback !== 'idle') return
                       event.preventDefault()
-                      requestSynonymSubmit()
+                      submitSynonym(false)
                     }}
                     placeholder={`成员 ${i + 1}`}
                     aria-label={`近义组成员拼写 ${i + 1}`}
@@ -1129,7 +769,7 @@ export default function Quiz({
                       allSynonymFilled ? '' : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
                     }`}
                     variant={allSynonymFilled ? 'default' : 'secondary'}
-                    onClick={requestSynonymSubmit}
+                    onClick={() => submitSynonym(false)}
                   >
                     {allSynonymFilled ? '提交答案' : '提交（还有空未填）'}
                   </Button>

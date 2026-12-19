@@ -5,19 +5,15 @@ import type { WordStats } from '../types/index'
 // Model the existing schedule under on-time, correct answers and no new words.
 export const FORECAST_DAYS = 7
 
-export type MasteryBand = 'unfamiliar' | 'vague' | 'mastered' | 'familiar'
-
-interface MasteryDistribution {
-  /** level 0 — includes words that have never been studied */
-  unfamiliar: number
-  /** levels 1–2 */
-  vague: number
-  /** levels 3–4 */
-  mastered: number
-  /** level 5 */
-  familiar: number
-  total: number
-}
+export const MASTERY_RANGES = {
+  unfamiliar: [0, 0],
+  vague: [1, 2],
+  mastered: [3, MAX_MASTERY_LEVEL - 1],
+  familiar: [MAX_MASTERY_LEVEL, MAX_MASTERY_LEVEL],
+} as const
+export const REVIEW_RANGE = [MASTERY_RANGES.vague[0], MASTERY_RANGES.mastered[1]] as const
+export type MasteryBand = keyof typeof MASTERY_RANGES
+type MasteryDistribution = Record<MasteryBand, number> & { total: number }
 
 export interface ForecastDay {
   /** local date key YYYY-MM-DD */
@@ -57,9 +53,9 @@ interface ForecastOptions {
 }
 
 function masteryBandOf(value: number): MasteryBand {
-  if (value <= 0) return 'unfamiliar'
-  if (value <= 2) return 'vague'
-  if (value < MAX_MASTERY_LEVEL) return 'mastered'
+  if (value <= MASTERY_RANGES.unfamiliar[1]) return 'unfamiliar'
+  if (value <= MASTERY_RANGES.vague[1]) return 'vague'
+  if (value <= MASTERY_RANGES.mastered[1]) return 'mastered'
   return 'familiar'
 }
 
@@ -77,7 +73,7 @@ const FORECAST_ASSUMPTION =
 // Keep the historical closed interval for subsequent simulated answers.
 function forecastBand(level: number) {
   if (level >= MAX_MASTERY_LEVEL) return 'familiar'
-  if (level >= 1 && level <= MAX_MASTERY_LEVEL - 1) return 'needsReview'
+  if (level >= REVIEW_RANGE[0] && level <= REVIEW_RANGE[1]) return 'needsReview'
   return 'unfamiliar'
 }
 

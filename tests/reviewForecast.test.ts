@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createReviewPlan } from '../src/lib/reviewForecast'
-import { DAY } from '../src/lib/memorySchedule'
+import { createReviewPlan, MASTERY_RANGES, REVIEW_RANGE, type MasteryBand } from '../src/lib/reviewForecast'
+import { DAY, MAX_MASTERY_LEVEL } from '../src/lib/memorySchedule'
 import { localDayStart } from '../src/lib/localCalendar'
 
 test('forecast moves only scheduled words and keeps every day conserved', () => {
@@ -118,4 +118,17 @@ test('legacy fractional ratings are rounded only for the initial distribution', 
   assert.equal(first.familiar, 0)
   assert.equal(first.needsReview, 0)
   assert.equal(first.unfamiliar, 1)
+})
+
+test('each supported level belongs to exactly one displayed band and forecast category', () => {
+  for (let level = 0; level <= MAX_MASTERY_LEVEL; level++) {
+    const matching = Object.entries(MASTERY_RANGES).filter(([, [min, max]]) => min <= level && level <= max)
+    assert.equal(matching.length, 1)
+    const plan = createReviewPlan({ a: {} }, { a: { correct: 0, wrong: 0, level } })
+    assert.equal(plan.distribution[matching[0][0] as MasteryBand], 1)
+    assert.equal(
+      plan.forecast({ now: 0 }).days[0].needsReview,
+      Number(level >= REVIEW_RANGE[0] && level <= REVIEW_RANGE[1]),
+    )
+  }
 })

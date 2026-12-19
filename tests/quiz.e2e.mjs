@@ -261,6 +261,19 @@ await withBrowser(async (page, origin) => {
   await metric('到期复习').filter({ hasText: /^1$/ }).waitFor()
   await page.getByRole('button', { name: '综合抽查' }).click()
   await forecast.getByText('2/6', { exact: true }).first().waitFor()
+  const charts = page.locator('.review-charts')
+  assert.equal(await charts.locator('.recharts-line-curve').count(), 2)
+  const items = charts.locator('li[data-hint]')
+  assert.deepEqual(await items.evaluateAll(rows => rows.map(row => [
+    row.dataset.hint, row.firstElementChild.textContent, row.lastElementChild.firstChild.textContent,
+    row.lastElementChild.lastElementChild.textContent,
+  ])), [
+    ['等级 0 · 含尚未学习的词', '陌生', '0', '0%'],
+    ['等级 1–2', '有印象', '1', '100%'],
+    ['等级 3–4', '已掌握', '0', '0%'],
+    ['等级 5', '已熟识', '0', '0%'],
+  ])
+  assert.equal(await charts.getByText('需巩固', { exact: true }).locator('..').getAttribute('data-hint'), '等级 1–4，含已掌握')
   // On focus the view must catch up without waiting for the next timer or a library edit.
   await page.clock.setSystemTime(new Date('2025-02-01T00:00:05+08:00'))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))

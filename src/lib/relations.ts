@@ -1,5 +1,3 @@
-import { copyLibrary } from './libraryDefaults'
-import { normalizeEntryText } from './entryText'
 import { RELATION_KINDS, type ArchivedRelation, type GroupKind, type GroupRef,
   type LibrarySnapshot, type LibraryState, type SynonymSet, type WordGroup } from '../types'
 
@@ -30,7 +28,7 @@ export function readRelation(state: RelationData, target: RelationTarget) {
   return relationTable(state, target.kind)[target.id]
 }
 
-function availableShapeId(groups: LibraryState['groups'], preferred: string): string {
+export function availableShapeId(groups: LibrarySnapshot['groups'], preferred: string): string {
   let id = preferred
   for (let suffix = 2; Object.hasOwn(groups, id); suffix++) id = `${preferred}-${suffix}`
   return id
@@ -146,48 +144,4 @@ export function archiveDissolvedRelations(before: LibrarySnapshot, after: Librar
       }, 'dissolution')
     }
   }
-}
-
-export function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: LibrarySnapshot): LibraryState {
-  const restored = copyLibrary(current)
-  const currentTexts = new Set(Object.values(current.words).map(word => normalizeEntryText(word.text)))
-  for (const word of Object.values(before.words)) {
-    if (!after.words[word.id] && !current.words[word.id] && currentTexts.has(normalizeEntryText(word.text))) {
-      throw new Error('已存在同名词，请在管理页检查；后续录入已保留。')
-    }
-  }
-  for (const section of ['words','groups','synonymSets','customSets','stats'] as const) {
-    const keys = new Set([...Object.keys(before[section] ?? {}), ...Object.keys(after[section] ?? {})])
-    for (const id of keys) {
-      const prior = before[section]?.[id], next = after[section]?.[id]
-      if (JSON.stringify(prior) === JSON.stringify(next)) continue
-      if (JSON.stringify(current[section]?.[id]) !== JSON.stringify(next)) throw new Error('相关词条已发生其他更改，无法安全撤销；当前数据已保留')
-      if (section === 'customSets') restored.customSets ??= {}
-      if (prior === undefined) delete restored[section]![id]
-      else (restored[section] as Record<string, unknown>)[id] = structuredClone(prior)
-    }
-  }
-  // Only undo archive entries created by this action. Preserve newer entries.
-  const priorArchive = new Set((before.relationArchive ?? []).map(item => JSON.stringify(item)))
-  const additions = new Set((after.relationArchive ?? []).map(item => JSON.stringify(item)).filter(key => !priorArchive.has(key)))
-  if (additions.size && restored.relationArchive) {
-    restored.relationArchive = restored.relationArchive.filter(item => !additions.has(JSON.stringify(item)))
-    if (!restored.relationArchive.length) delete restored.relationArchive
-  }
-  repairRelations(restored)
-  return restored
-}
-
-/** Preserve deleted content without overwriting later relationship edits. */
-export function restoreDeletedWord(before: LibrarySnapshot, current: LibrarySnapshot, id: string): LibraryState {
-  const original = before.words[id]
-  if (!original || current.words[id] || Object.values(current.words).some(w => normalizeEntryText(w.text) === normalizeEntryText(original.text))) {
-    throw new Error('已存在同名词或该词已恢复，请在管理页检查；后续编辑已保留。')
-  }
-  const next = copyLibrary(current)
-  const groupId = availableShapeId(next.groups, `recovered-${id}`)
-  next.words[id] = structuredClone({ ...original, groupId, meanings: [...original.meanings] })
-  next.groups[groupId] = { id: groupId, wordIds: [id], kind: 'single', manual: true, createdAt: Date.now() }
-  if (before.stats[id]) next.stats[id] = structuredClone(before.stats[id])
-  return next
 }

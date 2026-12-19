@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {RELATION_KINDS,type DragItem,type GroupRef,type LibraryState} from '../src/types/index'
 import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,saveGroup} from '../src/lib/grouping'
-import {repairRelations,undoPatch} from '../src/lib/relations'
+import {repairRelations} from '../src/lib/relations'
+import {editLibrary} from '../src/lib/libraryEdits'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
 import {editableWord,openManagementDraft,saveManagementEdits} from '../src/lib/managementEdits'
@@ -22,19 +23,18 @@ test('removing the first member cannot overwrite the group that grew from its si
  const id = 'single-a'
  before.groups[id] = {id, wordIds:['a','b','c'], name:'字形辨析', notes:'保留笔记', manual:false, createdAt:1}
  for (const wordId of ['a','b','c']) before.words[wordId].groupId = id
- const draft = structuredClone(before)
- removeGroupMember(draft, {kind:'shape', id}, 'a')
- const after = normalizeState(repairRelations(draft))
+ const {after, undo} = editLibrary(before, draft => removeGroupMember(draft, {kind:'shape', id}, 'a'))
  assert.deepEqual(after.groups[id], {...before.groups[id], kind:'confusable', wordIds:['b','c']})
  assert.notEqual(after.words.a.groupId, id)
  assert.equal(deriveManagementView(after).relations.a.length, 0)
  assert.deepEqual(after.stats.a, before.stats.a)
- assert.deepEqual(undoPatch(before, after, after).groups[id].wordIds, ['a','b','c'])
+ assert.deepEqual(undo(after).state.groups[id].wordIds, ['a','b','c'])
 })
 
 test('two isolated words create the selected group, can be edited, and can be undone',()=>{
- const before=fixture(),after=structuredClone(before)
- const result=mergeGroups(after,{ref:{kind:'isolated',id:'x'}},{kind:'isolated',id:'y'},'custom')
+ const before=fixture()
+ const {value:result, after, undo}=editLibrary(before, draft =>
+   mergeGroups(draft,{ref:{kind:'isolated',id:'x'}},{kind:'isolated',id:'y'},'custom'))
  assert.equal(result.kind,'custom')
  assert.equal(after.customSets![result.id].pendingTypeChoice,undefined)
  assert.deepEqual(after.customSets![result.id].wordIds,['y','x'])
@@ -42,7 +42,7 @@ test('two isolated words create the selected group, can be edited, and can be un
  assert.deepEqual(saveGroup(edited,result,{kind:'synonym',name:'',notes:'',wordIds:['y','x']}),{kind:'synonym',id:result.id})
  assert.deepEqual(edited.synonymSets[result.id].wordIds,['y','x'])
  assert.deepEqual(after.stats,before.stats)
- const restored=undoPatch(before,after,after)
+ const restored=undo(after).state
  assert.equal(deriveManagementView(restored).relations.x.length,0)
  assert.equal(Object.keys(restored.customSets!).length,0)
 })
@@ -68,15 +68,16 @@ test('cross-type cards consume their selected relations but preserve unrelated m
 })
 
 test('dragging one word between shape and synonym cards preserves the source relationship and appends to the target',()=>{
- const before=grouped(),s=structuredClone(before)
- const shape=Object.values(s.groups).find(g=>g.wordIds.length>1)!,near=Object.values(s.synonymSets)[0]
+ const before=grouped()
+ const shape=Object.values(before.groups).find(g=>g.wordIds.length>1)!,near=Object.values(before.synonymSets)[0]
  const shapeRef={kind:'shape' as const,id:shape.id},nearRef={kind:'synonym' as const,id:near.id}
 
- const joinedNear=mergeGroups(s,{ref:shapeRef,wordId:'a'},nearRef,'synonym')
+ const {value:joinedNear, after:s, undo}=editLibrary(before,draft =>
+   mergeGroups(draft,{ref:shapeRef,wordId:'a'},nearRef,'synonym'))
  assert.deepEqual(joinedNear,nearRef)
  assert.deepEqual(s.groups[shape.id].wordIds,['a','b','c'])
  assert.deepEqual(s.synonymSets[near.id].wordIds,['d','e','a'])
- assert.deepEqual(undoPatch(before,s,s).synonymSets,before.synonymSets)
+ assert.deepEqual(undo(s).state.synonymSets,before.synonymSets)
 
  const joinedShape=mergeGroups(s,{ref:nearRef,wordId:'d'},shapeRef,'shape')
  assert.deepEqual(joinedShape,shapeRef)

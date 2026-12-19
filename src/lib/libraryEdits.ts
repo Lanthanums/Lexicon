@@ -1,6 +1,7 @@
+import { indexEntryWords, normalizeEntryText } from './entryText'
 import { copyLibrary } from './libraryDefaults'
 import type { GroupKind, LibrarySnapshot, LibraryState, LookupResult, WordSnapshot, WordGroup } from '../types'
-import { archiveDissolvedRelations, relationTable, repairRelations, restoreDeletedWord, undoPatch } from './relations'
+import { archiveDissolvedRelations, availableShapeId, relationTable, repairRelations } from './relations'
 import type { ReclusterRequest } from './similarity'
 import { normalizeState, validateLibraryTables } from './state'
 
@@ -21,11 +22,59 @@ export function editLibrary<T>(before: LibrarySnapshot, edit: DraftEdit<T>, reco
       return { state, recovered: false }
     } catch (error) {
       if (!recoverWordId) throw error
-      const state = normalizeState(restoreDeletedWord(before, current, recoverWordId))
+      const state = restoreDeletedWord(before, current, recoverWordId)
       return { state, recovered: true }
     }
   }
   return { value, after, undo }
+}
+
+function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: LibrarySnapshot): LibraryState {
+  let currentTexts: ReturnType<typeof indexEntryWords> | undefined
+  for (const word of Object.values(before.words)) {
+    if (after.words[word.id] || current.words[word.id]) continue
+    currentTexts ??= indexEntryWords(current)
+    if (currentTexts.has(normalizeEntryText(word.text))) {
+      throw new Error('已存在同名词，请在管理页检查；后续录入已保留。')
+    }
+  }
+  const restored = copyLibrary(current)
+  for (const section of ['words','groups','synonymSets','customSets','stats'] as const) {
+    const keys = new Set([...Object.keys(before[section] ?? {}), ...Object.keys(after[section] ?? {})])
+    for (const id of keys) {
+      const prior = before[section]?.[id], next = after[section]?.[id]
+      if (JSON.stringify(prior) === JSON.stringify(next)) continue
+      if (JSON.stringify(current[section]?.[id]) !== JSON.stringify(next)) throw new Error('相关词条已发生其他更改，无法安全撤销；当前数据已保留')
+      if (section === 'customSets') restored.customSets ??= {}
+      if (prior === undefined) delete restored[section]![id]
+      else (restored[section] as Record<string, unknown>)[id] = structuredClone(prior)
+    }
+  }
+  // Only undo archive entries created by this action. Preserve newer entries.
+  const priorArchive = new Set((before.relationArchive ?? []).map(item => JSON.stringify(item)))
+  const additions = new Set((after.relationArchive ?? []).map(item => JSON.stringify(item)).filter(key => !priorArchive.has(key)))
+  if (additions.size && restored.relationArchive) {
+    restored.relationArchive = restored.relationArchive.filter(item => !additions.has(JSON.stringify(item)))
+    if (!restored.relationArchive.length) delete restored.relationArchive
+  }
+  return repairRelations(restored)
+}
+
+/** A conflicting deletion can still recover the word without overwriting later relationship edits. */
+function restoreDeletedWord(before: LibrarySnapshot, current: LibrarySnapshot, id: string) {
+  const original = before.words[id]
+  if (!original || current.words[id] || indexEntryWords(current).has(normalizeEntryText(original.text))) {
+    throw new Error('已存在同名词或该词已恢复，请在管理页检查；后续编辑已保留。')
+  }
+  const groupId = availableShapeId(current.groups, `recovered-${id}`)
+  const group: WordGroup = { id: groupId, wordIds: [id], kind: 'single', manual: true, createdAt: Date.now() }
+  // normalizeState owns the one deep copy. These tables still borrow their source rows.
+  return normalizeState({
+    ...current,
+    words: { ...current.words, [id]: { ...original, groupId } },
+    groups: { ...current.groups, [groupId]: group },
+    stats: before.stats[id] ? { ...current.stats, [id]: before.stats[id] } : current.stats,
+  })
 }
 
 export function deleteManagedItem(draft: LibraryState, kind: ManagedKind, id: string) {

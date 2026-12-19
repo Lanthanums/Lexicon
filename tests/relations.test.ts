@@ -1,7 +1,7 @@
 import { applyClusters, deleteManagedItem, editLibrary, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {archiveDissolvedRelations,repairRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
+import {archiveDissolvedRelations,repairRelations} from '../src/lib/relations'
 import {deriveManagementView,managementWords} from '../src/lib/managementView'
 import {decodeLibrary, normalizeState} from '../src/lib/state'
 import type {LibraryState} from '../src/types/index'
@@ -22,46 +22,47 @@ test('overlapping groups and historical archives survive opening older snapshots
  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(migrated))),migrated)
 })
 test('undo restores deleted relations and preserves unrelated later additions; rejects conflicting later edits',()=>{
- const before=repairRelations(fixture());const deleted=structuredClone(before)
- delete deleted.words.a;Object.values(deleted.groups).forEach(g=>g.wordIds=g.wordIds.filter(id=>id!=='a'));Object.values(deleted.synonymSets).forEach(g=>g.wordIds=g.wordIds.filter(id=>id!=='a'))
- const after=repairRelations(deleted),current=structuredClone(after)
+ const before=repairRelations(fixture())
+ const {after, undo}=editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'))
+ const current=structuredClone(after)
  current.words.z={...before.words.a,id:'z',text:'zebra',groupId:'z'};current.groups.z={id:'z',wordIds:['z'],manual:false,createdAt:5}
- const restored=undoPatch(before,after,current)
+ const restored=undo(current).state
  assert.ok(restored.words.z);assert.deepEqual(restored.synonymSets.s,before.synonymSets.s)
- current.words.a={...before.words.a,gloss:'later recreation'};assert.throws(()=>undoPatch(before,after,current))
+ current.words.a={...before.words.a,gloss:'later recreation'};assert.throws(()=>undo(current),/发生其他更改/)
 })
 
 test('conflicting deletion undo can recover the word independently without replacing later relationships',()=>{
  const before=fixture();before.stats.a={level:3,correct:8,wrong:1}
- const current=structuredClone(before);delete current.words.a;delete current.stats.a
+ const {after, undo}=editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), 'a')
+ const current=structuredClone(after)
  current.groups.g.wordIds=['b','c'];delete current.groups.c;current.words.c.groupId='g';current.synonymSets={}
- const recovered=repairRelations(restoreDeletedWord(before,current,'a'))
+ const {state:recovered, recovered:independent}=undo(current)
+ assert.equal(independent,true)
  assert.deepEqual(recovered.groups.g.wordIds,['b','c']);assert.deepEqual(recovered.stats.a,before.stats.a)
  assert.equal(recovered.words.a.gloss,'平静');assert.equal(deriveManagementView(recovered).relations.a.length,0)
- assert.throws(()=>restoreDeletedWord(before,recovered,'a'))
+ assert.throws(()=>undo(recovered), /已恢复/)
 })
 
 test('undo cannot resurrect a deleted word after its spelling was added again', () => {
   const before = fixture()
-  const after = structuredClone(before)
-  delete after.words.a
-  const current = structuredClone(after)
+  const deletion = (fallback?: string) =>
+    editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), fallback)
+  const exact = deletion()
+  const current = structuredClone(exact.after)
   current.words.new = { ...before.words.a, id: 'new', text: 'ＣＡＬＭ', groupId: 'new' }
-  assert.throws(() => undoPatch(before, after, current), /同名词/)
-  assert.throws(() => restoreDeletedWord(before, current, 'a'), /同名词/)
+  assert.throws(() => exact.undo(current), /同名词/)
+  assert.throws(() => deletion('a').undo(current), /同名词/)
 })
 
 test('dissolved relation notes are archived and undo removes only its own archive entry', () => {
   const before = fixture()
-  const draft = structuredClone(before)
-  draft.synonymSets.s.wordIds = ['a']
-  const after = repairRelations(draft)
-  archiveDissolvedRelations(before, after)
+  const edit = editLibrary(before, draft => { draft.synonymSets.s.wordIds = ['a'] })
+  const { after } = edit
   assert.equal(after.relationArchive?.[0].notes, '原始笔记')
   assert.deepEqual(after.relationArchive?.[0].wordIds, ['a', 'c'])
   const current = structuredClone(after)
   current.relationArchive!.push({ ...after.relationArchive![0], id: 'later' })
-  const undo = undoPatch(before, after, current)
+  const undo = edit.undo(current).state
   assert.deepEqual(undo.synonymSets.s, before.synonymSets.s)
   assert.deepEqual(undo.relationArchive?.map(group => group.id), ['later'])
 })
@@ -181,4 +182,42 @@ test('repair prioritizes multi-member shape groups and keeps the first surviving
   assert.deepEqual(state.customSets.theme.wordIds, ['c', 'a'])
   assert.deepEqual(ordered, ['c', 'gone', 'a', 'c', 'gone'])
   assert.deepEqual(repairRelations(structuredClone(state)), state)
+})
+
+test('undo preserves later review data, settings and activity, and appends reinserted keys in original order', () => {
+  const before = repairRelations(fixture())
+  before.stats.b = { level: 1, correct: 0, wrong: 1 }
+  const { after, undo } = editLibrary(before, draft => {
+    deleteManagedItem(draft, 'word', 'a')
+    draft.learning.addCount++
+    draft.activity.today = { added: 1, reviewed: 0 }
+  })
+  const current = {
+    ...after,
+    settings: { ...after.settings, threshold: .8 },
+    stats: { b: { level: 2, correct: 1, wrong: 1 } },
+  }
+  const { state } = undo(current)
+  assert.deepEqual(Object.keys(state.words), ['b', 'c', 'a'])
+  assert.deepEqual(state.stats, current.stats)
+  assert.deepEqual(state.learning, current.learning)
+  assert.deepEqual(state.activity, current.activity)
+  assert.deepEqual(state.settings, current.settings)
+  assert.deepEqual(state.synonymSets, before.synonymSets)
+  state.words.a.gloss = 'later'
+  state.groups.g.wordIds.reverse()
+  state.stats.b.level++
+  state.activity.today.added++
+  assert.equal(before.words.a.gloss, '平静')
+  assert.deepEqual(before.groups.g.wordIds, ['a', 'b'])
+  assert.equal(current.stats.b.level, 2)
+  assert.equal(after.activity.today.added, 1)
+})
+
+test('immediate undo restores definitions without changing shared membership', () => {
+  const before = repairRelations(fixture())
+  const { after, undo } = editLibrary(before, draft => { draft.words.b.gloss = '香膏' })
+  const { state } = undo(after)
+  assert.deepEqual(state.words, before.words)
+  assert.deepEqual(state.synonymSets, after.synonymSets)
 })

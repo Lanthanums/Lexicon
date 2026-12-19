@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkComposition } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 import { importBrowserFixture } from './desktopFixture.cjs'
 
@@ -156,7 +157,7 @@ await withBrowser(async (page, origin) => {
   await dialog.getByRole('radio', { name: '形近组' }).click()
   await search.fill('dæpt')
   assert.equal(await candidates.getByRole('button').count(), 1)
-  await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await checkComposition(search)
   assert.equal(await dialog.locator('.member-chip').count(), 0)
   await search.press('Enter')
   await dialog.getByText('成员 · 1 / 2').waitFor()

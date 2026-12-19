@@ -1,3 +1,4 @@
+import { isComposing } from '@/components/ui/keyboard'
 import {
   useEffect,
   useMemo,
@@ -81,7 +82,7 @@ export default function LibrarySearch({
   // A closed dialog releases its index. Only a completed search can invalidate a saved page.
   if (hasQuery && !pending && matches.page !== resultPage) setResultPage(matches.page)
   function searchKeys(event: ReactKeyboardEvent) {
-    if (event.nativeEvent.isComposing) return
+    if (isComposing(event.nativeEvent)) return
     if (pending && (event.key === 'Enter' || event.key === 'ArrowDown')) {
       event.preventDefault()
       flushSync(() => setSettled(query))

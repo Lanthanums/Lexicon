@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkComposition } from './pageFixture.cjs'
 import { importBrowserFixture } from './desktopFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
@@ -35,6 +36,7 @@ await withBrowser(async (page, origin) => {
   await button('开始抽查').click()
   const boxes = page.getByRole('textbox', { name: /近义组成员拼写/ })
   await boxes.first().fill('adapt')
+  await checkComposition(boxes.first())
   await boxes.first().press('Enter')
   await button('继续填写').click()
   await page.getByRole('alertdialog').waitFor({ state: 'detached' })
@@ -71,6 +73,7 @@ await withBrowser(async (page, origin) => {
     return index
   }
   const wrong = ((await answerFor()) + 1) % 4
+  await checkComposition(options.first(), String(wrong + 1))
   await button('今日学习').click()
   await page.keyboard.press(String(wrong + 1))
   await button('开始复习').click()
@@ -135,6 +138,7 @@ await withBrowser(async (page, origin) => {
   await button('开始复习').click()
   await button('提示：首字母').click()
   await input.fill('ABLE')
+  await checkComposition(input)
   await input.press('Enter')
   await button('错题重练（1）').waitFor()
   assert.deepEqual(await stats(), {})

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkComposition } from './pageFixture.cjs'
 import { importBrowserFixture } from './desktopFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
@@ -301,6 +302,8 @@ await withBrowser(async (page, origin) => {
   await query.fill('  tArGET  ')
   await dialog.getByText('找到 1 个单词').waitFor()
   assert.deepEqual(await results.locator('mark').allTextContents(), ['TaRgEt'])
+  await checkComposition(query)
+  await checkComposition(query, 'ArrowDown')
   await query.press('ArrowDown')
   assert.ok(await results.first().evaluate(item => document.activeElement === item))
   await page.keyboard.press('ArrowUp')

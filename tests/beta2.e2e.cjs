@@ -1,3 +1,4 @@
+const { checkComposition } = require('./pageFixture.cjs')
 const { desktopFixture, out, importBrowserFixture } = require('./desktopFixture.cjs')
 const { launchDesktop } = desktopFixture('beta2')
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
@@ -202,7 +203,9 @@ async function mockDictionary(){await page.evaluate(()=>{
  const shapeReview=page.getByRole('dialog',{name:'选择形近组',exact:true})
  for(const cancel of [true,false]){
   await page.getByRole('button',{name:'查询并加入',exact:true}).click()
-  await glossReview.getByRole('textbox',{name:'中文释义',exact:true}).fill('补充的释义')
+  const glossField = glossReview.getByRole('textbox',{name:'中文释义',exact:true})
+  await glossField.fill('补充的释义')
+  await checkComposition(glossField)
   await glossReview.getByRole('button',{name:'继续录入',exact:true}).click()
   await shapeReview.getByText('fare',{exact:true}).waitFor()
   assert.equal(await shapeReview.getByRole('radio').count(),3)

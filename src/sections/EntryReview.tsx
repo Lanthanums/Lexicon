@@ -1,3 +1,4 @@
+import { isComposing } from '@/components/ui/keyboard'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
@@ -96,7 +97,7 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
               const value = event.target.value
               setValues(previous => ({...previous, [item.id]: value}))
             }} onKeyDown={event => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              if (event.key !== 'Enter' || isComposing(event.nativeEvent)) return
               event.preventDefault()
               // Enter walks through the list; on the last field it continues the entry.
               const next = fields.current?.querySelectorAll<HTMLInputElement>('input')[index + 1]

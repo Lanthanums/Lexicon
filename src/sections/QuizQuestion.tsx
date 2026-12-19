@@ -1,3 +1,4 @@
+import { isComposing } from '@/components/ui/keyboard'
 import { Check, X } from '@/components/ui/icons'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { masteryResults, meaningOf, questionIsStale, type AnswerRec, type Question } from '@/lib/quizRound'
@@ -106,7 +107,7 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
 
   const choiceKey = useEffectEvent((event: KeyboardEvent) => {
     if (!choices || pending || isStale || event.defaultPrevented || event.repeat ||
-        event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+        event.ctrlKey || event.metaKey || event.altKey || isComposing(event)) return
     const target = event.target as HTMLElement | null
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
     if (!workspaceRef.current?.getClientRects().length || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
@@ -233,7 +234,7 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
                       })
                     }}
                     onKeyDown={(event) => {
-                      if (event.key !== 'Enter' || event.nativeEvent.isComposing || feedback !== 'idle') return
+                      if (event.key !== 'Enter' || isComposing(event.nativeEvent) || feedback !== 'idle') return
                       event.preventDefault()
                       submitSynonym(false)
                     }}
@@ -277,7 +278,7 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
                   value={spellInput}
                   onChange={(event) => setSpellInput(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                    if (event.key !== 'Enter' || isComposing(event.nativeEvent)) return
                     // Without this the same Enter reaches the "next" button that takes focus
                     // after a wrong answer, and the correction is skipped.
                     event.preventDefault()

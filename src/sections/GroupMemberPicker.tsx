@@ -1,3 +1,4 @@
+import { isComposing } from '@/components/ui/keyboard'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Plus, Search } from '@/components/ui/icons'
 import { RELATION_LABELS } from '@/lib/groupNames'
@@ -99,7 +100,7 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
   }
 
   function navigate(event: KeyboardEvent, index: number) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (isComposing(event.nativeEvent)) return
     if (event.key === 'Enter' && index < 0 && query.trim() && candidates[0]) {
       event.preventDefault()
       add(candidates[0])

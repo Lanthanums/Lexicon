@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict'
 import { withBrowser } from './browserFixture.mjs'
+import { importBrowserFixture } from './desktopFixture.cjs'
+
+async function downloadJson(page, button, expectedName) {
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: button, exact: true }).click()
+  const file = await downloading
+  assert.match(file.suggestedFilename(), expectedName)
+  const chunks = []
+  for await (const chunk of await file.createReadStream()) chunks.push(chunk)
+  return Buffer.concat(chunks).toString('utf8')
+}
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
     localStorage.setItem('lexicon-guide-v3', 'complete')
     window.writes = 0
+    window.recoveryChecks = 0
     window.lexicon = {
       loadSnapshot: async () => null,
       saveSnapshot: async () => {},
-      hasBeforeImport: async () => true,
+      hasBeforeImport: async () => { window.recoveryChecks++; return true },
       loadBeforeImport: () => new Promise(resolve => { window.finishRead = resolve }),
       saveBeforeImport: async () => { window.writes++ },
       setTheme: async () => {},
@@ -28,9 +40,11 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.evaluate(() => window.writes), 0)
 
   // An ordinary edit lands while disk is still reading the requested recovery copy.
+  const checks = await page.evaluate(() => window.recoveryChecks)
   const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
   await toggle.click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.learning.enabled === false)
+  assert.equal(await page.evaluate(() => window.recoveryChecks), checks)
   await page.evaluate(() => window.finishRead(JSON.stringify({ words: {}, groups: {}, stats: {} })))
   const outcome = page.getByText(/^(词库已恢复|备份期间词库发生变化，请重新恢复)$/).last()
   await outcome.waitFor({ timeout: 5000 })
@@ -38,5 +52,39 @@ await withBrowser(async (page, origin) => {
   assert.equal(await toggle.isChecked(), false)
   assert.equal(await page.evaluate(() => window.writes), 0)
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), null)
+  // Selecting two files while the first is still being read must not replace the second confirmation.
+  await page.evaluate(() => {
+    const text = File.prototype.text
+    File.prototype.text = function () {
+      if (this.name === 'slow.json') return new Promise(resolve => { window.finishSlow = () => resolve('{}') })
+      return text.call(this)
+    }
+  })
+  const files = page.locator('input[type=file]')
+  for (const name of ['slow.json', 'newest.json']) {
+    await files.setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from('{}') })
+  }
+  const confirmation = page.getByRole('alertdialog')
+  await confirmation.getByText(/newest.json/).waitFor()
+  await page.evaluate(async () => {
+    window.finishSlow()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  assert.match(await confirmation.innerText(), /newest.json/)
+  await confirmation.getByRole('button', { name: '取消' }).click()
+  await confirmation.waitFor({ state: 'detached' })
+  const archive = [{ id: 'g', wordIds: ['old'], name: '原分组', notes: '笔记', kind: 'custom', createdAt: 1 }]
+  await importBrowserFixture(page, 'archive.json', {
+    words: {}, groups: {}, stats: {}, relationArchive: archive, settings: { synonymApiKey: 'synthetic-test' },
+  })
+  const backup = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('lexicon-state-v1'))
+    delete saved.snapshotAt
+    return saved
+  })
+  const json = await downloadJson(page, '导出备份', /^lexicon-backup-\d{4}-\d{2}-\d{2}\.json$/)
+  assert.equal(json, JSON.stringify(backup, null, 2))
+  assert.equal(JSON.parse(json).settings.synonymApiKey, 'synthetic-test')
+  assert.equal(await downloadJson(page, '导出关系归档', /^lexicon-relation-archive\.json$/), JSON.stringify(archive, null, 2))
 })
-console.log('An edit during recovery reads is kept, and the original recovery copy remains intact.')
+console.log('Concurrent recovery, full backup and separate archived relationship exports passed.')

@@ -3,10 +3,9 @@ import { matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
-import { Database, LibraryBig, SlidersHorizontal, CircleHelp, Download, Upload } from '@/components/ui/icons'
-import DataTransfer, {OpenDataFolder} from '@/sections/DataTransfer'
-import { notifyLibraryImport } from './backupFeedback'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { LibraryBig, SlidersHorizontal, CircleHelp } from '@/components/ui/icons'
+import DataTransfer from './DataTransfer'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
 import DictionarySettings from './DictionarySettings'
@@ -132,7 +131,7 @@ export default function Settings({
   onReplayTour?: () => void
   destination?: { id: string } | null
 }) {
-  const { state, setThreshold, recluster, replaceLibrary, clearAll } = useLibrary()
+  const { state, setThreshold, recluster } = useLibrary()
   useEffect(() => {
     if (!destination) return
     const heading = document.getElementById(destination.id)
@@ -143,9 +142,7 @@ export default function Settings({
     }
   }, [destination])
   const t = state.settings.threshold
-  const fileRef = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<number | null>(null)
-  const [pendingImport, setPendingImport] = useState<{ name: string; text: string } | null>(null)
   const shown = draft ?? t
 
   const wordList = useMemo(() => Object.values(state.words), [state.words])
@@ -189,18 +186,6 @@ export default function Settings({
     return '非常严格 · 仅接受高度相似的匹配'
   }
 
-  function exportJson() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
-      type: 'application/json',
-    })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `lexicon-backup-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   return (
     <div className="settings-layout">
       <Appearance />
@@ -232,87 +217,10 @@ export default function Settings({
         </div>
       </section>
 
-      {/* threshold learning */}
       <LearningCard />
       <SynonymSettings />
-
-      {/* dict providers */}
       <DictionarySettings />
-      {/* data */}
-      <div
-        data-guide="backup" className="settings-card"
-        style={{ transitionDelay: '180ms' }}
-      >
-        <h3 id="backup-title" className="settings-title"><Database size={18} />数据与备份</h3>
-        <div className="backup-top mt-5"><div className="backup-primary-actions flex flex-wrap gap-2">
-          <Button variant="outline" className="pressable" onClick={exportJson}>
-            <Download size={16} />导出备份
-          </Button>
-          <Button
-            variant="outline"
-            className="pressable"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={16} />导入备份
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              try { setPendingImport({ name: file.name, text: await file.text() }) }
-              catch { toast.error('无法读取备份文件，请重新选择') }
-            }}
-          />
-        </div><OpenDataFolder/></div>
-        <AlertDialog open={pendingImport !== null} onOpenChange={open => { if (!open) setPendingImport(null) }}>
-          <AlertDialogContent>
-            <AlertDialogHeader><AlertDialogTitle>导入备份？</AlertDialogTitle><AlertDialogDescription className="break-all">将导入「{pendingImport?.name}」，替换当前单词、分组和学习记录。当前词库会保存为导入前副本，供之后恢复。</AlertDialogDescription></AlertDialogHeader>
-            <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={async () => {
-              notifyLibraryImport(pendingImport ? await replaceLibrary({ operation: 'import', text: pendingImport.text }) : 'invalid', 'import')
-              setPendingImport(null)
-            }}>确认导入</AlertDialogAction></AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        {!!state.relationArchive?.length && <div className="mt-4 py-4 text-sm"><p>关系归档 · {state.relationArchive.length} 项（含原成员和笔记）</p><Button variant="outline" size="sm" className="mt-2" onClick={() => { const url=URL.createObjectURL(new Blob([JSON.stringify(state.relationArchive,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='lexicon-relation-archive.json';a.click();URL.revokeObjectURL(url) }}>导出关系归档</Button></div>}
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">备份文件可能包含词典密钥。</p>
-        <div className="backup-maintenance mt-8"><DataTransfer/><div className="backup-delete">
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="ghost"
-              className="pressable text-destructive hover:text-destructive"
-            >
-              清空全部数据
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>清空词库？</AlertDialogTitle>
-              <AlertDialogDescription>
-                将删除全部 {Object.keys(state.words).length} 个单词、分组与练习记录，且无法恢复。建议先导出备份。
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel className="pressable">取消</AlertDialogCancel>
-              <AlertDialogAction
-                className="pressable bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                onClick={() => {
-                  clearAll()
-                  toast.info('词库已清空')
-                }}
-              >
-                全部清空
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog></div></div>
-      </div>
+      <DataTransfer />
       <section className="settings-card settings-help" aria-labelledby="help-title">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div><h3 id="help-title" className="settings-title"><CircleHelp size={18} />帮助与关于</h3><p className="settings-description" data-app-version={APP_VERSION}>Lexicon {APP_VERSION_LABEL}</p></div>

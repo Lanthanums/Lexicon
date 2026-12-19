@@ -7,7 +7,7 @@ import { decodeLibrary } from '@/platform/decodeSnapshot'
 import type { librarySnapshots } from '@/platform/librarySnapshots'
 import type { LibraryState, Settings } from '@/types'
 
-type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
+export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed' | 'rollback-failed'
 
 type Recovery = Pick<typeof librarySnapshots, 'loadBeforeImport' | 'saveBeforeImport' | 'importFits'>

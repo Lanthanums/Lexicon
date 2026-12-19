@@ -84,6 +84,22 @@ await withBrowser(async (page, origin) => {
   await page.getByText('第 3 题', { exact: true }).waitFor()
   await button('结束本轮').click()
   await page.locator('#quiz-mode-label').waitFor()
+
+  await button('近义组回忆 每组一题 · 按词计分').click()
+  await button('开始抽查').click()
+  for (const [i, value] of ['ADAPT', 'adept', 'AdApt', 'aple', 'zzzzzzzz'].entries()) await boxes.nth(i).fill(value)
+  await button('提交答案').click()
+  const verdicts = page.getByRole('listitem').filter({ hasText: /写对|错写|漏写/ })
+  const expected = ['写对', '写对', '漏写', '错写', '漏写']
+  await page.getByText('重复填写只计一次：AdApt').waitFor()
+  await page.getByText('未能对应到成员：zzzzzzzz').waitFor()
+  assert.deepEqual((await verdicts.allTextContents()).map(label => label.slice(0, 2)), expected)
+  assert.match(await verdicts.nth(3).innerText(), /aple/)
+  await button('查看本轮结果').click()
+  await page.getByText('重复只计一次：AdApt').waitFor()
+  await page.getByText('未能对应：zzzzzzzz').waitFor()
+  assert.deepEqual((await verdicts.allTextContents()).map(label => label.slice(0, 2)), expected)
+  assert.match(await verdicts.nth(3).innerText(), /aple/)
 })
 console.log('Early confirmation, partial passes, fresh retry inputs, mastery and next-round exclusion passed.')
 

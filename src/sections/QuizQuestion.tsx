@@ -27,10 +27,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { QUIZ_MODES } from './quizModes'
+import SynonymBreakdown from './SynonymBreakdown'
 
 interface Props {
   q: Question
-  modeLabel: string
   index: number
   total: number
   correctSoFar: number
@@ -39,7 +40,7 @@ interface Props {
 }
 
 /** One mounted question owns its inputs, feedback and automatic advance. */
-export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar, onNext, onExit }: Props) {
+export default function QuizQuestion({ q, index, total, correctSoFar, onNext, onExit }: Props) {
   const { state, recordAnswers, librarySignal } = useLibrary()
   const workspaceRef = useRef<HTMLDivElement>(null)
   const spellRef = useRef<HTMLInputElement>(null)
@@ -153,7 +154,8 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
     )
   }
 
-  const kindLabel = q.mode === 'spell' ? '主动回忆' : q.mode === 'synonym' ? '按词计分' : '再认练习'
+  const { label, description, instruction } = QUIZ_MODES[q.mode]
+  const kindLabel = q.mode === 'synonym' ? '按词计分' : description
   const last = index + 1 >= total
   const nextLabel = last ? '查看本轮结果' : '下一题（Enter）'
   const chosenOption = choices?.find((option) => option.label === pending?.given)
@@ -165,11 +167,6 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
         ? { word: chosenOption.label, gloss: meaningOf(chosenWord), meanings: chosenWord.meanings }
         : { word: chosenWord.text, gloss: chosenOption.label, meanings: chosenWord.meanings }
       : null
-  const instruction =
-    q.mode === 'zh2en' ? '选出对应的英文单词'
-      : q.mode === 'en2zh' ? '选出正确的中文释义'
-        : q.mode === 'spell' ? '拼出这个单词'
-          : '写出这个近义组里的英文单词，顺序不限'
 
   return (
     <div ref={workspaceRef} className="study-workspace" aria-label="抽查练习">
@@ -190,7 +187,7 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
         <div className="quiz-prompt">
           <div className="quiz-prompt-meta sr-only">
             <span className="quiz-number">第 {index + 1} 题</span>
-            <span>{modeLabel}</span>
+            <span>{label}</span>
             <span className="text-xs text-muted-foreground">{kindLabel}</span>
             {q.mode === 'synonym' ? (
               <span>{membersForQuestion.length} 个成员</span>
@@ -457,8 +454,6 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
   )
 }
 
-/* ---------- synonym review pieces ---------- */
-
 function SynonymFeedback({
   evaluation,
   onNext,
@@ -482,43 +477,7 @@ function SynonymFeedback({
           写对 {evaluation.correct}/{evaluation.total} · 需 ≥ {evaluation.required}
         </span>
       </div>
-      <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-        {evaluation.entries.map((entry) => (
-          <li key={entry.wordId} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
-            <span
-              className={`inline-block min-w-8 ${
-                entry.verdict === 'correct'
-                  ? 'text-primary'
-                  : entry.verdict === 'wrong'
-                    ? 'text-destructive'
-                    : 'text-foreground'
-              }`}
-            >
-              {entry.verdict === 'correct' ? '写对' : entry.verdict === 'wrong' ? '错写' : '漏写'}
-            </span>
-            <span className="font-word text-sm">{entry.expected}</span>
-            {entry.verdict === 'wrong' && entry.given ? (
-              <span className="text-muted-foreground">
-                你的拼写：<span className="line-through">{entry.given}</span>
-              </span>
-            ) : entry.verdict === 'correct' &&
-              entry.given &&
-              normalizeAnswer(entry.given) !== normalizeAnswer(entry.expected) ? (
-              <span className="text-muted-foreground">（{entry.given}）</span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {evaluation.duplicates.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          重复填写只计一次：{evaluation.duplicates.join('、')}
-        </p>
-      ) : null}
-      {evaluation.extraWrong.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          未能对应到成员：{evaluation.extraWrong.join('、')}
-        </p>
-      ) : null}
+      <SynonymBreakdown evaluation={evaluation} />
       <div className="flex justify-end">
         <Button autoFocus className="pressable h-11" onClick={onNext}>
           {last ? '查看本轮结果' : '下一题'}

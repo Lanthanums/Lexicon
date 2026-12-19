@@ -150,6 +150,37 @@ let app
   await page.reload()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.old.gloss === '较新的磁盘副本')
   report.checks.push('A locked desktop snapshot survives startup and wins on the next successful read')
+
+  // Reverse the fault. A newer browser copy must also survive an inaccessible first read.
+  const disk = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
+  await page.waitForFunction(async raw => await window.lexicon.loadSnapshot() === raw, disk)
+  const local = JSON.parse(disk)
+  local.snapshotAt += 1000
+  local.words.old.gloss = '较新的浏览器副本'
+  const protectedMirror = JSON.stringify(local)
+  await page.evaluate(raw => {
+    localStorage.setItem('lexicon-state-v1', raw)
+    sessionStorage.setItem('fail-first-mirror-read', '1')
+  }, protectedMirror)
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('fail-first-mirror-read')) return
+    sessionStorage.removeItem('fail-first-mirror-read')
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      if (key !== 'lexicon-state-v1') return read.call(this, key)
+      Storage.prototype.getItem = read
+      throw new DOMException('Injected mirror read failure', 'SecurityError')
+    }
+  })
+  await page.reload()
+  await page.getByText('未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。', { exact: true }).waitFor()
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), protectedMirror)
+  assert.equal(await fs.readFile(latest, 'utf8'), disk)
+  await page.reload()
+  await page.waitForFunction(async () =>
+    JSON.parse(await window.lexicon.loadSnapshot()).words.old.gloss === '较新的浏览器副本')
+  report.checks.push('A blocked browser mirror is reported, remains intact and wins on a later read')
   assert.equal(report.errors.length,0)
   report.passed=true
 })().catch(e=>{report.passed=false;report.failure=e.stack;console.error(e);process.exitCode=1}).finally(async()=>{

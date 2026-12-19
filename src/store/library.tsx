@@ -7,6 +7,11 @@ import type { LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
 import { createLibrarySession } from './librarySession'
 
+const fallbackWarnings = {
+  'desktop-unavailable': '未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。',
+  'browser-unavailable': '未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。',
+}
+
 const feedback = {
   undone(recovered: boolean) {
     if (recovered) {
@@ -42,9 +47,7 @@ export function LibraryProvider(props: LibraryProviderProps) {
   useEffect(() => {
     const notice = { id: 'load-error', duration: 15000 }
     if (readIssue === 'unreadable') toast.error('未能读取词库，请在设置中检查备份。', notice)
-    if (readIssue === 'desktop-unavailable') {
-      toast.warning('未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。', notice)
-    }
+    else if (readIssue) toast.warning(fallbackWarnings[readIssue], notice)
   }, [readIssue])
 
   useEffect(() => {

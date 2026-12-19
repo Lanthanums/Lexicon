@@ -2,7 +2,7 @@ import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { createGuideLibrary } from '../src/sections/tutorial'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { migrateLibrary, normalizeState } from '../src/lib/state'
+import { decodeLibrary, migrateLibrary, normalizeState } from '../src/lib/state'
 const legacy = { words: { a: { id: 'a', text: 'accept', gloss: '接受', meanings: [], groupId: 'g', addedAt: 1, source: 'manual' } }, groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: { a: { correct: 2, wrong: 1, level: 1, lastSeen: 123 } } }
 test('legacy backup keeps IDs, definitions, group links and review history', () => {
   const result = normalizeState(legacy)
@@ -112,4 +112,20 @@ test('invalid shared definition fields and optional word fields retain distinct 
   }
   assert.throws(() => normalizeState({ ...legacy, words: { a: { ...a, phonetic: [] } } }), /单词附加信息/)
   assert.throws(() => normalizeState({ ...legacy, customSets: [] }), /自定义组格式错误/)
+})
+
+test('decoding a private JSON tree and normalizing a borrowed object have the same repair rules', t => {
+  const input = createGuideLibrary()
+  input.synonymSets['guide-near'].wordIds.splice(1)
+  const raw = JSON.stringify(input)
+  const count = t.mock.method(globalThis, 'structuredClone', globalThis.structuredClone)
+  const decoded = decodeLibrary(raw)
+  assert.equal(count.mock.callCount(), 0)
+  const borrowed = normalizeState(input)
+  assert.deepEqual(decoded.state, migrateLibrary(borrowed))
+  assert.equal(decoded.state.relationArchive?.[0].id, 'guide-near')
+  assert.equal(decoded.state.synonymSets['guide-near'], undefined)
+  borrowed.words['guide-adapt'].gloss = 'private change'
+  borrowed.groups[borrowed.words['guide-adapt'].groupId].wordIds.length = 0
+  assert.equal(JSON.stringify(input), raw)
 })

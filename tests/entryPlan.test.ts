@@ -5,7 +5,7 @@ import { createEntryPlanner, isTie, createEntryPrefetch } from '../src/lib/entry
 import { createEntryEvidence } from '../src/platform/synonyms'
 import { insertPlanned } from '../src/lib/batchEntry'
 import { deriveManagementView } from '../src/lib/managementView'
-import { reconcileRelations } from '../src/lib/relations'
+import { repairRelations } from '../src/lib/relations'
 import { prepareSpelling, similarityScore } from '../src/lib/similarity'
 import type { LibraryState } from '../src/types/index'
 
@@ -59,13 +59,13 @@ test('successive entries create both relations in either order at the default th
    ['leather','lethal','fatal'], ['leather','fatal','lethal'],
    ['fatal','lethal','leather'], ['fatal','leather','lethal'],
  ] as const) {
-   let state: LibraryState = {...fixture(),words:{},groups:{},synonymSets:{}}
+   const state: LibraryState = {...fixture(),words:{},groups:{},synonymSets:{}}
    for (const id of order) {
      const input = {...words[id],meanings:[],source:'api' as const}
      const plan = await planEntry(input,state,signal)
      assert.equal(isTie(plan.shape),false)
      insertPlanned(state, { input, plan, shapeId: plan.shape[0]?.id ?? '', id, now: 1, date: '2026-11-13' })
-     state = reconcileRelations(state)
+     repairRelations(state)
    }
    const view = deriveManagementView(state)
    assert.deepEqual(view.cards.map(card=>card.kind).sort(),['shape','synonym'])
@@ -116,7 +116,7 @@ test('one entry joins all compatible groups and creates separate groups for unco
  const plan = await planEntry(input,state,new AbortController().signal)
  assert.equal(plan.near.length,5)
  insertPlanned(state, { input, plan, shapeId: '', id: 'bank', now: 10, date: '2026-11-15' })
- const saved = reconcileRelations(state)
+ const saved = repairRelations(state)
  assert.deepEqual(saved.synonymSets.money.wordIds,['depository','banking concern','bank'])
  assert.deepEqual(saved.synonymSets.river.wordIds,['riverbank','riverside','bank'])
  assert.deepEqual(saved.synonymSets.another.wordIds,['depository','banking concern','bank'])

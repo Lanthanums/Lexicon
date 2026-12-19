@@ -43,7 +43,7 @@ interface RepairOptions {
 /** Repair a private draft. Keep ordered memberships and historical singleton backing groups. */
 export function repairRelations(state: LibraryState, {
   migrate = false, newSingletonId = wordId => 'single-' + wordId,
-}: RepairOptions = {}): void {
+}: RepairOptions = {}): LibraryState {
   const memberships = new Map<string, string>()
   for (const [id, group] of Object.entries(state.groups)) {
     group.wordIds = [...new Set(group.wordIds)].filter(wid => !!state.words[wid])
@@ -92,11 +92,6 @@ export function repairRelations(state: LibraryState, {
     }
   }
   if (archive.length) state.relationArchive = archive
-}
-
-export function reconcileRelations(input: LibrarySnapshot, migrate = false): LibraryState {
-  const state = copyLibrary(input)
-  repairRelations(state, { migrate })
   return state
 }
 

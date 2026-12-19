@@ -1,7 +1,7 @@
 import { MAX_MASTERY_LEVEL } from './memorySchedule'
-import { emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
+import { copyLibrary, emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
-import { reconcileRelations } from './relations'
+import { repairRelations } from './relations'
 import { SHAPE_THRESHOLD } from './similarity'
 import {
   hasDefinition, isRecord, RELATION_KINDS, SYNONYM_MODES,
@@ -145,8 +145,8 @@ function readArchive(value: unknown): ArchivedRelation[] {
   return value
 }
 
-/** Validate the complete library before publishing it. Edits have already repaired membership. */
-export function normalizeState(value: unknown, { relationsRepaired = false } = {}): LibraryState {
+/** Validate and assemble tables. Rows still belong to the input, which must be private before repair. */
+export function validateLibraryTables(value: unknown): LibraryState {
   if (!isRecord(value) || !isRecord(value.words) || !isRecord(value.groups)) throw new Error('词库格式不正确')
   const words: LibraryState['words'] = {}
   for (const [id, word] of Object.entries(value.words)) {
@@ -165,12 +165,18 @@ export function normalizeState(value: unknown, { relationsRepaired = false } = {
     throw new Error('活动记录错误')
   }
   const relationArchive = readArchive(value.relationArchive)
-  const state: LibraryState = {
+  return {
     ...(relationArchive.length ? { relationArchive } : {}),
     words, groups, stats, synonymSets, customSets, settings, learning,
     activity: activity as LibraryState['activity'],
   }
-  return relationsRepaired ? state : reconcileRelations(state, true)
+}
+
+const importRepair = { migrate: true }
+
+/** Borrowed objects need an independent copy before any row can be changed. */
+export function normalizeState(value: unknown): LibraryState {
+  return repairRelations(copyLibrary(validateLibraryTables(value)), importRepair)
 }
 
 const DERIVED_TITLE = /^[a-z][a-z' -]*(?: \/ [a-z][a-z' -]*)+(?: …)?$/
@@ -203,7 +209,8 @@ export function migrateLibrary(state: LibraryState): LibraryState {
 /** Manual imports and automatic recovery accept the same historical formats. */
 export function decodeLibrary(raw: string) {
   const data = JSON.parse(raw) as { snapshotAt?: unknown }
-  const state = migrateLibrary(normalizeState(data))
+  // JSON.parse already gave us exclusive ownership of the rows, including large definitions.
+  const state = migrateLibrary(repairRelations(validateLibraryTables(data), importRepair))
   const at = data.snapshotAt
   const snapshotAt = typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? at : 0
   return { state, snapshotAt }

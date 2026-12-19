@@ -2,7 +2,7 @@ import { copyLibrary } from './libraryDefaults'
 import type { GroupKind, LibrarySnapshot, LibraryState, LookupResult, WordSnapshot, WordGroup } from '../types'
 import { archiveDissolvedRelations, relationTable, repairRelations, restoreDeletedWord, undoPatch } from './relations'
 import type { ReclusterRequest } from './similarity'
-import { normalizeState } from './state'
+import { normalizeState, validateLibraryTables } from './state'
 
 export type DraftEdit<T> = (draft: LibraryState) => T & (T extends PromiseLike<unknown> ? never : unknown)
 export type ManagedKind = GroupKind | 'word'
@@ -13,11 +13,11 @@ export function editLibrary<T>(before: LibrarySnapshot, edit: DraftEdit<T>, reco
   const value = edit(draft)
   repairRelations(draft)
   archiveDissolvedRelations(before, draft)
-  const after = normalizeState(draft, { relationsRepaired: true })
+  const after = validateLibraryTables(draft)
 
   function undo(current: LibrarySnapshot) {
     try {
-      const state = normalizeState(undoPatch(before, after, current), { relationsRepaired: true })
+      const state = validateLibraryTables(undoPatch(before, after, current))
       return { state, recovered: false }
     } catch (error) {
       if (!recoverWordId) throw error

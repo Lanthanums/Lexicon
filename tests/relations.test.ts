@@ -1,13 +1,13 @@
 import { applyClusters, deleteManagedItem, editLibrary, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {archiveDissolvedRelations,reconcileRelations,repairRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
+import {archiveDissolvedRelations,repairRelations,undoPatch,restoreDeletedWord} from '../src/lib/relations'
 import {deriveManagementView,managementWords} from '../src/lib/managementView'
-import {normalizeState} from '../src/lib/state'
+import {decodeLibrary, normalizeState} from '../src/lib/state'
 import type {LibraryState} from '../src/types/index'
 const fixture=():LibraryState=>({words:{a:{id:'a',text:'calm',gloss:'平静',meanings:[],groupId:'g',addedAt:1,source:'manual'},b:{id:'b',text:'balm',gloss:'膏',meanings:[],groupId:'g',addedAt:2,source:'manual'},c:{id:'c',text:'serene',gloss:'宁静',meanings:[],groupId:'c',addedAt:3,source:'manual'}},groups:{g:{id:'g',wordIds:['a','b'],manual:true,createdAt:1},c:{id:'c',wordIds:['c'],kind:'single',manual:false,createdAt:3}},synonymSets:{s:{id:'s',name:'平静',notes:'原始笔记',wordIds:['a','c'],createdAt:1}},stats:{},settings:{threshold:.7,dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]},activity:{}})
 test('dual membership is one shape and one synonym; list deduplicates and synonyms are not isolated',()=>{
- const state=reconcileRelations(fixture()), view=deriveManagementView(state)
+ const state=repairRelations(fixture()), view=deriveManagementView(state)
  assert.deepEqual(view.relations.a.map(link => [link.kind, link.id]), [['shape', 'g'], ['synonym', 's']])
  assert.deepEqual(view.relations.c.map(link => link.kind), ['synonym'])
  assert.equal(managementWords(view.cards,'az').length,3)
@@ -22,9 +22,9 @@ test('overlapping groups and historical archives survive opening older snapshots
  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(migrated))),migrated)
 })
 test('undo restores deleted relations and preserves unrelated later additions; rejects conflicting later edits',()=>{
- const before=reconcileRelations(fixture());const deleted=structuredClone(before)
+ const before=repairRelations(fixture());const deleted=structuredClone(before)
  delete deleted.words.a;Object.values(deleted.groups).forEach(g=>g.wordIds=g.wordIds.filter(id=>id!=='a'));Object.values(deleted.synonymSets).forEach(g=>g.wordIds=g.wordIds.filter(id=>id!=='a'))
- const after=reconcileRelations(deleted),current=structuredClone(after)
+ const after=repairRelations(deleted),current=structuredClone(after)
  current.words.z={...before.words.a,id:'z',text:'zebra',groupId:'z'};current.groups.z={id:'z',wordIds:['z'],manual:false,createdAt:5}
  const restored=undoPatch(before,after,current)
  assert.ok(restored.words.z);assert.deepEqual(restored.synonymSets.s,before.synonymSets.s)
@@ -35,7 +35,7 @@ test('conflicting deletion undo can recover the word independently without repla
  const before=fixture();before.stats.a={level:3,correct:8,wrong:1}
  const current=structuredClone(before);delete current.words.a;delete current.stats.a
  current.groups.g.wordIds=['b','c'];delete current.groups.c;current.words.c.groupId='g';current.synonymSets={}
- const recovered=reconcileRelations(restoreDeletedWord(before,current,'a'))
+ const recovered=repairRelations(restoreDeletedWord(before,current,'a'))
  assert.deepEqual(recovered.groups.g.wordIds,['b','c']);assert.deepEqual(recovered.stats.a,before.stats.a)
  assert.equal(recovered.words.a.gloss,'平静');assert.equal(deriveManagementView(recovered).relations.a.length,0)
  assert.throws(()=>restoreDeletedWord(before,recovered,'a'))
@@ -55,7 +55,7 @@ test('dissolved relation notes are archived and undo removes only its own archiv
   const before = fixture()
   const draft = structuredClone(before)
   draft.synonymSets.s.wordIds = ['a']
-  const after = reconcileRelations(draft)
+  const after = repairRelations(draft)
   archiveDissolvedRelations(before, after)
   assert.equal(after.relationArchive?.[0].notes, '原始笔记')
   assert.deepEqual(after.relationArchive?.[0].wordIds, ['a', 'c'])
@@ -67,11 +67,11 @@ test('dissolved relation notes are archived and undo removes only its own archiv
 })
 
 test('commits and reloads maintain the same membership after deleting a word', () => {
-  const input = fixture()
+  const input = normalizeState(fixture())
   delete input.words.a
   const draft = structuredClone(input)
   repairRelations(draft)
-  assert.deepEqual(draft, reconcileRelations(input))
+  assert.deepEqual(draft, decodeLibrary(JSON.stringify(draft)).state)
   assert.deepEqual(input.groups.g.wordIds, ['a', 'b'])
   assert.equal(draft.words.b.groupId, 'g')
   assert.deepEqual(draft.groups.g.wordIds, ['b'])
@@ -80,7 +80,7 @@ test('commits and reloads maintain the same membership after deleting a word', (
 })
 
 test('edit publishes only validated drafts and recovers a deletion around later edits', () => {
-  const before = reconcileRelations(fixture())
+  const before = repairRelations(fixture())
   before.stats.a = { level: 3, correct: 8, wrong: 1 }
   assert.throws(() => editLibrary(before, draft => { draft.words.a.text = '' }), /单词/)
   assert.equal(before.words.a.text, 'calm')
@@ -100,7 +100,7 @@ test('edit publishes only validated drafts and recovers a deletion around later 
 })
 
 test('preview guards use the worker inputs, preserve curated metadata and allow review updates', () => {
-  const before = reconcileRelations(fixture())
+  const before = repairRelations(fixture())
   before.groups.g.notes = 'keep'
   const { words, groups, settings: { threshold } } = before
   const preview = { words, groups, threshold, clusters: [['b', 'a'], ['c']] }

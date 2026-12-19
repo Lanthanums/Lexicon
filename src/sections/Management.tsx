@@ -6,7 +6,7 @@ import {toast} from 'sonner'
 import {useLibrary} from '@/store/libraryContext'
 import type {GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
-import {deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
+import {memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
 import {needsDefinitionRetry,retryDefinition} from '@/platform/dictionary'
 import {RELATION_LABELS,cardHeading,groupTitle} from '@/lib/groupNames'
@@ -454,15 +454,6 @@ export default function Management({practice,active=true,locateRequest}:{practic
     ? <DropZoneOverlay active={hover.kind} plans={hover.plans} recommended={hover.recommended} toolbar={toolbarRef}/>
     : null
  }
- function relationRefs(word:Word):GroupRef[]{
-  const relation=model.relations[word.id]
-  const refs:GroupRef[]=[]
-  if(relation?.shapeId)refs.push({kind:'shape',id:relation.shapeId})
-  for(const id of relation?.synonymIds ?? [])refs.push({kind:'synonym',id})
-  if(relation?.customId)refs.push({kind:'custom',id:relation.customId})
-  if(!refs.length)refs.push({kind:'isolated',id:word.id})
-  return refs
- }
  function wordBody(word:Word,card?:ManagementCard){
   const ref:GroupRef=card?{kind:card.kind,id:card.id}:{kind:'isolated',id:word.id}
   const item:DragItem={ref,wordId:word.id}
@@ -470,10 +461,19 @@ export default function Management({practice,active=true,locateRequest}:{practic
   const located=locate?.id===word.id && (!card || (locate.group?.kind===card.kind && locate.group.id===card.id))
   return <div data-located={located||undefined} data-management-word={word.id} data-drag-word={word.id} draggable={!practice || word.id==='guide-scout' || card?.id==='guide-shape'} onDragStart={event=>startDrag(event,item)} onDragEnd={endDrag}
     className={'management-word min-w-0 px-2 py-3 '+(drag?.wordId===word.id?'is-dragging':'')}>
-   <div className="flex min-w-0 items-center justify-between gap-3"><div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1"><span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl"><span className="word-headword">{word.text}</span></span>{word.phonetic&&<span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">{word.phonetic}</span>}{!card&&<span className="flex flex-wrap gap-1">{relation?.shapeId&&<RelationTag kind="shape"/>}{!!relation?.synonymIds.length&&<RelationTag kind="synonym"/>}{relation?.customId&&<RelationTag kind="custom"/>}</span>}</div><MasteryControl value={state.stats[word.id]?.level??0}/></div>
+   <div className="flex min-w-0 items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+     <span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl"><span className="word-headword">{word.text}</span></span>
+     {word.phonetic&&<span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">{word.phonetic}</span>}
+     {!card&&<span className="flex flex-wrap gap-1">
+      {membershipsOf(relation).map(kind => <RelationTag key={kind} kind={kind}/>)}
+     </span>}
+    </div>
+    <MasteryControl value={state.stats[word.id]?.level??0}/>
+   </div>
    <CollapsibleGloss text={word.gloss} className="mt-2"/>
    {!card&&!relation?.isolated&&<div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-    {relationRefs(word).map(group=><button key={key(group)} type="button" onClick={()=>locateWord(word.id,group)}
+    {memberGroups(relation).map(group=><button key={key(group)} type="button" onClick={()=>locateWord(word.id,group)}
       className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline">
       {groupTitle(state,group)}
     </button>)}
@@ -562,7 +562,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
      onDragEnter={event=>dragOver(event,ref)} onDragOver={event=>dragOver(event,ref)} onDrop={event=>drop(event,ref)}>
      <div className="min-w-0 flex-1">{wordBody(word)}</div>
      {needsDefinitionRetry(word)&&retryButton([word])}
-     <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(relationRefs(word)[0])}}><Pencil size={16}/></Button>
+     <Button variant="ghost" size="icon-sm" data-hint="编辑单词" aria-label={'编辑 '+word.text} onClick={()=>{setFocusWord(word.id);setEditor(memberGroups(model.relations[word.id])[0] ?? { kind: 'isolated', id: word.id })}}><Pencil size={16}/></Button>
      {dropOverlay(ref)}
     </div>
    })}
@@ -576,19 +576,18 @@ export default function Management({practice,active=true,locateRequest}:{practic
     window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }} />}
   <LibrarySearch open={searchOpen} onClose={closeSearch} resumeInput={resumeInput}
-    model={model} relationRefs={relationRefs} locateWord={locateWord}/>
+    model={model} locateWord={locateWord}/>
   {editor&&<ManagementEditor key={editor.kind+':'+(editor.id??'new')} target={editor} relations={model.relations} focusWordId={focusWord} onCloseAutoFocus={restoreFocus} onClose={()=>setEditor(null)}/>}
  </div>
 }
 
 // Keep keystrokes and result pagination local to the dialog. The library
 // behind it can contain hundreds of measured cards and stays mounted.
-function LibrarySearch({open,onClose,resumeInput,model,relationRefs,locateWord}:{
+function LibrarySearch({open,onClose,resumeInput,model,locateWord}:{
  open:boolean
  onClose:()=>void
  resumeInput:()=>void
  model:ManagementView
- relationRefs:(word:Word)=>GroupRef[]
  locateWord:(id:string,group?:GroupRef)=>void
 }){
  const {state}=useLibrary()
@@ -644,7 +643,7 @@ function LibrarySearch({open,onClose,resumeInput,model,relationRefs,locateWord}:
     {query.trim()&&!pending&&<div ref={searchList} className="search-results" onKeyDown={searchKeys}>
      {!results.length ? <p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p> :
       <ul className="space-y-1">{visibleResults.map(word=>{
-       const groups=relationRefs(word).filter(ref=>ref.kind!=='isolated').map(ref=>({ref,title:groupTitle(state,ref)}))
+       const groups=memberGroups(model.relations[word.id]).map(ref=>({ref,title:groupTitle(state,ref)}))
        const matching=groups.find(group=>group.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
        const groupText=groups.map(group=>group.title).join(' · ')
        const groupOnly=matching&&![word.text,word.gloss].some(value=>value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))

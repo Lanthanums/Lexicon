@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { deriveManagementView, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { memberGroups, membershipsOf, memberCandidates, deriveManagementView, filterManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -44,4 +44,32 @@ test('search matches group name, English and Chinese gloss', () => {
   assert.deepEqual(search('ADO').map(w => w.id), ['a', 'b'])
   assert.deepEqual(search('独自').map(w => w.id), ['c'])
   assert.deepEqual(search(' '), [])
+})
+
+test('member links retain overlapping senses in order, badges collapse only the kind', () => {
+  const copy = structuredClone(state)
+  copy.synonymSets.second = { ...copy.synonymSets.syn, id: 'second' }
+  copy.customSets = { custom: { ...copy.synonymSets.syn, id: 'custom' } }
+  const { relations } = deriveManagementView(copy)
+  assert.deepEqual(memberGroups(relations.a), [
+    { kind: 'shape', id: 'shape' }, { kind: 'synonym', id: 'syn' },
+    { kind: 'synonym', id: 'second' }, { kind: 'custom', id: 'custom' },
+  ])
+  assert.deepEqual(membershipsOf(relations.a), ['shape', 'synonym', 'custom'])
+  assert.deepEqual(memberGroups(relations.c), [])
+  assert.deepEqual(membershipsOf(undefined), [])
+})
+
+test('member picker has distinct search and ordering semantics from global search', () => {
+  const words: LibraryState['words'] = { ...state.words, c: { ...state.words.c, text: 'aardvark', phonetic: 'ABC' } }
+  const find = (kind: 'shape' | 'synonym' | 'custom', query = '') =>
+    memberCandidates(words, [words.a], kind, .7, query).map(w => w.id)
+  assert.deepEqual(find('shape'), ['b', 'c'])
+  assert.deepEqual(find('synonym'), ['c', 'b'])
+  assert.deepEqual(find('custom', ' 采用 '), ['b'])
+  assert.deepEqual(find('custom', 'abC'), ['c'])
+  assert.deepEqual(find('custom', '适应'), [])
+  assert.deepEqual(find('custom', '改变'), [])
+  const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [String(i), { ...words.b, id: String(i) }]))
+  assert.equal(memberCandidates(many, [], 'shape', .7, '').length, 80)
 })

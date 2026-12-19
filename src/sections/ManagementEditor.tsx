@@ -15,9 +15,8 @@ import type { GuidePractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import { removeGroupMember } from '@/lib/grouping'
 import { editableWord, saveManagementEdits, type WordEdit } from '@/lib/managementEdits'
-import { wordSimilarity } from '@/lib/similarity'
 import { RELATION_LABELS, editableName, groupTitle, userNotes } from '@/lib/groupNames'
-import type { WordRelations } from '@/lib/managementView'
+import { memberCandidates, membershipsOf, type WordRelations } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
 import { readRelation, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupKind, type GroupRef, type Word, type WordMeaning } from '@/types'
@@ -70,17 +69,6 @@ interface EditorDraft {
   ids: string[]
   edits: Record<string, WordEdit>
   mastery: Record<string, number>
-}
-
-const CANDIDATE_LIMIT = 80
-
-function membershipsOf(relation?: WordRelations): GroupKind[] {
-  if (!relation) return []
-  const kinds: GroupKind[] = []
-  if (relation.shapeId) kinds.push('shape')
-  if (relation.synonymIds.length) kinds.push('synonym')
-  if (relation.customId) kinds.push('custom')
-  return kinds
 }
 
 function WordRowMenu({
@@ -243,7 +231,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
   const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is Word => !!word),
     [draft.ids, state.words])
-  const selectedSet = useMemo(()=>new Set(draft.ids),[draft.ids])
   const groupLabel = target.kind === 'isolated'
     ? `「${anchorWord?.text ?? '该单词'}」`
     : sourceMissing
@@ -268,25 +255,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     Object.keys(draft.edits).length > 0 ||
     Object.keys(draft.mastery).length > 0
 
-  const candidates = useMemo(() => {
-    if (!picking) return []
-    const needle = query.trim().toLocaleLowerCase()
-    const matching = Object.values(state.words)
-      .filter(word => !selectedSet.has(word.id))
-      .filter(word => !needle || `${word.text} ${word.gloss} ${word.phonetic ?? ''}`.toLocaleLowerCase().includes(needle))
-    // For a shape group, spelling neighbours of the current members come first.
-    const scores = new Map<string, number>()
-    if (draft.kind === 'shape' && draft.ids.length) {
-      const threshold = state.settings.threshold
-      for (const word of matching) {
-        const score = Math.max(...selectedWords.map(member => wordSimilarity(word.text, member.text, word.phonetic, member.phonetic).score))
-        if (score >= threshold - .1) scores.set(word.id, score)
-      }
-    }
-    const sorted = matching.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
-      a.text.localeCompare(b.text, undefined, { sensitivity: 'base' }))
-    return sorted.slice(0, CANDIDATE_LIMIT)
-  }, [picking, state.words, state.settings.threshold, query, selectedSet, draft.kind, draft.ids, selectedWords])
+  const candidates = useMemo(() => picking
+    ? memberCandidates(state.words, selectedWords, draft.kind, state.settings.threshold, query)
+    : [], [picking, state.words, selectedWords, draft.kind, state.settings.threshold, query])
 
   // Live deletions and external edits: never leave a ghost row in the draft.
   if (state.words !== previousWords) {
@@ -324,7 +295,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }
 
   function addMember(word: Word) {
-    if (selectedSet.has(word.id)) return
+    if (draft.ids.includes(word.id)) return
     setDraft(current => current.ids.includes(word.id) ? current : { ...current, ids: [...current.ids, word.id] })
     setAnnounce(`已添加「${word.text}」，当前第 ${draft.ids.length + 1} 个`)
   }

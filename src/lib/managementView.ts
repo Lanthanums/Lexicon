@@ -1,4 +1,6 @@
-import type { GroupRef, LibraryState, Word } from '@/types'
+import { RELATION_KINDS, type GroupKind, type GroupRef, type LibraryState, type Word } from '../types'
+import { relationTable } from './relations'
+import { wordSimilarity } from './similarity'
 import { groupTitle, userNotes } from './groupNames'
 
 export type RelationFilter = GroupRef['kind']
@@ -35,26 +37,23 @@ export function deriveManagementView(state: LibraryState): ManagementView {
     Object.keys(state.words).map(id => [id, { isolated: true, synonymIds: [] }]),
   )
   const cards: ManagementCard[] = []
-  for (const group of Object.values(state.groups)) {
-    const words = group.wordIds.map(id => state.words[id]).filter((word): word is Word => !!word)
-    if (words.length < 2) continue
-    words.forEach(word => { relations[word.id] = { ...relations[word.id], shapeId: group.id, isolated: false } })
-    cards.push({ id: group.id, kind: 'shape', name: groupTitle(state,{kind:'shape',id:group.id}), words, latestAddedAt: latestAddedAt(words) })
-  }
-  for (const group of Object.values(state.synonymSets)) {
-    const words = group.wordIds.map(id => state.words[id]).filter((word): word is Word => !!word)
-    if (words.length < 2) continue
-    words.forEach(word => {
-      relations[word.id].synonymIds.push(group.id)
-      relations[word.id].isolated = false
-    })
-    cards.push({ id: group.id, kind: 'synonym', name: groupTitle(state,{kind:'synonym',id:group.id}), notes: userNotes(group.notes), words, latestAddedAt: latestAddedAt(words) })
-  }
-  for (const group of Object.values(state.customSets ?? {})) {
-    const words = group.wordIds.map(id => state.words[id]).filter((word): word is Word => !!word)
-    if (words.length < 2) continue
-    words.forEach(word => { relations[word.id] = {...relations[word.id], customId:group.id, isolated:false} })
-    cards.push({id:group.id,kind:'custom',name:groupTitle(state,{kind:'custom',id:group.id}),notes:userNotes(group.notes),words,latestAddedAt:latestAddedAt(words)})
+  for (const kind of RELATION_KINDS) {
+    for (const group of Object.values(relationTable(state, kind))) {
+      const words = group.wordIds.map(id => state.words[id]).filter(Boolean)
+      if (words.length < 2) continue
+      for (const word of words) {
+        const relation = relations[word.id]
+        relation.isolated = false
+        if (kind === 'shape') relation.shapeId = group.id
+        else if (kind === 'synonym') relation.synonymIds.push(group.id)
+        else relation.customId = group.id
+      }
+      const id = group.id
+      cards.push({
+        id, kind, words, name: groupTitle(state, { kind, id }), latestAddedAt: latestAddedAt(words),
+        ...(kind === 'shape' ? {} : { notes: userNotes(group.notes ?? '') }),
+      })
+    }
   }
   for (const word of Object.values(state.words)) {
     if (!relations[word.id]?.isolated) continue
@@ -83,6 +82,44 @@ export function managementWords(cards: ManagementCard[], sort: ManagementSort): 
     if (sort === 'az' || sort === 'za') return (sort === 'az' ? 1 : -1) * a.text.localeCompare(b.text) || a.id.localeCompare(b.id)
     return (sort === 'newest' ? b.addedAt - a.addedAt : a.addedAt - b.addedAt) || a.id.localeCompare(b.id)
   })
+}
+
+// The first membership is the default editor target. Keep every synonym link,
+// but show the synonym badge only once, including in candidate rows.
+export function memberGroups(relation?: WordRelations) {
+  const refs: { kind: GroupKind; id: string }[] = []
+  if (relation?.shapeId) refs.push({ kind: 'shape', id: relation.shapeId })
+  for (const id of relation?.synonymIds ?? []) refs.push({ kind: 'synonym', id })
+  if (relation?.customId) refs.push({ kind: 'custom', id: relation.customId })
+  return refs
+}
+
+export function membershipsOf(relation?: WordRelations): GroupKind[] {
+  return [...new Set(memberGroups(relation).map(ref => ref.kind))]
+}
+
+const CANDIDATE_LIMIT = 80
+
+/** Picker search includes pronunciation. Only shape groups prioritize spelling neighbours. */
+export function memberCandidates(
+  words: LibraryState['words'], selected: Word[], kind: GroupKind, threshold: number, query: string,
+): Word[] {
+  const excluded = new Set(selected.map(word => word.id))
+  const needle = query.trim().toLocaleLowerCase()
+  const matching = Object.values(words).filter(word => !excluded.has(word.id) &&
+    (!needle || `${word.text} ${word.gloss} ${word.phonetic ?? ''}`.toLocaleLowerCase().includes(needle)))
+  const scores = new Map<string, number>()
+  if (kind === 'shape' && selected.length) {
+    for (const word of matching) {
+      let best = 0
+      for (const member of selected) {
+        best = Math.max(best, wordSimilarity(word.text, member.text, word.phonetic, member.phonetic).score)
+      }
+      if (best >= threshold - .1) scores.set(word.id, best)
+    }
+  }
+  return matching.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
+    a.text.localeCompare(b.text, undefined, { sensitivity: 'base' })).slice(0, CANDIDATE_LIMIT)
 }
 
 // Build only while a query is active. Normalise group names and glosses once

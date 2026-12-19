@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, BookmarkCheck, Refresh } from '@/components/ui/icons'
 import UnifiedEntry from './UnifiedEntry'
 import { useLibrary } from '@/store/libraryContext'
+import { useLearningTime } from '@/hooks/useLearningTime'
 import { dayKey } from '@/lib/localCalendar'
 import { reviewTier } from '@/lib/memorySchedule'
 import { useDailyWord } from './useDailyWord'
@@ -34,8 +35,9 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
     }
   }, [])
   const { state } = useLibrary()
-  const daily = useDailyWord()
-  const now = new Date()
+  const now = new Date(useLearningTime())
+  const today = dayKey(now)
+  const daily = useDailyWord(today)
   const words = Object.values(state.words)
   const saved = words.find(w => w.text === daily.word)
   const local = daily.libWord
@@ -68,7 +70,7 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
   const summary = [
     ['尚未学习',words.filter(w => !state.stats[w.id]?.lastSeen).length],
     ['到期复习',words.filter(w => reviewTier(state.stats[w.id],now.getTime())===0).length],
-    ['今日复习',state.activity[dayKey(now)]?.reviewed ?? 0],
+    ['今日复习',state.activity[today]?.reviewed ?? 0],
   ] as const
   return <div className="today-grid" data-empty={!daily.word || undefined}>
     {daily.word && <section className="daily" data-guide="daily">
@@ -116,7 +118,7 @@ export default function Welcome({ onStartQuiz, onLocateGroup, active = true }: {
       </div>
     </section>
     <Suspense fallback={<section className="activity" aria-busy="true"><h2>学习足迹</h2></section>}>
-      {historyReady ? <ActivityChart state={state} /> : <section className="activity" aria-busy="true"><h2>学习足迹</h2></section>}
+      {historyReady ? <ActivityChart activity={state.activity} today={today} /> : <section className="activity" aria-busy="true"><h2>学习足迹</h2></section>}
     </Suspense>
     <div className="today-actions">
       <UnifiedEntry compact visible={active} onLocateWord={onLocateGroup} />

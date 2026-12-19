@@ -1,18 +1,18 @@
-import {useEffect,useMemo,useState} from 'react'
+import { useMemo, useState } from 'react'
 import {Bar,BarChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
 import type {LibrarySnapshot} from '@/types'
 import {dayKey} from '@/lib/localCalendar'
 
-export default function ActivityChart({state}:{state:LibrarySnapshot}){
-  const [range,setRange]=useState(14)
-  const [now,setNow]=useState(()=>Date.now())
-  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60_000);return()=>clearInterval(timer)},[])
-  const today=dayKey(new Date(now))
+export default function ActivityChart({ activity, today }: {
+  activity: LibrarySnapshot['activity']
+  today: string
+}) {
+  const [range, setRange] = useState(14)
   const days=useMemo(()=>Array.from({length:range},(_,index)=>{
     const date=new Date(today+'T12:00:00');date.setDate(date.getDate()-(range-1-index))
     const key=dayKey(date)
-    return {key,label:index===range-1?'今天':`${date.getMonth()+1}/${date.getDate()}`,...(state.activity[key]??{added:0,reviewed:0})}
-  }),[range,state.activity,today])
+    return {key,label:index===range-1?'今天':`${date.getMonth()+1}/${date.getDate()}`,...(activity[key]??{added:0,reviewed:0})}
+  }),[range,activity,today])
   // Fixed spacing counted back from today: every 2nd day over 14 days, every 5th over 30.
   // Letting the chart drop overlapping labels produced uneven gaps (11/8, 11/10, 11/12…).
   const ticks=useMemo(()=>{const step=range<=14?2:5;return days.filter((_,index)=>(range-1-index)%step===0).map(day=>day.label)},[days,range])

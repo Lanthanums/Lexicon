@@ -1,15 +1,15 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
 import { selectDailyWord } from '@/lib/dailySelection'
-import { dayKey } from '@/lib/localCalendar'
 import { createDailyWordSource, type DailyWordResult } from '@/platform/dailyWord'
 
 type DailyChoice = DailyWordResult | { owner: AbortSignal; id?: string }
 type Selection = { day: string; intent: 'initial' | 'retry' | 'shuffle' }
 
-export function useDailyWord() {
+export function useDailyWord(day: string) {
   const { state: { words }, getCurrentState, librarySignal, lookupWord } = useLibrary()
-  const [selection, setSelection] = useState<Selection>(() => ({ day: dayKey(), intent: 'initial' }))
+  const [selection, setSelection] = useState<Selection>({ day, intent: 'initial' })
+  if (selection.day !== day) setSelection({ day, intent: 'initial' })
   const [choice, setChoice] = useState<DailyChoice>(() => ({
     owner: librarySignal, id: selectDailyWord(words, selection.day)?.id,
   }))
@@ -21,21 +21,6 @@ export function useDailyWord() {
     return selected || selectDailyWord(words, selection.day)
   }, [choice, words, librarySignal, selection.day])
   const word = article?.wotd.word.toLowerCase() ?? libWord?.text ?? ''
-
-  useEffect(() => {
-    function checkDay() {
-      const today = dayKey()
-      setSelection(previous => previous.day === today ? previous : { day: today, intent: 'initial' })
-    }
-    const timer = setInterval(checkDay, 30_000)
-    document.addEventListener('visibilitychange', checkDay)
-    window.addEventListener('focus', checkDay)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', checkDay)
-      window.removeEventListener('focus', checkDay)
-    }
-  }, [])
 
   // A library switch cancels unfinished work. Only a day change or user action initiates a new request.
   const refresh = useEffectEvent(async ({ day, intent }: Selection, stop: AbortSignal) => {

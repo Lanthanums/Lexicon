@@ -234,3 +234,42 @@ await withBrowser(async (page, origin) => {
   assert.match(await scope.innerText(), /全部单词（3）/)
 })
 console.log('A removed scope cannot expand the next draw. A replacement resets a selection even if the IDs match.')
+
+await withBrowser(async (page, origin) => {
+  await page.clock.install({ time: new Date('2025-01-31T23:58:40+08:00') })
+  await page.addInitScript(() => {
+    const day = Date.parse('2025-01-31T00:00:00+08:00')
+    const words = { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } }
+    const groups = { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }
+    const stats = { a: { correct: 1, wrong: 0, level: 1, lastSeen: day, dueAt: day + 1439 * 60_000 } }
+    const activity = { '2025-01-31': { added: 1, reviewed: 2 }, '2025-02-01': { added: 3, reviewed: 4 } }
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats, activity }))
+    localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({ wotd: { word: 'january' } }))
+    localStorage.setItem('lexicon-daily-2025-02-01', JSON.stringify({ wotd: { word: 'february' } }))
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  const metric = name => page.getByText(name, { exact: true }).locator('..').locator('dd')
+  const activity = page.locator('.activity [role=img]')
+  const forecast = page.locator('.review-charts .recharts-xAxis')
+  await page.getByText('january', { exact: true }).waitFor()
+  await activity.waitFor()
+  assert.equal(await metric('到期复习').textContent(), '0')
+  assert.equal(await metric('今日复习').textContent(), '2')
+  assert.equal(await activity.getAttribute('aria-label'), '近14天录入1词，复习2次，学习1天')
+  await page.clock.fastForward(35_000)
+  await metric('到期复习').filter({ hasText: /^1$/ }).waitFor()
+  await page.getByRole('button', { name: '综合抽查' }).click()
+  await forecast.getByText('2/6', { exact: true }).first().waitFor()
+  // On focus the view must catch up without waiting for the next timer or a library edit.
+  await page.clock.setSystemTime(new Date('2025-02-01T00:00:05+08:00'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await forecast.getByText('2/7', { exact: true }).first().waitFor()
+  await page.getByRole('button', { name: '今日学习' }).click()
+  await page.getByText('february', { exact: true }).waitFor()
+  assert.equal(await metric('今日复习').textContent(), '4')
+  assert.equal(await activity.getAttribute('aria-label'), '近14天录入4词，复习6次，学习2天')
+  assert.equal(await page.locator('.calendar h2').textContent(), '2025 年 2 月')
+  console.log('The due count, local calendar, daily word, activity and forecast advance together.')
+}, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } } })

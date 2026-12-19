@@ -1,4 +1,5 @@
-import {useReducedMotion} from '@/hooks/useReducedMotion'
+import { useLearningTime } from '@/hooks/useLearningTime'
+import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useMemo } from 'react'
 import {
   CartesianGrid,
@@ -153,15 +154,16 @@ function ChartEmpty({
 
 export default function ReviewCharts() {
   const { state } = useLibrary()
-  const reduced=useReducedMotion()
+  const reduced = useReducedMotion()
+  const now = useLearningTime()
 
   const distribution = useMemo(
     () => summarizeMastery(state.words, state.stats),
     [state.words, state.stats],
   )
   const forecast = useMemo(
-    () => buildReviewForecast(state.words, state.stats),
-    [state.words, state.stats],
+    () => buildReviewForecast(state.words, state.stats, { now }),
+    [state.words, state.stats, now],
   )
 
   const pieData = useMemo<PieDatum[]>(

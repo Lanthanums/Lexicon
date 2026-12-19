@@ -1,5 +1,5 @@
 const { desktopFixture, out } = require('./desktopFixture.cjs')
-const { launchDesktop } = desktopFixture('release')
+const { launchDesktop, profile } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
 const version = require('../package.json').version
@@ -11,6 +11,17 @@ async function launch() {
   page = await app.firstWindow()
   page.on('pageerror', error => report.errors.push(error.message))
   await page.locator('nav[aria-label=主导航]').waitFor()
+  const runtime = await app.evaluate(({ app, BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows()
+    const { contextIsolation, nodeIntegration, sandbox } = window.webContents.getLastWebPreferences()
+    return { userData: app.getPath('userData'), contextIsolation, nodeIntegration, sandbox }
+  })
+  assert.equal(path.resolve(runtime.userData), path.resolve(profile))
+  assert.equal(runtime.sandbox, true)
+  assert.equal(runtime.contextIsolation, true)
+  assert.equal(runtime.nodeIntegration, false)
+  assert.deepEqual(await page.evaluate(() => [typeof window.lexicon?.loadSnapshot, typeof window.require, typeof window.process]),
+    ['function', 'undefined', 'undefined'])
 }
 async function about() {
   await page.getByRole('navigation').getByRole('button', { name: '设置与备份', exact: true }).click()
@@ -22,6 +33,7 @@ async function about() {
 }
 ;(async () => {
   await launch()
+  report.checks.push('Window isolation, restricted renderer globals, preload and synthetic profile checked at runtime')
   await page.evaluate(() => localStorage.setItem('lexicon-guide-v3', 'complete'))
   await page.reload()
   for (const width of [1440, 390]) {

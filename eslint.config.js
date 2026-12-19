@@ -8,6 +8,15 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   globalIgnores(['dist', 'release', 'verification', 'coverage', 'playwright-report', 'test-results']),
   {
+    files: ['electron/**/*.cjs', 'scripts/**/*.{cjs,mjs}', 'tests/**/*.{cjs,mjs}'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['tests/*.e2e.*', 'tests/library-performance.mjs', 'scripts/icons.mjs'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     extends: [
       js.configs.recommended,
@@ -21,14 +30,17 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/lib/**/*.ts', 'src/types/**/*.ts'],
+    files: ['src/{lib,types}/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-globals': ['error', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'fetch'],
+      'no-restricted-globals': ['error', {
+        globals: ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'fetch'],
+        checkGlobalObject: true,
+      }],
     },
   },
   {
-    files: ['src/{pages,sections,components,hooks}/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-globals': ['error', 'fetch'] },
+    files: ['src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-globals': ['error', { globals: ['fetch'], checkGlobalObject: true }] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],

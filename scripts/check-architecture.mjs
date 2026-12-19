@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { isBuiltin } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import postcss from 'postcss'
 import ts from 'typescript'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const manifest = JSON.parse(ts.sys.readFile(path.join(root, 'package.json')))
 const configPath = path.join(root, 'tsconfig.app.json')
 const config = ts.readConfigFile(configPath, ts.sys.readFile)
 assert.equal(config.error, undefined, 'Could not read the renderer TypeScript configuration')
@@ -11,58 +14,120 @@ const { fileNames, options, errors } = ts.parseJsonConfigFileContent(config.conf
 assert.deepEqual(errors, [], 'Could not resolve the renderer TypeScript configuration')
 
 const relative = file => path.relative(root, file).replaceAll('\\', '/')
-const resolve = (specifier, importer) => ts.resolveModuleName(specifier, importer, options, ts.sys).resolvedModule?.resolvedFileName
-const files = new Map(fileNames.map(file => [relative(file), file]))
-const sharedContracts = ts.sys.readDirectory(path.join(root, 'shared'), ['.json']).map(relative)
-const graph = new Map([...files.keys(), ...sharedContracts].map(file => [file, new Set()]))
+const list = (folder, extensions) => ts.sys.readDirectory(path.join(root, folder), extensions)
+const styles = list('src', ['.css'])
+const desktop = list('electron', ['.cjs', '.js', '.mjs'])
+const shared = list('shared', ['.json'])
+const files = [...fileNames, ...styles, ...desktop, ...shared]
+const graph = new Map(files.map(file => [relative(file), new Set()]))
+const entries = ['src/main.tsx', manifest.main, 'electron/preload.cjs']
+const packages = new Set(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }))
 const external = new Set()
 const failures = []
-const rendererPackages = /^(?:@radix-ui\/|react(?:-|$)|sonner$|recharts$|lucide-react$|clsx$|tailwind-merge$|class-variance-authority$)/
-const isDomain = file => file.startsWith('src/lib/') || file.startsWith('src/types/')
 
-for (const [name, file] of files) {
-  const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true)
+const layers = {
+  types: [],
+  lib: ['types'],
+  platform: ['types', 'lib', 'shared'],
+  store: ['types', 'lib', 'platform'],
+  hooks: ['types', 'lib', 'platform'],
+  components: ['types', 'lib', 'platform', 'hooks'],
+  sections: ['types', 'lib', 'platform', 'hooks', 'store', 'components'],
+  pages: ['types', 'lib', 'platform', 'hooks', 'store', 'components', 'sections'],
+  shell: ['types', 'lib', 'platform', 'hooks', 'store', 'components', 'sections', 'pages'],
+  electron: ['shared'],
+  shared: [],
+}
+function layerOf(file) {
+  const [folder, subfolder, child] = file.split('/')
+  return folder === 'src' ? (child ? subfolder : 'shell') : folder
+}
+
+const uiPackage = /^(?:@radix-ui\/|react(?:-|$)|sonner$|recharts$|reicon-react$|lucide-react$|clsx$|tailwind-merge$|class-variance-authority$|@fontsource)/
+
+function checkPackage(file, specifier) {
+  const pkg = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
+  external.add(pkg)
+  const layer = layerOf(file)
+  if (layer === 'electron') {
+    // Sandboxed preload has no Node filesystem access. Only the two entries own Electron.
+    if (specifier === 'electron' && entries.includes(file)) return
+    if (file !== 'electron/preload.cjs' && isBuiltin(specifier)) return
+  } else if (!isBuiltin(specifier) && pkg !== 'electron' && packages.has(pkg)) {
+    if (['lib', 'types', 'platform'].includes(layer) && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
+      failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
+    }
+    return
+  }
+  failures.push(`${file} cannot import ${specifier} in ${layer}`)
+}
+
+function resolvePath(file, specifier) {
+  return specifier.startsWith('@/') ? path.join(root, 'src', specifier.slice(2)) : path.resolve(path.dirname(file), specifier)
+}
+
+function add(file, specifier) {
+  const name = relative(file)
+  if (!specifier) {
+    failures.push(`${name} has a non-literal module reference`)
+    return
+  }
+  if (!specifier.startsWith('.') && !specifier.startsWith('@/')) {
+    checkPackage(name, specifier)
+    return
+  }
+  const layer = layerOf(name)
+  const direct = layer === 'electron' || specifier.endsWith('.css')
+  const resolved = direct
+    ? resolvePath(file, specifier)
+    : ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule?.resolvedFileName
+  const target = resolved && relative(resolved)
+  if (!target || !graph.has(target)) {
+    failures.push(`${name} references ${specifier} outside the application graph`)
+    return
+  }
+  graph.get(name).add(target)
+  const other = layerOf(target)
+  const restrictedStyle = target.endsWith('.css') && ['types', 'lib', 'platform', 'store'].includes(layer)
+  if (restrictedStyle || entries.includes(target) || name === 'electron/preload.cjs' ||
+      (layer !== other && !layers[layer]?.includes(other))) {
+    failures.push(`${name} may not depend on ${target}`)
+  }
+}
+
+for (const file of files) {
+  if (!Object.hasOwn(layers, layerOf(relative(file)))) failures.push(`Unknown layer for ${relative(file)}`)
+  if (file.endsWith('.json')) continue
+  const text = ts.sys.readFile(file)
+  if (file.endsWith('.css')) {
+    postcss.parse(text, { from: file }).walkAtRules('import', rule => {
+      const target = /^(?:url\(\s*)?["']?([^"')\s]+)/.exec(rule.params)?.[1]
+      add(file, target && !target.startsWith('@/') && !target.startsWith('.') ? './' + target : target)
+    })
+    continue
+  }
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const literal = node => add(file, node && ts.isStringLiteralLike(node) ? node.text : undefined)
   visit(source)
-
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      if (node.moduleSpecifier) add(node.moduleSpecifier)
+      if (node.moduleSpecifier) literal(node.moduleSpecifier)
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      add(node.argument.literal)
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      add(node.arguments[0])
+      literal(node.argument.literal)
+    } else if (ts.isExternalModuleReference(node)) {
+      literal(node.expression)
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
+      literal(node.arguments[0])
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Worker') {
       const url = node.arguments?.[0]
       if (url && ts.isNewExpression(url) && ts.isIdentifier(url.expression) && url.expression.text === 'URL') {
-        add(url.arguments?.[0])
+        literal(url.arguments?.[0])
       } else {
-        failures.push(`${name} has a worker whose entry point cannot be traced`)
+        failures.push(`${relative(file)} has an untraceable worker`)
       }
     }
     ts.forEachChild(node, visit)
-  }
-
-  function add(node) {
-    if (!node || !ts.isStringLiteralLike(node)) {
-      failures.push(`${name} has a non-literal module reference`)
-      return
-    }
-    const specifier = node.text
-    if (!specifier.startsWith('.') && !specifier.startsWith('@/')) {
-      const segments = specifier.split('/')
-      const packageName = segments.slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
-      external.add(packageName)
-      if (isDomain(name) && rendererPackages.test(packageName)) failures.push(name + ' may not depend on UI package ' + packageName)
-      return
-    }
-    if (specifier.endsWith('.css')) {
-      if (isDomain(name)) failures.push(name + ' may not import stylesheets')
-      return
-    }
-    const resolved = resolve(specifier, file)
-    const target = resolved && relative(resolved)
-    if (target && graph.has(target)) graph.get(name).add(target)
-    else failures.push(`${name} references ${specifier} outside the renderer TypeScript graph`)
   }
 }
 
@@ -71,7 +136,7 @@ const active = new Set()
 function walk(file) {
   if (active.has(file)) {
     const cycle = [...active].slice([...active].indexOf(file))
-    failures.push(`Renderer dependency cycle: ${[...cycle, file].join(' -> ')}`)
+    failures.push(`Dependency cycle: ${[...cycle, file].join(' -> ')}`)
     return
   }
   if (visited.has(file)) return
@@ -80,33 +145,23 @@ function walk(file) {
   for (const dependency of graph.get(file)) walk(dependency)
   active.delete(file)
 }
-const entry = 'src/main.tsx'
-const unused = () => [...graph.keys()].filter(file => !file.endsWith('.d.ts') && !visited.has(file))
-walk(entry)
-const unreachable = unused()
-for (const file of graph.keys()) walk(file)
+for (const entry of entries) {
+  if (graph.has(entry)) walk(entry)
+  else failures.push(`Missing entry: ${entry}`)
+}
+const unreachable = [...graph.keys()].filter(file => !file.endsWith('.d.ts') && !visited.has(file))
+for (const file of unreachable) failures.push(`Unreachable module: ${file}`)
+for (const file of graph.keys()) walk(file) // Also detect cycles isolated from the entries.
 
-for (const [file, dependencies] of graph) {
-  const layer = file.split('/')[1]
-  const upperLayers = {
-    types: ['lib', 'store', 'platform', 'pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
-    lib: ['store', 'platform', 'pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
-    platform: ['store', 'pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
-    store: ['pages', 'sections', 'components', 'hooks', 'App.tsx', 'main.tsx'],
-    hooks: ['store', 'pages', 'sections', 'components', 'App.tsx', 'main.tsx'],
-    components: ['store', 'pages', 'sections', 'App.tsx', 'main.tsx'],
-  }[layer] ?? []
-  for (const dependency of dependencies) {
-    const sharedDataOutsidePlatform = dependency.startsWith('shared/') && layer !== 'platform'
-    if (sharedDataOutsidePlatform || upperLayers.includes(dependency.split('/')[1])) failures.push(`${file} may not depend on ${dependency}`)
+if (process.argv.includes('--json')) {
+  const dependencies = Object.fromEntries([...graph].map(([name, deps]) => [name, [...deps].sort()]))
+  console.log(JSON.stringify({ entries, dependencies, external: [...external].sort(), failures }, null, 2))
+} else {
+  console.log(`${fileNames.length} renderer modules, ${styles.length} styles, ${desktop.length} desktop, ${shared.length} shared, ${unreachable.length} unreachable`)
+  if (process.argv.includes('--report')) {
+    for (const [file, deps] of graph) console.log(`${file}: ${[...deps].join(', ')}`)
+    console.log(`External imports: ${[...external].sort().join(', ')}`)
   }
+  for (const failure of failures) console.error(failure)
 }
-
-console.log(`${files.size} renderer modules, ${sharedContracts.length} shared, ${unreachable.length} unreachable`)
-if (process.argv.includes('--report')) {
-  for (const [file, deps] of graph) console.log(`${file}: ${[...deps].join(', ')}`)
-  console.log(`External renderer packages: ${[...external].sort().join(', ')}`)
-}
-for (const file of unreachable) console.error(`Unreachable renderer module: ${file}`)
-for (const failure of failures) console.error(failure)
-if (unreachable.length || failures.length) process.exitCode = 1
+if (failures.length) process.exitCode = 1

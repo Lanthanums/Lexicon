@@ -30,7 +30,7 @@ async function handleProtocol(request) {
     if (!file.startsWith(root + path.sep)) return new Response('Forbidden', { status: 403 })
     const content = await readFile(file)
     return new Response(content, { headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https:; media-src 'self' https:; object-src 'none'; base-uri 'self'; frame-src 'none'", 'x-content-type-options': 'nosniff' } })
-  } catch (e) { return new Response('Unable to load resource', { status: 502 }) }
+  } catch { return new Response('Unable to load resource', { status: 502 }) }
 }
 if (gotLock) app.whenReady().then(() => {
   phase('ready')

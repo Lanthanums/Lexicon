@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+test('the application graph follows all entrypoints, then rejects disconnected cycles and layer violations', t => {
+  // Use the project's installed parser versions. No generated file is placed in the application tree.
+  const scratch = fileURLToPath(new URL('../verification/', import.meta.url))
+  mkdirSync(scratch, { recursive: true })
+  const root = mkdtempSync(path.join(scratch, 'graph-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  function put(file: string, text: string) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    writeFileSync(path.join(root, file), text)
+  }
+  function check() {
+    return spawnSync(process.execPath, ['scripts/check-architecture.mjs', '--json'], { cwd: root, encoding: 'utf8' })
+  }
+  put('scripts/check-architecture.mjs', readFileSync(new URL('../scripts/check-architecture.mjs', import.meta.url), 'utf8'))
+  put('tsconfig.app.json', JSON.stringify({ include: ['src'], compilerOptions: {
+    module: 'esnext', moduleResolution: 'bundler', paths: { '@/*': ['./src/*'] }, resolveJsonModule: true,
+  } }))
+  put('package.json', JSON.stringify({ main: 'electron/main.cjs', devDependencies: { 'reicon-react': '1' } }))
+  put('src/main.tsx', "import './base.css'; import('@/pages/Home')")
+  put('src/base.css', "@import url('theme.css');")
+  put('src/theme.css', 'body { margin: 0 }')
+  put('src/pages/Home.tsx', "export * from '../lib/words'; new Worker(new URL('../lib/tool.worker.ts', import.meta.url))")
+  put('src/lib/tool.worker.ts', "type T = import('../types').T")
+  put('src/lib/words.ts', "export type { T } from '../types'")
+  put('src/types/index.ts', 'export type T = string')
+  put('electron/main.cjs', "require('electron'); require('./disk.cjs')")
+  put('electron/preload.cjs', "require('electron')")
+  put('electron/disk.cjs', "require('node:fs/promises'); require('../shared/limits.json')")
+  put('shared/limits.json', '{}')
+  const good = check()
+  assert.equal(good.status, 0, good.stderr || good.stdout)
+  const graph = JSON.parse(good.stdout)
+  assert.deepEqual(graph.dependencies['src/pages/Home.tsx'], ['src/lib/tool.worker.ts', 'src/lib/words.ts'])
+  assert.deepEqual(graph.dependencies['src/lib/tool.worker.ts'], ['src/types/index.ts'])
+  assert.deepEqual(graph.dependencies['src/base.css'], ['src/theme.css'])
+  assert.deepEqual(graph.dependencies['electron/disk.cjs'], ['shared/limits.json'])
+  put('src/theme.css', "@import './base.css';")
+  put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
+  put('src/orphan.css', 'body {}')
+  put('src/extra/file.ts', "import './missing'")
+  put('electron/preload.cjs', "require('node:fs'); require('./disk.cjs')")
+  put('electron/disk.cjs', "require('electron'); require('../shared/limits.json')")
+  put('electron/a.cjs', "require('./b.cjs')")
+  put('electron/b.cjs', "require('./a.cjs')")
+  const bad = check()
+  assert.equal(bad.status, 1)
+  const failures = JSON.parse(bad.stdout).failures.join('\n')
+  for (const message of [
+    'Dependency cycle: src/base.css', 'Dependency cycle: electron/a.cjs', 'Unreachable module: src/orphan.css',
+    'Unknown layer for src/extra/file.ts', 'references ./missing outside', 'src/lib/words.ts may not depend on src/pages/Home.tsx',
+    'cannot import UI package reicon-react', 'cannot import node:fs in lib', 'non-literal module reference',
+    'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',
+    'electron/disk.cjs cannot import electron',
+  ]) assert.ok(failures.includes(message), message + '\n' + failures)
+})
+
+test('desktop packaging includes every host module and shared data contract', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+  const files: string[] = manifest.build.files
+  const entries = ['dist/index.html', 'dist/assets/sample.js', manifest.main, 'electron/preload.cjs']
+  for (const folder of ['shared', 'electron']) {
+    for (const file of readdirSync(path.join(root, folder), { recursive: true, withFileTypes: true })) {
+      if (file.isFile()) entries.push(path.relative(root, path.join(file.parentPath, file.name)).split(path.sep).join('/'))
+    }
+  }
+  for (const entry of entries) {
+    assert.ok(files.some(pattern => path.posix.matchesGlob(entry, pattern)), entry)
+    assert.ok(!files.some(pattern => pattern.startsWith('!') && path.posix.matchesGlob(entry, pattern.slice(1))), entry)
+  }
+})

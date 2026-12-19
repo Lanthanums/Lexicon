@@ -90,3 +90,29 @@ test('distractors preserve shuffled peers, the strongest distinct labels and ori
   const prompt = round.find(q => q.wordId === 'prompt')
   assert.deepEqual(prompt?.options?.map(option => option.id).sort(), ['closer', 'peer', 'prompt', 'tied'])
 })
+
+test('only valid groups are selectable and each quiz scope counts the same items it draws', () => {
+  const state = fixture()
+  const pool = quizPool(state)
+  assert.deepEqual(pool.scopeChoices('mixed'), [
+    { value: 'all', label: '全部单词（5）' },
+    { value: 'group:g', label: 'a / b / c …（5）' },
+    { value: 'custom:x', label: '自定义组 · example（2）' },
+  ])
+  assert.deepEqual(pool.scopeChoices('synonym'), [
+    { value: 'all', label: '全部近义组（1）' },
+    { value: 'set:s', label: '近义组 · example（5 词）' },
+  ])
+  for (const mode of ['spell', 'synonym'] as const) {
+    for (const { value: scope } of pool.scopeChoices(mode)) {
+      const questions = pool.draw({ mode, scope, count: 'all' })
+      assert.equal(questions.length, pool.available(mode, scope))
+    }
+  }
+  state.groups.g.wordIds = ['b']
+  state.synonymSets.s.wordIds = ['c', 'gone']
+  delete state.customSets
+  const updated = quizPool(state)
+  assert.deepEqual(updated.scopeChoices('mixed').map(item => item.value), ['all'])
+  assert.deepEqual(updated.scopeChoices('synonym').map(item => item.value), ['all'])
+})

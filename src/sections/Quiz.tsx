@@ -3,7 +3,7 @@ import {
   finishRound, masteryResults, meaningOf, questionIsStale, quizPool,
   type AnswerRec, type Question, type RoundConfig, type RoundHistory,
 } from '@/lib/quizRound'
-import { groupTitle, titleWithoutKind } from '@/lib/groupNames'
+import { titleWithoutKind } from '@/lib/groupNames'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
 import type { QuizMode } from '@/types'
@@ -97,7 +97,8 @@ export default function Quiz({
   const pendingRec = useRef<AnswerRec | null>(null)
   const synonymKeyRef = useRef('')
 
-  const { confusableGroups, synonymGroups } = pool
+  const scopes = useMemo(() => phase === 'running' ? [] : pool.scopeChoices(mode), [pool, mode, phase])
+  if (phase !== 'running' && scope !== 'all' && !scopes.some(item => item.value === scope)) setScope('all')
   const availableCount = useMemo(() => pool.available(mode, scope), [pool, mode, scope])
   const q = questions[index]
   const liveWord = q?.wordId ? state.words[q.wordId] : undefined
@@ -155,12 +156,6 @@ export default function Quiz({
         : Array.from({ length: membersForQuestion.length }, (_, i) => current[i] ?? ''),
     )
   }, [q, membersForQuestion.length])
-
-  // Scope values must not keep pointing at an item deleted in management.
-  useEffect(() => {
-    if (scope.startsWith('set:') && !state.synonymSets[scope.slice(4)]) setScope('all')
-    if (scope.startsWith('group:') && !state.groups[scope.slice(6)]) setScope('all')
-  }, [scope, state.synonymSets, state.groups])
 
   // "开始复习" from the Welcome page lands here and starts a round directly.
   const lastAutoStart = useRef(0)
@@ -383,7 +378,7 @@ export default function Quiz({
                 </button>
               ))}
             </div>
-            {synonymMode && synonymGroups.length === 0 ? (
+            {synonymMode && none ? (
               <p className="quiz-mode-notice text-xs leading-5 text-foreground">
                 暂无近义组。
               </p>
@@ -398,31 +393,9 @@ export default function Quiz({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">
-                        {synonymMode
-                          ? `全部近义组（${synonymGroups.length}）`
-                          : `全部单词（${pool.totalWords}）`}
-                      </SelectItem>
-                      {synonymMode
-                        ? synonymGroups.map((set) => {
-                            const size = set.wordIds.filter((id) => !!state.words[id]).length
-                            return (
-                              <SelectItem key={set.id} value={`set:${set.id}`}>
-                                {groupTitle(state,{kind:'synonym',id:set.id})}（{size} 词）
-                              </SelectItem>
-                            )
-                          })
-                        : confusableGroups.map((group) => (
-                            <SelectItem key={group.id} value={`group:${group.id}`}>
-                              {group.wordIds
-                                .slice(0, 3)
-                                .map((id) => state.words[id]?.text)
-                                .filter(Boolean)
-                                .join(' / ')}
-                              {group.wordIds.length > 3 ? ' …' : ''}（{group.wordIds.length}）
-                            </SelectItem>
-                          ))}
-                      {!synonymMode && Object.values(state.customSets??{}).map(group=><SelectItem key={'custom-'+group.id} value={'custom:'+group.id}>{groupTitle(state,{kind:'custom',id:group.id})}（{group.wordIds.length}）</SelectItem>)}
+                      {scopes.map(item => (
+                        <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

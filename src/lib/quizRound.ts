@@ -1,10 +1,11 @@
 import type { LibraryState, QuizMode, SynonymSet, Word } from '../types'
-import { groupTitle } from './groupNames'
+import { groupTitle, memberPreview } from './groupNames'
 import { pickScheduled, type ReviewResult } from './memorySchedule'
 import { prepareSpelling, similarityScore } from './similarity'
 import { mergeExcluded, SPELL_HINT_LIMIT, synonymWordResults, type SynonymEvaluation } from './quizRules'
 
 const DISTRACTORS = 3
+const SCOPE = { shape: 'group:', custom: 'custom:', synonym: 'set:' }
 
 type QMode = 'zh2en' | 'en2zh' | 'spell' | 'synonym'
 type WordMode = 'zh2en' | 'en2zh' | 'spell'
@@ -94,9 +95,6 @@ export interface RoundHistory {
 /** Scope counts, draws and retries must all use the same live library. */
 export function quizPool(state: LibraryState) {
   const allWords = Object.values(state.words)
-  const confusableGroups = Object.values(state.groups)
-    .filter(g => g.kind !== 'single' && g.wordIds.length > 1)
-    .sort((a, b) => b.wordIds.length - a.wordIds.length)
   const synonymGroups = Object.values(state.synonymSets)
     .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -163,16 +161,42 @@ export function quizPool(state: LibraryState) {
     }
   }
 
-  function wordsInScope(scope: string) {
-    if (scope.startsWith('custom:')) {
-      return (state.customSets?.[scope.slice(7)]?.wordIds ?? []).map(id => state.words[id]).filter(Boolean)
+  // Derive labels only when showing setup. Running rounds need no list of every selectable group.
+  function scopeChoices(mode: QuizMode) {
+    if (mode === 'synonym') {
+      return [
+        { value: 'all', label: `全部近义组（${synonymGroups.length}）` },
+        ...synonymGroups.map(set => {
+          const title = groupTitle(state, { kind: 'synonym', id: set.id })
+          const size = set.wordIds.filter(id => state.words[id]).length
+          return { value: SCOPE.synonym + set.id, label: `${title}（${size} 词）` }
+        }),
+      ]
     }
-    const group = scope.startsWith('group:') && state.groups[scope.slice(6)]
+    const shapes = Object.values(state.groups)
+      .filter(group => group.kind !== 'single' && group.wordIds.length > 1)
+      .sort((a, b) => b.wordIds.length - a.wordIds.length)
+      .map(group => {
+        const words = group.wordIds.map(id => state.words[id]).filter(Boolean)
+        return { value: SCOPE.shape + group.id, label: `${memberPreview(words)}（${words.length}）` }
+      })
+    const custom = Object.values(state.customSets ?? {}).map(group => ({
+      value: SCOPE.custom + group.id,
+      label: `${groupTitle(state, { kind: 'custom', id: group.id })}（${group.wordIds.length}）`,
+    }))
+    return [{ value: 'all', label: `全部单词（${allWords.length}）` }, ...shapes, ...custom]
+  }
+
+  function wordsInScope(scope: string) {
+    if (scope.startsWith(SCOPE.custom)) {
+      return (state.customSets?.[scope.slice(SCOPE.custom.length)]?.wordIds ?? []).map(id => state.words[id]).filter(Boolean)
+    }
+    const group = scope.startsWith(SCOPE.shape) && state.groups[scope.slice(SCOPE.shape.length)]
     return group ? group.wordIds.map(id => state.words[id]).filter(Boolean) : allWords
   }
 
   function setsInScope(scope: string) {
-    return scope.startsWith('set:') ? synonymGroups.filter(set => set.id === scope.slice(4)) : synonymGroups
+    return scope.startsWith(SCOPE.synonym) ? synonymGroups.filter(set => set.id === scope.slice(SCOPE.synonym.length)) : synonymGroups
   }
 
   function available(mode: QuizMode, scope: string) {
@@ -215,7 +239,7 @@ export function quizPool(state: LibraryState) {
     }
     return questions
   }
-  return { totalWords: allWords.length, confusableGroups, synonymGroups, available, draw, retry }
+  return { scopeChoices, available, draw, retry }
 }
 
 /** Feedback can say correct even when a hint or warm-up suppresses credit. */

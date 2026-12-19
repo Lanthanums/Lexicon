@@ -79,6 +79,10 @@ export function storedGroupName(state: LibraryState, kind: GroupKind, ids: strin
   return source.nameSource === 'auto' && source.name ? coreGloss(derived) || fallback() : derived
 }
 
+export function memberPreview(words: Word[]): string {
+  return words.slice(0, 3).map(word => word.text).join(' / ') + (words.length > 3 ? ' …' : '')
+}
+
 export function groupTitle(state: LibraryState, ref: GroupRef): string {
   if (ref.kind === 'isolated') return state.words[ref.id]?.text || '单词'
   const group = readRelation(state, ref)
@@ -88,8 +92,7 @@ export function groupTitle(state: LibraryState, ref: GroupRef): string {
   if (ref.kind === 'synonym') return synonymName(group.name ?? '', words, source)
   const raw = unprefix(group.name ?? '')
   const label = ref.kind === 'custom' && source === 'auto' ? coreGloss(raw) : raw
-  const fallback = () => words.slice(0, 3).map(word => word.text).join(' / ') + (words.length > 3 ? ' …' : '')
-  return RELATION_LABELS[ref.kind] + ' · ' + (label || fallback())
+  return RELATION_LABELS[ref.kind] + ' · ' + (label || memberPreview(words))
 }
 
 export function isWordNetSource(notes: string): boolean {

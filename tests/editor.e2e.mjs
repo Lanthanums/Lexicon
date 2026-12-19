@@ -160,6 +160,37 @@ async function checkDropLabels(page, target, transfer) {
   }
 }
 
+async function checkImmediateDrag(page, source) {
+  // Dragenter can arrive before the next paint. A drop with no matching preview
+  // may restore focus, but it must never apply a plan for another target.
+  const entry = page.getByRole('textbox', { name: '录入英文单词', exact: true })
+  await source.waitFor()
+  await entry.evaluate(input => input.blur())
+  const outcome = await source.evaluate(word => {
+    const own = word.closest('[data-card-id]')
+    const target = document.querySelector('[data-card-id=apple]')
+    const dataTransfer = new DataTransfer()
+    const send = (element, type) => {
+      const { left, top, width } = element.getBoundingClientRect()
+      element.dispatchEvent(new DragEvent(type, {
+        bubbles: true, cancelable: true, dataTransfer, clientX: left + width / 2, clientY: top + 20,
+      }))
+    }
+    send(word, 'dragstart')
+    send(target, 'dragenter')
+    const preview = !!target.querySelector('[data-drop-overlay]')
+    send(own, 'dragover')
+    send(target, 'drop')
+    send(document.body, 'drop')
+    send(word, 'dragend')
+    return preview
+  })
+  assert.equal(outcome, true, 'the first dragenter should show a preview')
+  await page.waitForFunction(input => input === document.activeElement, await entry.elementHandle(), { timeout: 1500 })
+  assert.equal(await page.locator('[data-card-id=pair] [data-drag-word=adapt]').count(), 1)
+  assert.equal(await page.locator('[data-drop-overlay], .is-dragging, .detach-hint').count(), 0)
+}
+
 async function verifyDragCancellation(duringBackup) {
   await withBrowser(async (page, origin) => {
     const ids = ['adapt', 'adept', 'apple']
@@ -186,6 +217,7 @@ async function verifyDragCancellation(duringBackup) {
     await manage.click()
     const source = page.locator('[data-drag-word=adapt]')
     const target = page.locator('[data-card-id=apple]')
+    if (!release) await checkImmediateDrag(page, source)
     const pending = await page.evaluateHandle(() => new DataTransfer())
     await source.dispatchEvent('dragstart', { dataTransfer: pending })
     const box = await target.boundingBox()

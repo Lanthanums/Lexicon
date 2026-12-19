@@ -210,6 +210,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
   },
   onDrop(source, current) {
    resumeInput()
+   if (!current) return
    if (practice) {
     practiceDrop(source, current.target, current.kind)
     return

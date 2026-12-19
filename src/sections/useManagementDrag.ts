@@ -22,7 +22,7 @@ interface DragOptions {
   active: boolean
   surface: RefObject<HTMLDivElement | null>
   startPractice?: (item: DragItem) => boolean
-  onDrop: (item: DragItem, hover: DropHover) => void
+  onDrop: (item: DragItem, hover: DropHover | null) => void
   onDetach: (ref: GroupRef, wordId: string) => void
 }
 
@@ -65,8 +65,11 @@ export function useManagementDrag({ active, surface, startPractice, onDrop, onDe
           event.preventDefault()
           return
         }
-        setSource({ item, owner: librarySignal })
-        setHover(null)
+        // A dragenter can be delivered in the same task as dragstart.
+        flushSync(() => {
+          setSource({ item, owner: librarySignal })
+          setHover(null)
+        })
         event.dataTransfer.effectAllowed = item.wordId ? 'copyMove' : 'move'
         event.dataTransfer.setData(MIME, '1')
       },
@@ -116,8 +119,9 @@ export function useManagementDrag({ active, surface, startPractice, onDrop, onDe
         if (!source || source.owner.aborted || !event.dataTransfer.types.includes(MIME)) return
         event.preventDefault()
         event.stopPropagation()
-        end()
-        if (hover && sameGroup(hover.target, target)) onDrop(source.item, hover)
+        flushSync(end)
+        if (sameGroup(source.item.ref, target)) return
+        onDrop(source.item, hover && sameGroup(hover.target, target) ? hover : null)
       },
     }
   }
@@ -226,7 +230,7 @@ export function useManagementDrag({ active, surface, startPractice, onDrop, onDe
       event.preventDefault()
       event.stopPropagation()
       hideHint()
-      end()
+      flushSync(end)
       detach(ref, wordId)
     }
 

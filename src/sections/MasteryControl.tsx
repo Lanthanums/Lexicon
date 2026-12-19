@@ -1,4 +1,4 @@
-import { clampMasteryLevel } from '@/lib/memorySchedule'
+import { clampMasteryLevel, MAX_MASTERY_LEVEL } from '@/lib/memorySchedule'
 import { useId, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -26,7 +26,7 @@ const LEVEL_NAMES = ['未学习', '刚认识', '有点印象', '基本掌握', '
 function Dots({ level }: { level: number }) {
   return (
     <span className="management-mastery-dots" aria-hidden="true">
-      {Array.from({ length: 5 }, (_, index) => (
+      {Array.from({ length: MAX_MASTERY_LEVEL }, (_, index) => (
         <span
           key={index}
           className="management-mastery-dot"
@@ -49,7 +49,7 @@ export default function MasteryControl({ value, onChange, label, className, prev
   const id = useId()
   const [open, setOpen] = useState(false)
   const editable = typeof onChange === 'function'
-  const readableLabel = label ? `${label}，熟练度 ${level}/5，${LEVEL_NAMES[level]}` : `熟练度 ${level}/5，${LEVEL_NAMES[level]}`
+  const readableLabel = label ? `${label}，熟练度 ${level}/${MAX_MASTERY_LEVEL}，${LEVEL_NAMES[level]}` : `熟练度 ${level}/${MAX_MASTERY_LEVEL}，${LEVEL_NAMES[level]}`
 
   if (!editable) {
     return (
@@ -66,7 +66,7 @@ export default function MasteryControl({ value, onChange, label, className, prev
         <button
           type="button"
           className={cn('management-mastery-trigger', className)}
-          aria-label={label ? `调整 ${label} 的熟练度，当前 ${level}/5` : `调整熟练度，当前 ${level}/5`}
+          aria-label={label ? `调整 ${label} 的熟练度，当前 ${level}/${MAX_MASTERY_LEVEL}` : `调整熟练度，当前 ${level}/${MAX_MASTERY_LEVEL}`}
           data-hint={readableLabel}
         >
           <Dots level={level} />
@@ -79,7 +79,7 @@ export default function MasteryControl({ value, onChange, label, className, prev
         <div className="flex items-baseline justify-between gap-3">
           <p id={`${id}-title`} className="min-w-0 break-words text-sm font-medium">{label && <span className="font-word text-base">{label} · </span>}熟练度</p>
           <p className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-live="polite">
-            <span className="font-word text-xl text-foreground">{level}</span> / 5
+            <span className="font-word text-xl text-foreground">{level}</span> / {MAX_MASTERY_LEVEL}
           </p>
         </div>
         <p className="mt-1 min-h-5 text-sm text-muted-foreground" aria-live="polite">{LEVEL_NAMES[level]}</p>
@@ -87,14 +87,14 @@ export default function MasteryControl({ value, onChange, label, className, prev
           className="management-mastery-slider mt-4"
           value={[level]}
           min={0}
-          max={5}
+          max={MAX_MASTERY_LEVEL}
           step={1}
           aria-label={label ? `${label} 的熟练度` : '熟练度'}
           aria-valuetext={`${level} 级，${LEVEL_NAMES[level]}`}
           onValueChange={preview ? undefined : next => onChange?.(clampMasteryLevel(next[0] ?? 0))}
         />
         <div className="mt-3 flex justify-between text-sm text-muted-foreground" aria-hidden="true">
-          <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+          {LEVEL_NAMES.map((name, index) => <span key={name}>{index}</span>)}
         </div>
         <div className="mt-5 flex items-center justify-between gap-3">
           <span className="management-mastery-preview" aria-hidden="true"><Dots level={level} /></span>

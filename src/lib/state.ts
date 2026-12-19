@@ -1,3 +1,4 @@
+import { MAX_MASTERY_LEVEL } from './memorySchedule'
 import { emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
 import { reconcileRelations } from './relations'
@@ -84,7 +85,7 @@ function readStats(table: unknown, words: LibraryState['words']) {
     // Legacy snapshots can retain counters for words deleted long ago.
     if (!Object.hasOwn(words, id)) continue
     if (!isRecord(stat) || !finite(stat.correct) || !finite(stat.wrong) || !finite(stat.level) ||
-        stat.correct < 0 || stat.wrong < 0 || stat.level < 0 || stat.level > 5 ||
+        stat.correct < 0 || stat.wrong < 0 || stat.level < 0 || stat.level > MAX_MASTERY_LEVEL ||
         (stat.lastSeen !== undefined && !finite(stat.lastSeen)) || (stat.dueAt !== undefined && !finite(stat.dueAt)) ||
         (stat.lastResult !== undefined && typeof stat.lastResult !== 'boolean')) {
       throw new Error('学习记录格式错误')

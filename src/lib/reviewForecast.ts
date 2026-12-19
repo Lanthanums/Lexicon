@@ -1,4 +1,4 @@
-import { clampMasteryLevel, reviewDueAt, scheduleAnswer } from './memorySchedule'
+import { clampMasteryLevel, MAX_MASTERY_LEVEL, reviewDueAt, scheduleAnswer } from './memorySchedule'
 import { dayKey } from './localCalendar'
 import type { WordStats } from '../types/index'
 
@@ -66,7 +66,7 @@ export function masteryBandOf(level: number | undefined): MasteryBand {
   const value = clampMasteryLevel(level)
   if (value <= 0) return 'unfamiliar'
   if (value <= 2) return 'vague'
-  if (value <= 4) return 'mastered'
+  if (value < MAX_MASTERY_LEVEL) return 'mastered'
   return 'familiar'
 }
 
@@ -154,9 +154,9 @@ export function buildReviewForecast(
       state.dueAt = state.stat.dueAt
     }
 
-    const familiar = states.filter((state) => state.level >= 5).length
+    const familiar = states.filter((state) => state.level >= MAX_MASTERY_LEVEL).length
     const needsReview = states.filter(
-      (state) => state.level >= 1 && state.level <= 4,
+      (state) => state.level >= 1 && state.level <= MAX_MASTERY_LEVEL - 1,
     ).length
     const unfamiliar = states.length - familiar - needsReview
     days.push({

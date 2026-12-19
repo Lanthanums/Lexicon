@@ -1,6 +1,6 @@
 import type { LibraryState, QuizMode, SynonymSet, Word } from '../types'
 import { groupTitle } from './groupNames'
-import { pickScheduled } from './memorySchedule'
+import { pickScheduled, type ReviewResult } from './memorySchedule'
 import { wordSimilarity } from './similarity'
 import { mergeExcluded, SPELL_HINT_LIMIT, synonymWordResults, type SynonymEvaluation } from './quizRules'
 
@@ -203,7 +203,7 @@ export function quizPool(state: LibraryState) {
 }
 
 /** Feedback can say correct even when a hint or warm-up suppresses credit. */
-export function masteryResults({ q, correct, skipped, synonym, hintUsed = 0 }: AnswerRec) {
+export function masteryResults({ q, correct, skipped, synonym, hintUsed = 0 }: AnswerRec): ReviewResult[] {
   if (skipped) return []
   if (synonym) return synonymWordResults(synonym)
   if (!q.wordId || (correct && q.credit === 'wrong-only')) return []

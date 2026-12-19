@@ -2,8 +2,7 @@ import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProvider
 import { recordSuggestion, type ThresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { emptyLibrary } from '@/lib/libraryDefaults'
 import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
-import { dayKey } from '@/lib/localCalendar'
-import { scheduleAnswer } from '@/lib/memorySchedule'
+import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
 import { decodeLibrary } from '@/platform/decodeSnapshot'
 import type { librarySnapshots } from '@/platform/librarySnapshots'
 import type { LibraryState, Settings } from '@/types'
@@ -129,16 +128,8 @@ export function createLibrarySession(initialState: LibraryState, feedback: Feedb
       changeLearning({ traces: current.learning.traces.filter(t => t.id !== id) })
     },
     clearTraces: () => changeLearning({ traces: [] }),
-    recordAnswer(id: string, correct: boolean) {
-      if (!current.words[id]) return
-      const stats = scheduleAnswer(current.stats[id], correct)
-      const today = dayKey()
-      const activity = current.activity[today] ?? { added: 0, reviewed: 0 }
-      publish({
-        ...current,
-        stats: { ...current.stats, [id]: stats },
-        activity: { ...current.activity, [today]: { ...activity, reviewed: activity.reviewed + 1 } },
-      })
+    recordAnswers(results: readonly ReviewResult[]) {
+      publish(recordReviews(current, results))
     },
     replaceLibrary,
     clearAll: () => publish(emptyLibrary()),

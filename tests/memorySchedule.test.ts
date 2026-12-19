@@ -1,6 +1,8 @@
+import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { dayKey } from '../src/lib/localCalendar'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {DAY,recallProbability,stabilityOf,scheduleAnswer,rateMastery,pickScheduled,reviewDueAt,reviewTier} from '../src/lib/memorySchedule'
+import {recordReviews,MAX_MASTERY_LEVEL,DAY,recallProbability,stabilityOf,scheduleAnswer,rateMastery,pickScheduled,reviewDueAt,reviewTier} from '../src/lib/memorySchedule'
 import { buildReviewForecast } from '../src/lib/reviewForecast'
 
 const now=Date.UTC(2026,9,29,12)
@@ -57,4 +59,38 @@ test('explicit plans and legacy inferred dates agree with the forecast', () => {
   const forecast = buildReviewForecast(stats, stats, { now, days: 1 })
   assert.equal(forecast.scheduledWords, 2)
   assert.equal(forecast.days[0].reviewed, 2)
+})
+
+test('sampling reads each candidate once and uses the earliest tier and highest weight within a group', () => {
+  const due = { correct: 1, wrong: 0, level: 1, lastSeen: now - DAY, dueAt: now }
+  const future = { ...due, dueAt: now + DAY }
+  const choices = [[future], [due], [undefined], [undefined, due], []]
+  let reads = 0
+  const draw = pickScheduled(choices, stats => { reads++; return stats }, 12, now, () => .4)
+  assert.equal(reads, choices.length)
+  assert.deepEqual(draw, [choices[3], choices[1], choices[2], choices[0], choices[4]])
+  assert.deepEqual(pickScheduled(choices, () => { throw Error('empty draw') }, 0), [])
+  assert.deepEqual(pickScheduled([1, 2], () => [undefined], 2, now, () => .5), [1, 2])
+})
+
+test('one review preserves duplicate answer order, local midnight, missing words and the input snapshot', () => {
+  const initial = emptyLibrary()
+  initial.words.a = { id: 'a', text: 'able', groupId: 'g', addedAt: 1, gloss: '能够', meanings: [], source: 'manual' }
+  const midnight = new Date(2026, 8, 4).getTime()
+  const yesterday = dayKey(new Date(midnight - 1))
+  const today = dayKey(new Date(midnight))
+  initial.activity[yesterday] = { added: 1, reviewed: 5 }
+  const original = structuredClone(initial)
+  const missing = { wordId: 'missing', correct: true }
+  assert.equal(recordReviews(initial, []), initial)
+  assert.equal(recordReviews(initial, [missing]), initial)
+  let time = midnight - 1
+  const next = recordReviews(initial, [
+    missing, { wordId: 'a', correct: true }, { wordId: 'a', correct: false },
+  ], () => time++)
+  assert.deepEqual(next.stats.a, scheduleAnswer(scheduleAnswer(undefined, true, midnight - 1), false, midnight))
+  assert.deepEqual(next.activity, { [yesterday]: { added: 1, reviewed: 6 }, [today]: { added: 0, reviewed: 1 } })
+  assert.deepEqual(initial, original)
+  assert.equal(next.words, initial.words)
+  assert.equal(MAX_MASTERY_LEVEL, 5)
 })

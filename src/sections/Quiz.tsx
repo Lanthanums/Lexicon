@@ -68,7 +68,7 @@ export default function Quiz({
   /** when this changes to a new non-zero value, start a round immediately */
   autoStartKey?: number
 }) {
-  const { state, recordAnswer } = useLibrary()
+  const { state, recordAnswers } = useLibrary()
   const pool = useMemo(() => quizPool(state), [state])
 
   const [phase, setPhase] = useState<'setup' | 'running' | 'summary'>('setup')
@@ -245,7 +245,7 @@ export default function Quiz({
   /* ---------- answering ---------- */
 
   function score(record: AnswerRec) {
-    for (const result of masteryResults(record)) recordAnswer(result.wordId, result.correct)
+    recordAnswers(masteryResults(record))
     setFeedback(record.correct ? 'correct' : 'wrong')
   }
 

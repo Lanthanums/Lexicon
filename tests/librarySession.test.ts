@@ -124,3 +124,19 @@ test('a practice session has no access to personal recovery copies', async () =>
   assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'invalid')
   assert.equal(actions.getCurrentState(), initial)
 })
+
+test('a multi-word question notifies subscribers once and skipped answers do not publish', () => {
+  const library = fixture()
+  library.words.b = { ...library.words.a, id: 'b', text: 'cable' }
+  library.groups.g.wordIds.push('b')
+  const { actions, subscribe } = createLibrarySession(library, feedback())
+  const changes = mock.fn()
+  subscribe(changes)
+  actions.recordAnswers([])
+  actions.recordAnswers([{ wordId: 'a', correct: true }, { wordId: 'b', correct: false }])
+  assert.equal(changes.mock.callCount(), 1)
+  const { stats, activity } = actions.getCurrentState()
+  assert.equal(stats.a.correct, 1)
+  assert.equal(stats.b.wrong, 1)
+  assert.equal(Object.values(activity).reduce((sum, day) => sum + day.reviewed, 0), 2)
+})

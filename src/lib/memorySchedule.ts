@@ -1,11 +1,13 @@
-import type { WordStats } from '../types/index'
+import type { LibraryState, WordStats } from '../types/index'
+import { dayKey } from './localCalendar'
 
 export const DAY = 86_400_000
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
-const LEGACY_DAYS = [1, 3, 7, 14, 30, 60]
+const LEGACY_DAYS = [1, 3, 7, 14, 30, 60] as const
+export const MAX_MASTERY_LEVEL = LEGACY_DAYS.length - 1
 
 export function clampMasteryLevel(level: number | undefined): number {
-  return level !== undefined && Number.isFinite(level) ? clamp(Math.round(level), 0, 5) : 0
+  return level !== undefined && Number.isFinite(level) ? clamp(Math.round(level), 0, MAX_MASTERY_LEVEL) : 0
 }
 
 /** Exponential forgetting: stability is the number of days to 90% recall.
@@ -55,7 +57,7 @@ export function scheduleAnswer(previous: WordStats | undefined, correct: boolean
     : clamp(oldStability * .35, .25, 365)
   return {
     ...old, correct: old.correct + Number(correct), wrong: old.wrong + Number(!correct),
-    level: clamp(old.level + (correct ? 1 : -1), 0, 5), lastSeen: now, lastResult: correct,
+    level: clamp(old.level + (correct ? 1 : -1), 0, MAX_MASTERY_LEVEL), lastSeen: now, lastResult: correct,
     dueAt: now + (correct ? stability * DAY : 5 * 60_000),
     memory: { stability, difficulty, lapses: (old.memory?.lapses ?? 0) + Number(!correct) },
   }
@@ -63,23 +65,61 @@ export function scheduleAnswer(previous: WordStats | undefined, correct: boolean
 
 /** A manual rating changes the plan, never the answer counters. */
 export function rateMastery(previous: WordStats | undefined, level: number, now = Date.now()): WordStats {
-  const old = previous ?? {correct:0,wrong:0,level:0}
+  const old = previous ?? { correct: 0, wrong: 0, level: 0 }
   const rating = clampMasteryLevel(level)
   const stability = LEGACY_DAYS[rating]
-  return {...old,level:rating,lastSeen:rating ? now : old.lastSeen,dueAt:rating ? now + stability * DAY : now,
-    memory:{stability,difficulty:old.memory?.difficulty ?? 5,lapses:old.memory?.lapses ?? 0}}
+  return {
+    ...old, level: rating, lastSeen: rating ? now : old.lastSeen, dueAt: rating ? now + stability * DAY : now,
+    memory: { stability, difficulty: old.memory?.difficulty ?? 5, lapses: old.memory?.lapses ?? 0 },
+  }
 }
 
-export function pickScheduled<T>(items: readonly T[], statsOf: (item:T)=>Array<WordStats|undefined>, n:number, now=Date.now(), random= Math.random):T[] {
-  const pool=[...items], result:T[]=[]
-  while(pool.length && result.length<n){
-    const tier=(item:T)=>Math.min(...statsOf(item).map(s=>reviewTier(s,now)),2)
-    const best=Math.min(...pool.map(tier))
-    const eligible=pool.filter(item=>tier(item)===best)
-    const weight=(item:T)=>Math.max(...statsOf(item).map(s=>reviewWeight(s,now)),1)
-    let remainder=random()*eligible.reduce((sum,item)=>sum+weight(item),0)
-    const chosen=eligible.find(item=>(remainder-=weight(item))<=0) ?? eligible[eligible.length-1]
-    result.push(chosen);pool.splice(pool.indexOf(chosen),1)
+export interface ReviewResult {
+  wordId: string
+  correct: boolean
+}
+
+/** A single question may grade a whole set. Keep per-word order and publish one consistent snapshot. */
+export function recordReviews(state: LibraryState, results: readonly ReviewResult[], clock = Date.now): LibraryState {
+  let next = state
+  for (const { wordId, correct } of results) {
+    if (!Object.hasOwn(state.words, wordId)) continue
+    if (next === state) next = { ...state, stats: { ...state.stats }, activity: { ...state.activity } }
+    const at = clock()
+    next.stats[wordId] = scheduleAnswer(next.stats[wordId], correct, at)
+    const today = dayKey(new Date(at))
+    const day = next.activity[today] ?? { added: 0, reviewed: 0 }
+    next.activity[today] = { ...day, reviewed: day.reviewed + 1 }
+  }
+  return next
+}
+
+/** Freeze priorities at the start of a draw. Preserve input order inside each tier for deterministic sampling. */
+export function pickScheduled<T>(
+  items: readonly T[], statsOf: (item: T) => readonly (WordStats | undefined)[],
+  n: number, now = Date.now(), random = Math.random,
+): T[] {
+  if (!(n > 0)) return []
+  const tiers: { item: T; weight: number }[][] = [[], [], []]
+  for (const item of items) {
+    let tier = 2
+    let weight = 1
+    for (const stat of statsOf(item)) {
+      tier = Math.min(tier, reviewTier(stat, now))
+      weight = Math.max(weight, reviewWeight(stat, now))
+    }
+    tiers[tier].push({ item, weight })
+  }
+
+  const result: T[] = []
+  for (const pool of tiers) {
+    while (pool.length && result.length < n) {
+      // Sum in the original order on each draw, including exact floating-point boundaries.
+      let remainder = random() * pool.reduce((sum, entry) => sum + entry.weight, 0)
+      const chosen = pool.find(entry => (remainder -= entry.weight) <= 0) ?? pool[pool.length - 1]
+      result.push(chosen.item)
+      pool.splice(pool.findIndex(entry => entry.item === chosen.item), 1)
+    }
   }
   return result
 }

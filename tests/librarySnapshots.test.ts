@@ -115,3 +115,30 @@ test('an interrupted rollback is distinguished from an ordinary stale operation'
   }))
   assert.equal(await snapshots.saveBeforeImport(emptyLibrary(), () => false), 'rollback-failed')
 })
+
+test('a stalled decoder releases its worker and checks both copies locally despite late messages', async t => {
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'Worker', original)
+    else Reflect.deleteProperty(globalThis, 'Worker')
+  })
+  let closed = 0
+  class SilentWorker {
+    onmessage?: (event: { data: undefined }) => void
+    postMessage() {
+      deadline.abort(new DOMException('timeout', 'TimeoutError'))
+      // A message already in the queue cannot replace a locally decoded copy.
+      queueMicrotask(() => this.onmessage?.({ data: undefined }))
+    }
+    terminate() { closed++ }
+  }
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: SilentWorker })
+  const { snapshots } = fixture(rawAt(10, .6), rawAt(12, .8))
+  const restored = await snapshots.load()
+  assert.equal(closed, 1)
+  assert.equal(restored.state.settings.threshold, .8)
+  assert.equal(restored.snapshotAt, 12)
+  assert.equal(restored.preserveUnreadable, false)
+})

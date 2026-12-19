@@ -23,12 +23,17 @@ async function request<T>(open: () => Worker, input: unknown, signal?: AbortSign
   }
 }
 
+// Boot cannot continue until this job settles. A stalled worker must fall back
+// to local decoding, even if it never signals an error.
+const STARTUP_DECODE_TIMEOUT_MS = 30_000
+
 export async function restoreSnapshot(mirror: string | null | undefined, disk: string | null) {
   if (typeof Worker !== 'undefined' && (mirror || disk)) {
     try {
       return await request<ReturnType<typeof chooseSnapshot>>(
         () => new Worker(new URL('./snapshot.worker.ts', import.meta.url), { type: 'module' }),
         [mirror, mirror === disk ? null : disk] satisfies Parameters<typeof chooseSnapshot>,
+        AbortSignal.timeout(STARTUP_DECODE_TIMEOUT_MS),
       )
     } catch { /* A browser may block workers. Use the same decoder on the main thread. */ }
   }

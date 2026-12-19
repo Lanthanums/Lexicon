@@ -132,7 +132,7 @@ export default function Settings({
   onReplayTour?: () => void
   destination?: { id: string } | null
 }) {
-  const { state, setThreshold, recluster, importState, clearAll } = useLibrary()
+  const { state, setThreshold, recluster, replaceLibrary, clearAll } = useLibrary()
   useEffect(() => {
     if (!destination) return
     const heading = document.getElementById(destination.id)
@@ -273,7 +273,7 @@ export default function Settings({
           <AlertDialogContent>
             <AlertDialogHeader><AlertDialogTitle>导入备份？</AlertDialogTitle><AlertDialogDescription className="break-all">将导入「{pendingImport?.name}」，替换当前单词、分组和学习记录。当前词库会保存为导入前副本，供之后恢复。</AlertDialogDescription></AlertDialogHeader>
             <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={async () => {
-              notifyLibraryImport(pendingImport ? await importState(pendingImport.text) : 'invalid', 'import')
+              notifyLibraryImport(pendingImport ? await replaceLibrary({ operation: 'import', text: pendingImport.text }) : 'invalid', 'import')
               setPendingImport(null)
             }}>确认导入</AlertDialogAction></AlertDialogFooter>
           </AlertDialogContent>

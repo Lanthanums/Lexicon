@@ -3,6 +3,7 @@ import type { ClusterPreview, DraftEdit, ManagedKind } from '@/lib/libraryEdits'
 import { createContext, useContext } from 'react'
 import type { LibraryState, Settings } from '@/types'
 
+export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult = 'imported' | 'invalid' | 'too-large' | 'busy' | 'stale' | 'recovery-failed'
 
 export interface LibraryApi {
@@ -22,7 +23,7 @@ export interface LibraryApi {
   removeTrace: (id: string) => void
   clearTraces: () => void
   recordAnswer: (id: string, correct: boolean) => void
-  importState: (json: string) => Promise<LibraryImportResult>
+  replaceLibrary: (source: LibraryImport) => Promise<LibraryImportResult>
   clearAll: () => void
 }
 

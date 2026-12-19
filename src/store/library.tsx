@@ -1,7 +1,7 @@
 import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
 import { scheduleAnswer } from '@/lib/memorySchedule'
 import { dayKey } from '@/lib/localCalendar'
-import { LibraryContext, type LibraryApi, type LibraryImportResult } from './libraryContext'
+import { LibraryContext, type LibraryApi, type LibraryImport, type LibraryImportResult } from './libraryContext'
 import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
 import {
   useCallback,
@@ -211,15 +211,19 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     })
   }, [setState])
 
-  const importState = useCallback(async (json: string): Promise<LibraryImportResult> => {
+  const replaceLibrary = useCallback(async (source: LibraryImport): Promise<LibraryImportResult> => {
     if (importing.current) return 'busy'
     importing.current = true
     try {
+      // Own the entire interval from confirmation through reading the recovery copy and saving a new one.
+      const before = stateRef.current
+      const json = source.operation === 'import' ? source.text : await librarySnapshots.loadBeforeImport()
+      if (stateRef.current !== before) return 'stale'
+      if (!json) return 'invalid'
       let parsed: LibraryState
       try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
       if (!librarySnapshots.importFits(parsed)) return 'too-large'
 
-      const before = stateRef.current
       if (persist) {
         const result = await librarySnapshots
           .saveBeforeImport(before, () => stateRef.current === before)
@@ -250,7 +254,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       removeTrace,
       clearTraces,
       recordAnswer,
-      importState,
+      replaceLibrary,
       clearAll,
     }),
     [
@@ -266,7 +270,7 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
       removeTrace,
       clearTraces,
       recordAnswer,
-      importState,
+      replaceLibrary,
       clearAll,
     ],
   )

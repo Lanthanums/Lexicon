@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { countAxis, dayAxis } from '@/components/ui/chartAxes'
 import type { LibrarySnapshot } from '@/types'
 import { ACTIVITY_RANGES, activityHistory } from '@/lib/studyHistory'
 
@@ -22,8 +23,17 @@ export default function ActivityChart({
     return days.filter((_, index) => (range - 1 - index) % step === 0).map((day) => day.label)
   }, [days, range])
   // A series with nothing in range is left out, so each day's bar sits on its own date.
-  const showReviewed = totalReviewed > 0,
-    showAdded = totalAdded > 0 || !showReviewed
+  const series = [
+    { key: 'added', name: '录入', label: '录入单词', total: totalAdded, color: 'hsl(var(--primary))' },
+    {
+      key: 'reviewed',
+      name: '复习',
+      label: '完成复习',
+      total: totalReviewed,
+      color: 'hsl(var(--muted-foreground))',
+    },
+  ] as const
+  const visible = series.filter(({ key, total }) => total > 0 || (key === 'added' && totalReviewed <= 0))
   return (
     <section className="activity" data-testid="home-activity">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -37,20 +47,15 @@ export default function ActivityChart({
         </div>
       </div>
       <dl className="metrics">
-        <div>
-          <dt>
-            <i className="bg-primary" />
-            录入单词
-          </dt>
-          <dd>{totalAdded}</dd>
-        </div>
-        <div>
-          <dt>
-            <i className="bg-muted-foreground" />
-            完成复习
-          </dt>
-          <dd>{totalReviewed}</dd>
-        </div>
+        {series.map(({ key, label, color, total }) => (
+          <div key={key}>
+            <dt>
+              <i style={{ backgroundColor: color }} />
+              {label}
+            </dt>
+            <dd>{total}</dd>
+          </div>
+        ))}
         <div>
           <dt>学习天数</dt>
           <dd>{activeDays}</dd>
@@ -64,26 +69,8 @@ export default function ActivityChart({
         <ResponsiveContainer width="100%" height="100%" debounce={80}>
           <BarChart data={days} margin={{ top: 12, right: 16, left: 8, bottom: 4 }} barGap={4}>
             <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 5" />
-            <XAxis
-              dataKey="label"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 14, fill: 'hsl(var(--muted-foreground))' }}
-              ticks={ticks}
-              minTickGap={8}
-              interval="preserveEnd"
-              tickMargin={8}
-            />
-            <YAxis
-              interval={0}
-              tickCount={4}
-              allowDecimals={false}
-              axisLine={false}
-              tickLine={false}
-              tickMargin={8}
-              width={16 + 12 * String(Math.max(1, totalAdded, totalReviewed)).length}
-              tick={{ fontSize: 14, fill: 'hsl(var(--muted-foreground))' }}
-            />
+            <XAxis {...dayAxis} axisLine={false} ticks={ticks} minTickGap={8} interval="preserveEnd" />
+            <YAxis {...countAxis(totalAdded, totalReviewed)} interval={0} tickCount={4} />
             <Tooltip
               cursor={{ fill: 'hsl(var(--muted))', opacity: 0.5 }}
               content={({ active, payload, label }) =>
@@ -105,28 +92,17 @@ export default function ActivityChart({
                 ) : null
               }
             />
-            {showAdded && (
+            {visible.map(({ key, name, color }) => (
               <Bar
-                key={`added-${range}`}
-                dataKey="added"
-                name="录入"
-                fill="hsl(var(--primary))"
+                key={`${key}-${range}`}
+                dataKey={key}
+                name={name}
+                fill={color}
                 radius={[3, 3, 0, 0]}
                 maxBarSize={16}
                 isAnimationActive={false}
               />
-            )}
-            {showReviewed && (
-              <Bar
-                key={`reviewed-${range}`}
-                dataKey="reviewed"
-                name="复习"
-                fill="hsl(var(--muted-foreground))"
-                radius={[3, 3, 0, 0]}
-                maxBarSize={16}
-                isAnimationActive={false}
-              />
-            )}
+            ))}
           </BarChart>
         </ResponsiveContainer>
       </div>

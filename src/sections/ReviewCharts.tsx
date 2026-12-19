@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { countAxis, dayAxis } from '@/components/ui/chartAxes'
 import { CalendarClock, ChartPie as PieChartIcon } from '@/components/ui/icons'
 import { useLibrary } from '@/store/libraryContext'
 import {
@@ -44,8 +45,6 @@ const SERIES = [
     hint: `${levelHint(REVIEW_RANGE)}，含${BANDS.mastered.name}`,
   },
 ] as const
-
-const AXIS_TICK = { fill: 'hsl(var(--muted-foreground))', fontSize: 14 }
 
 function ForecastTooltip({
   active,
@@ -204,22 +203,8 @@ export default function ReviewCharts() {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={forecast.days} margin={{ top: 12, right: 24, bottom: 4, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                  <XAxis
-                    dataKey="label"
-                    tick={AXIS_TICK}
-                    tickLine={false}
-                    axisLine={{ stroke: 'hsl(var(--border))' }}
-                    tickMargin={8}
-                  />
-                  <YAxis
-                    tick={AXIS_TICK}
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    width={16 + 12 * String(forecast.totalWords).length}
-                    allowDecimals={false}
-                    domain={[0, Math.max(1, forecast.totalWords)]}
-                  />
+                  <XAxis {...dayAxis} axisLine={{ stroke: 'hsl(var(--border))' }} />
+                  <YAxis {...countAxis(forecast.totalWords)} domain={[0, Math.max(1, forecast.totalWords)]} />
                   <Tooltip
                     cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeDasharray: '3 3' }}
                     content={<ForecastTooltip />}

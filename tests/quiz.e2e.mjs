@@ -311,3 +311,33 @@ await withBrowser(async (page, origin) => {
   await button('开始抽查').waitFor()
 }, { pageOptions: { reducedMotion: 'reduce' } })
 console.log('A repeated review starts at the same clock time and ordinary quiz navigation stays in setup.')
+
+await withBrowser(async (page, origin) => {
+  await page.clock.setFixedTime(new Date('2025-03-10T05:00:00Z'))
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  for (const [added, reviewed, expected] of [
+    [0, 0, ['录入0 词']],
+    [0, 9, ['复习9 次']],
+    [112, 0, ['录入112 词']],
+    [2101, 34, ['录入2101 词', '复习34 次']],
+  ]) {
+    await page.evaluate(([added, reviewed]) => {
+      const activity = { '2025-03-10': { added, reviewed } }
+      localStorage.setItem('lexicon-state-v1', JSON.stringify({ words: {}, groups: {}, stats: {}, activity }))
+    }, [added, reviewed])
+    await page.reload()
+    const chart = page.locator('.activity')
+    const today = chart.locator('.recharts-xAxis').getByText('今天', { exact: true })
+    await today.scrollIntoViewIfNeeded()
+    const label = await today.boundingBox()
+    const plot = await chart.locator('.recharts-wrapper').boundingBox()
+    await page.mouse.move(label.x + label.width / 2, plot.y + plot.height / 2)
+    const hint = chart.locator('.chart-hint')
+    await hint.getByText('今天', { exact: true }).waitFor()
+    assert.deepEqual(await hint.locator('p:not(:first-child)').allTextContents(), expected)
+    assert.equal(await chart.locator('.recharts-bar-rectangles').count(), expected.length)
+    assert.deepEqual(await chart.locator('dd').allTextContents(), [String(added), String(reviewed), added || reviewed ? '1' : '0'])
+  }
+}, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
+console.log('Activity series, units and daily counts match sparse and empty histories.')

@@ -43,7 +43,17 @@ let app
   await page.getByRole('alertdialog').getByRole('button',{name:'确认导入',exact:true}).click()
   await page.getByText('备份已导入',{exact:true}).last().waitFor()
   await page.waitForTimeout(250)
-  await app.evaluate(()=>{globalThis.fetch=async input=>new Response(JSON.stringify({input:new URL(String(input),'https://app.invalid').searchParams.get('q'),ec:{word:{trs:[{pos:'n.',tran:'黄油'}]}}}),{headers:{'content-type':'application/json'}})})
+  await page.evaluate(() => {
+    const local = window.fetch.bind(window)
+    window.fetch = async (input, options) => {
+      const url = new URL(String(input), location.href)
+      if (!url.pathname.startsWith('/youdao/')) return local(input, options)
+      return Response.json({
+        input: url.searchParams.get('q'),
+        ec: { word: { trs: [{ pos: 'n.', tran: '黄油' }] } },
+      })
+    }
+  })
   await page.getByRole('navigation').getByRole('button',{name:'录入与管理词汇',exact:true}).click()
   await page.getByRole('textbox',{name:'录入英文单词'}).fill('butter')
   await page.locator('section:not([hidden])').getByRole('button',{name:'查询并加入',exact:true}).click()

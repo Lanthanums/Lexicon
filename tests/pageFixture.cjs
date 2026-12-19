@@ -14,6 +14,17 @@ async function skipGuide(page) {
   if (changed) await page.reload()
 }
 
+/** Exercise both transport boundaries and a real, bundled shard in the running app. */
+async function checkOffline(page) {
+  const routes = await page.evaluate(async () => {
+    const remote = ['https://example.invalid/daily', '/fwd?url=invalid', '/youdao/test']
+    const blocked = await Promise.all(remote.map(url => fetch(url).then(() => false, () => true)))
+    const shard = await (await fetch('/wordnet/a.json')).json()
+    return { blocked, local: Object.keys(shard.lookup).length > 0 }
+  })
+  assert.deepEqual(routes, { blocked: [true, true, true], local: true })
+}
+
 /** Input methods own these events. The application must leave them unhandled. */
 async function checkComposition(locator, key = 'Enter') {
   for (const detail of [{ isComposing: true }, { keyCode: 229 }]) {
@@ -46,4 +57,4 @@ async function importAndWaitForMirror(page, name, fixture) {
   }, { previousAt, expected, addCount: learning?.addCount })
 }
 
-module.exports = { checkComposition, completedGuide, importAndWaitForMirror, out, skipGuide }
+module.exports = { checkComposition, checkOffline, completedGuide, importAndWaitForMirror, out, skipGuide }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
+import { checkComposition, checkOffline, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
 async function checkRadioKeys(group, names) {
@@ -52,6 +52,7 @@ await withBrowser(async (page, origin) => {
   await nav.getByRole('button', { name: '设置与备份' }).click()
   assert.equal(await page.getByRole('button', { name: '打开数据文件夹' }).count(), 0)
   assert.equal(await page.evaluate(() => typeof window.lexicon), 'undefined')
+  await checkOffline(page)
 
   await checkRadioKeys(page.getByRole('radiogroup', { name: '近义词模式' }), ['离线候选', '联网校验'])
   await checkDictionaryPreferences(page)

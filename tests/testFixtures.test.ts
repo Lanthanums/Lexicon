@@ -16,16 +16,20 @@ test('independent desktop suites own distinct profiles and reuse only their own 
   assert.notEqual(first.profile, second.profile)
   assert.equal(path.dirname(first.profile), out)
   const calls: { args: string[]; env: NodeJS.ProcessEnv; executablePath?: string }[] = []
-  t.mock.method(require('playwright')._electron, 'launch', async (options: typeof calls[number]) => calls.push(options))
+  t.mock.method(require('playwright')._electron, 'launch', async (options: typeof calls[number]) => {
+    calls.push(options)
+    return { evaluate: mock.fn() }
+  })
+  const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
   const exe = process.env.LEXICON_EXE
   try {
     delete process.env.LEXICON_EXE
     await first.launchDesktop()
-    assert.deepEqual(calls[0].args, [path.resolve(directory, '..')])
+    assert.deepEqual(calls[0].args, [...offline, path.resolve(directory, '..')])
     assert.equal(calls[0].executablePath, undefined)
     process.env.LEXICON_EXE = 'synthetic.exe'
     await first.launchDesktop()
-    assert.deepEqual(calls[1].args, [])
+    assert.deepEqual(calls[1].args, offline)
     assert.equal(calls[1].executablePath, 'synthetic.exe')
     await second.launchDesktop()
     assert.deepEqual(calls.map(call => call.env.LEXICON_TEST_DATA), [first.profile, first.profile, second.profile])
@@ -44,18 +48,45 @@ test('integration entrypoints leave profile choice and browser launch to their f
   }
 })
 
+test('desktop tests isolate external routes and stop on a failed network setup', async t => {
+  const evaluate = mock.fn()
+  const close = mock.fn()
+  t.mock.method(require('playwright')._electron, 'launch', async () => ({ evaluate, close }))
+  const fixture = desktopFixture('offline')
+  await fixture.launchDesktop()
+  const onBeforeRequest = mock.fn()
+  const handle = mock.fn()
+  await evaluate.mock.calls[0].arguments[0]({
+    app: { whenReady: async () => {} },
+    session: { defaultSession: { protocol: { handle }, webRequest: { onBeforeRequest } } },
+  })
+  const [scheme, respondOffline] = handle.mock.calls[0].arguments
+  assert.equal(scheme, 'https')
+  assert.deepEqual(await respondOffline({ url: 'https://wordoftheday.freeapi.me/' }).json(), {})
+  assert.equal(respondOffline({ url: 'https://example.invalid/test' }).type, 'error')
+  const [filter, intercept] = onBeforeRequest.mock.calls[0].arguments
+  assert.deepEqual(filter.urls, ['http://*/*', 'lexicon://app/fwd*', 'lexicon://app/youdao/*'])
+  const respond = mock.fn()
+  intercept({}, respond)
+  assert.deepEqual(respond.mock.calls[0].arguments, [{ cancel: true }])
+  evaluate.mock.mockImplementationOnce(() => { throw new Error('offline setup failed') })
+  await assert.rejects(fixture.launchDesktop(), /offline setup failed/)
+  assert.equal(close.mock.callCount(), 1)
+})
+
 test('only frame-sensitive desktop suites opt into uninterrupted rendering', async t => {
   const firstWindow = mock.fn()
   const evaluate = mock.fn()
   const close = mock.fn()
   t.mock.method(require('playwright')._electron, 'launch', async () => ({ firstWindow, evaluate, close }))
   await desktopFixture('ordinary').launchDesktop()
-  assert.equal(evaluate.mock.callCount(), 0)
+  assert.equal(evaluate.mock.callCount(), 1)
+  assert.equal(firstWindow.mock.callCount(), 0)
   const measured = desktopFixture('measured', { continuousFrames: true })
   await measured.launchDesktop()
   assert.equal(firstWindow.mock.callCount(), 1)
   const setBackgroundThrottling = mock.fn()
-  evaluate.mock.calls[0].arguments[0]({
+  evaluate.mock.calls.at(-1)!.arguments[0]({
     BrowserWindow: { getAllWindows: () => [{ webContents: { setBackgroundThrottling } }] },
   })
   assert.deepEqual(setBackgroundThrottling.mock.calls[0].arguments, [false])

@@ -6,8 +6,11 @@ import { completedGuide } from './pageFixture.cjs'
 /** Serve a built bundle locally. Block all external traffic, including dictionary requests. */
 export async function withBrowser(run, { pageOptions, outDir = 'dist', firstRun = false } = {}) {
   const server = await preview({
+    // Serve static output only. Loading the dev configuration inherits the live Youdao proxy.
+    configFile: false,
     build: { outDir },
-    preview: { host: '127.0.0.1', port: 0, strictPort: true },
+    // Vite finds an available preview port. The OS ephemeral range can include blocked ports such as 5060.
+    preview: { host: '127.0.0.1' },
   })
   let browser
   try {
@@ -22,8 +25,11 @@ export async function withBrowser(run, { pageOptions, outDir = 'dist', firstRun 
     })
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    await page.route('**/*', route =>
-      new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url())
+      const forwarded = url.pathname === '/fwd' || url.pathname.startsWith('/youdao/')
+      return url.origin === origin && !forwarded ? route.continue() : route.abort()
+    })
     await run(page, origin)
     assert.deepEqual(errors, [])
   } finally {

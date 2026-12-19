@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { out, skipGuide } = require('./pageFixture.cjs')
+const { checkOffline, out, skipGuide } = require('./pageFixture.cjs')
 const { launchDesktop, profile } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
@@ -35,14 +35,17 @@ async function about() {
 ;(async () => {
   await launch()
   report.checks.push('Window isolation, restricted renderer globals, preload and synthetic profile checked at runtime')
+  await checkOffline(page)
+  report.checks.push('Offline fixture blocks remote and forwarded routes but serves the local dictionary')
   await skipGuide(page)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     const label = await about()
     if (width === 1440) {
       await page.locator('header [data-app-version]').hover()
+      // The pointer can already be displaying a provider hint while Settings mounts.
       const hint = page.getByRole('tooltip')
-      await hint.waitFor()
+      await page.getByRole('tooltip', { name: versionLabel, exact: true }).waitFor()
       assert.equal(await hint.textContent(), versionLabel)
       await page.keyboard.press('Escape')
       await hint.waitFor({ state: 'detached' })

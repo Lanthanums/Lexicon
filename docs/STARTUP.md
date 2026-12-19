@@ -19,6 +19,8 @@ The main process logs entry, Electron readiness, native window construction and 
 
 The non-editable HTML shell and native dark surface precede React. Fetching the app overlaps snapshot restoration. If a startup module fails to load, the shell offers a manual reload. No library provider or autosave starts on this failure path. The worker shares the normal validation and migration code. On worker failure or after 30 seconds without a reply, the renderer terminates it and runs the same decoder locally. The deadline only covers worker decoding. It never discards a copy or starts an empty library on its own. The provider only mounts after mirror and disk selection. The newer valid timestamp wins, with the browser winning ties. The history chart loads at idle and management search waits for a settled query or a keyboard request.
 
+Loading a section uses `lazySection` with an accessible, local failure view. A rejected page, chart or practice import keeps the other mounted views and any drafts alive. React caches a rejected import for the page lifetime. Save changes and reopen the application to retry. Rendering errors remain visible to diagnostics.
+
 ## Regression checks
 
 - Run `npm run build`, `npm run test:browser` and `npm run test:wide` with Playwright Chromium installed. The wide suite exercises twelve sizes from 320 to 2560 pixels, checks overflow and overlaps, and samples animation-frame intervals on a synthetic library. Frame timing is diagnostic.

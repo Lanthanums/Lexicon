@@ -12,6 +12,15 @@ const platformOwners = [
   ['src/platform/libraryWorkers.ts', 'Worker'],
   ['src/platform/{preferences,dailyWord,librarySnapshots}.ts', 'localStorage'],
 ]
+const guardedImports = {
+  selector: "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='lazy'], MemberExpression[object.name='React'][property.name='lazy']",
+  message: 'Use lazySection with a local failure view.',
+}
+const mediaQuery = {
+  selector: 'Literal[value=/prefers-(reduced-motion|color-scheme)/]',
+  message: 'Read motion and appearance through useReducedMotion and preferences.',
+}
+
 function restrictGlobals(blocked) {
   return { 'no-restricted-globals': ['error', { globals: blocked, checkGlobalObject: true }] }
 }
@@ -54,13 +63,15 @@ export default defineConfig([
   })),
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],
-    ignores: ['src/hooks/useReducedMotion.ts', 'src/platform/preferences.ts'],
-    rules: {
-      'no-restricted-syntax': ['error', {
-        selector: 'Literal[value=/prefers-(reduced-motion|color-scheme)/]',
-        message: 'Read motion and appearance through useReducedMotion and preferences.',
-      }],
-    },
+    rules: { 'no-restricted-syntax': ['error', guardedImports, mediaQuery] },
+  },
+  {
+    files: ['src/hooks/useReducedMotion.ts', 'src/platform/preferences.ts'],
+    rules: { 'no-restricted-syntax': ['error', guardedImports] },
+  },
+  {
+    files: ['src/components/ui/lazySection.ts'],
+    rules: { 'no-restricted-syntax': ['error', mediaQuery] },
   },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],

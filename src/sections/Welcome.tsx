@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazySection } from '@/components/ui/lazySection'
 import { ArrowRight, BookmarkCheck, Refresh } from '@/components/ui/icons'
 import type { WordJump } from './navigation'
 import UnifiedEntry from './UnifiedEntry'
@@ -11,7 +12,16 @@ import { Button } from '@/components/ui/button'
 
 import { startup } from '@/platform/startup'
 
-const ActivityChart = lazy(() => import('./ActivityChart'))
+function HistoryPlaceholder({ failed = false }: { failed?: boolean }) {
+  return (
+    <section className="activity" aria-busy={!failed}>
+      <h2>学习足迹</h2>
+      {failed && <p role="alert" className="text-sm text-muted-foreground">图表暂时无法加载。你可以继续学习。</p>}
+    </section>
+  )
+}
+
+const ActivityChart = lazySection(() => import('./ActivityChart'), () => <HistoryPlaceholder failed />)
 
 export default function Welcome({
   onStartQuiz,
@@ -78,11 +88,7 @@ export default function Welcome({
     () => (active ? reviewCounts(words, state.stats, time) : undefined),
     [active, words, state.stats, time],
   )
-  const historyLoading = (
-    <section className="activity" aria-busy="true">
-      <h2>学习足迹</h2>
-    </section>
-  )
+  const historyLoading = <HistoryPlaceholder />
   return (
     <div className="today-grid" data-empty={!daily.word || undefined}>
       {daily.word && (

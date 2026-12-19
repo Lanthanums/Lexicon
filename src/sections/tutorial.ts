@@ -40,10 +40,10 @@ export const LESSONS = [
   },
 ] as const
 
-type Lesson = (typeof LESSONS)[number]
-type Board = Extract<Lesson, { screen: 'board' }>
-export type GuideTask = Lesson['id']
-export type GuidePractice = Lesson & {
+export type GuideLesson = (typeof LESSONS)[number]
+type Board = Extract<GuideLesson, { screen: 'board' }>
+export type GuideTask = GuideLesson['id']
+export type GuidePractice = GuideLesson & {
   report: (completed: boolean, feedback: string) => void
   preview: boolean
   previewLevel?: number

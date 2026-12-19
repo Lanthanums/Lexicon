@@ -159,6 +159,8 @@ test('project guides link to live documents, modules and npm commands', () => {
 test('new features and adapters must go through the platform owners for effects', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   const attempts = [
+    ['lazy', "import { lazy as unsafeLoad } from 'react'"],
+    ['lazy', 'React.lazy(load)'],
     ['fetch', "fetch('url')"],
     ['fetch', "window.fetch('url')"],
     ['fetch', "self.fetch('url')"],
@@ -170,6 +172,7 @@ test('new features and adapters must go through the platform owners for effects'
   ]
   const text = attempts.map(([, code]) => code).join('\n')
   for (const [filePath, allowed] of [
+    ['src/components/ui/lazySection.ts', 'lazy'],
     ['src/platform/futureProvider.ts', 'none'],
     ['src/pages/Future.tsx', 'none'],
     ['src/platform/new.mts', 'none'],

@@ -32,3 +32,52 @@ for (const chunk of ['App', 'librarySnapshots']) {
   })
 }
 console.log('Missing startup modules keep storage unchanged and support a manual reload.')
+
+for (const [chunk, tab] of [
+  ['Management', '录入与管理词汇'],
+  ['Quiz', '综合抽查'],
+  ['Settings', '设置与备份'],
+  ['ActivityChart', null],
+]) {
+  await withBrowser(async (page, origin) => {
+    page.setDefaultTimeout(5000)
+    await page.route(`**/assets/${chunk}-*.js`, route => route.abort())
+    await page.goto(origin)
+    const nav = page.getByRole('navigation', { name: '主导航' })
+    const select = name => nav.getByRole('button', { name, exact: true }).click()
+    const draft = page.getByRole('textbox', { name: '录入英文单词' })
+    await draft.fill('unfinished')
+    if (tab) await select(tab)
+    await page.getByRole('alert').filter({ hasText: '暂时无法加载' }).waitFor()
+    if (!tab) await page.getByRole('heading', { name: '学习足迹' }).waitFor()
+    const other = chunk === 'Settings' ? '综合抽查' : '设置与备份'
+    await select(other)
+    await page.locator('main [data-page]:visible').waitFor()
+    assert.equal(await page.getByRole('alert').filter({ hasText: '暂时无法加载' }).count(), 0)
+    await select('今日学习')
+    assert.equal(await draft.inputValue(), 'unfinished')
+  })
+}
+
+for (const chunk of ['GuidedTour', 'GuidePractice', 'Management']) {
+  await withBrowser(async (page, origin) => {
+    page.setDefaultTimeout(5000)
+    await page.route(`**/assets/${chunk}-*.js`, route => route.abort())
+    await page.goto(origin)
+    const dialog = page.getByRole('dialog')
+    if (chunk !== 'GuidedTour') {
+      await dialog.getByRole('button', { name: '开始练习' }).click()
+      await dialog.getByRole('alert').filter({ hasText: '示例词库暂时无法加载' }).waitFor()
+      assert.equal(await dialog.getByRole('button', { name: '查看演示' }).count(), 0)
+      await dialog.getByRole('button', { name: '练习目录' }).click()
+      await dialog.getByRole('button', { name: '退出教学' }).click()
+    } else {
+      await dialog.getByRole('alert').filter({ hasText: '教学暂时无法加载' }).waitFor()
+      await dialog.getByRole('button', { name: '关闭' }).click()
+      assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-guide-v3')), null)
+    }
+    await page.getByRole('navigation', { name: '主导航' }).waitFor()
+    await page.getByRole('textbox', { name: '录入英文单词' }).fill('available')
+  }, { firstRun: true })
+}
+console.log('Missing workspace modules leave navigation, drafts and unaffected features usable.')

@@ -1,4 +1,7 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { lazySection } from '@/components/ui/lazySection'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import type { GuidedTourProps } from '@/sections/GuidedTour'
 import { BookOpen } from '@/components/ui/icons'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import QuickMenu from '@/sections/QuickMenu'
@@ -9,10 +12,30 @@ import Welcome from '@/sections/Welcome'
 import { markTourDone, tourDone } from '@/platform/preferences'
 import { SETTINGS, TABS, type SettingsSection, type TabId, type WordJump } from '@/sections/navigation'
 
-const GuidedTour = lazy(() => import('@/sections/GuidedTour'))
-const Management = lazy(() => import('@/sections/Management'))
-const Quiz = lazy(() => import('@/sections/Quiz'))
-const Settings = lazy(() => import('@/sections/Settings'))
+function UnavailablePage() {
+  return (
+    <div className="space-y-2 py-10" role="alert">
+      <h2 className="text-lg font-semibold">此页面暂时无法加载</h2>
+      <p className="text-sm text-muted-foreground">其他页面仍可使用。请先保存修改，再重新打开应用。</p>
+    </div>
+  )
+}
+
+function UnavailableTour({ onFinish }: GuidedTourProps) {
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onFinish() }}>
+      <DialogContent className="rounded-2xl">
+        <DialogTitle className="pr-10" role="alert">互动教学暂时无法加载</DialogTitle>
+        <DialogDescription>请保存修改后重新打开应用，再试一次。</DialogDescription>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const GuidedTour = lazySection(() => import('@/sections/GuidedTour'), UnavailableTour)
+const Management = lazySection(() => import('@/sections/Management'), UnavailablePage)
+const Quiz = lazySection(() => import('@/sections/Quiz'), UnavailablePage)
+const Settings = lazySection(() => import('@/sections/Settings'), UnavailablePage)
 
 function Navigation({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => void }) {
   const marker = useRef<HTMLSpanElement>(null)
@@ -147,7 +170,7 @@ export default function Home() {
           <Suspense fallback={null}>
             <GuidedTour
               onFinish={(completed) => {
-                markTourDone(completed)
+                if (completed !== undefined) markTourDone(completed)
                 setTourOpen(false)
               }}
             />

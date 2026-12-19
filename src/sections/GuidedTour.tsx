@@ -1,92 +1,29 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronLeft, CircleCheckIcon, Layers3, Link2, List, Refresh, SlidersHorizontal, X } from '@/components/ui/icons'
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, ChevronLeft, Layers3, Link2, List, SlidersHorizontal, X } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { useReducedMotion } from '@/hooks/useReducedMotion'
-import { LibraryProvider } from '@/store/library'
-import { createGuideLibrary, GUIDE_INITIAL_LEVEL, LESSONS, type GuideTask } from './tutorial'
+import { lazySection } from '@/components/ui/lazySection'
+import { LESSONS, type GuideTask } from './tutorial'
 import { TABS } from './navigation'
 import { tourDone } from '@/platform/preferences'
 import GuideBook from './GuideBook'
-import GuideGesture from './GuideGesture'
+import GuideTerms from './GuideTerms'
 import './guided-tour.css'
 
-const Management = lazy(() => import('./Management'))
+const Practice = lazySection(() => import('./GuidePractice'), () => (
+  <p className="my-10 text-center text-sm text-balance text-muted-foreground" role="alert">
+    示例词库暂时无法加载。请保存修改后重新打开应用。
+  </p>
+))
 const icons = { word: Link2, card: Layers3, sort: List, mastery: SlidersHorizontal } satisfies Record<GuideTask, typeof Link2>
 type Page = 'overview' | 'directory' | 'finish' | GuideTask
 
-function terms(text: string) {
-  return text.split(/([a-z]+)/).map((part, i) =>
-    i % 2 ? <span key={i} lang="en" className="font-word">{part}</span> : part)
+export interface GuidedTourProps {
+  /** No outcome when the guide itself could not load. Leave the first-run preference untouched. */
+  onFinish: (completed?: boolean) => void
 }
 
-function Practice({ id, onResult }: { id: GuideTask; onResult: (id: GuideTask, completed: boolean) => void }) {
-  const [library] = useState(createGuideLibrary)
-  const [result, setResult] = useState({ completed: false, feedback: '' })
-  const [demo, setDemo] = useState(false)
-  const [previewLevel, setPreviewLevel] = useState<number>()
-  const reduced = useReducedMotion()
-  const [attempt, setAttempt] = useState(0)
-  const lesson = LESSONS.find(item => item.id === id)!
-  const report = useCallback((completed: boolean, feedback: string) => {
-    setDemo(false)
-    setResult({ completed, feedback })
-    onResult(id, completed)
-  }, [id, onResult])
-
-  useEffect(() => {
-    if (!demo) return
-    const timers = [setTimeout(() => setDemo(false), 3400)]
-    if (id === 'mastery') {
-      if (!reduced) timers.push(
-        setTimeout(() => setPreviewLevel(GUIDE_INITIAL_LEVEL), 1440),
-        setTimeout(() => setPreviewLevel(GUIDE_INITIAL_LEVEL + 1), 2040),
-      )
-      timers.push(setTimeout(() => setPreviewLevel(GUIDE_INITIAL_LEVEL + 2), reduced ? 480 : 2480))
-    }
-    return () => {
-      timers.forEach(clearTimeout)
-      setPreviewLevel(undefined)
-    }
-  }, [demo, id, reduced])
-
-  function takeControl(event: React.SyntheticEvent) {
-    if (event.target instanceof Element && !event.target.closest('.guide-choices')) setDemo(false)
-  }
-
-  function replay() {
-    report(false, '')
-    setAttempt(n => n + 1)
-  }
-
-  return <>
-    <div className="guide-instruction">
-      <DialogTitle tabIndex={-1}>{terms(lesson.goal)}</DialogTitle>
-      <DialogDescription>{terms(lesson.instruction)}</DialogDescription>
-    </div>
-    <div className="guide-practice" onPointerDownCapture={takeControl} onKeyDownCapture={takeControl}>
-      <Suspense fallback={<span role="status">正在加载示例词库…</span>}>
-        <LibraryProvider key={attempt} practice={library}>
-          <Management practice={{ ...lesson, report, preview: demo, previewLevel: demo ? previewLevel : undefined }} />
-        </LibraryProvider>
-        {demo && previewLevel === undefined && <GuideGesture id={id}/>}
-      </Suspense>
-    </div>
-    <div className="guide-response">
-      <p role="status" data-success={result.completed}>
-        {result.completed && <CircleCheckIcon/>}
-        {terms(result.feedback || lesson.hint)}
-      </p>
-      {result.completed
-        ? <button onClick={replay}><Refresh/>重新练习</button>
-        : <button onClick={() => setDemo(value => !value)} aria-pressed={demo}>
-          {demo ? '停止演示' : '查看演示'}
-        </button>}
-    </div>
-  </>
-}
-
-export default function GuidedTour({ onFinish }: { onFinish: (completed: boolean) => void }) {
+export default function GuidedTour({ onFinish }: GuidedTourProps) {
   const [page, setPage] = useState<Page>(() => tourDone() ? 'directory' : 'overview')
   const [done, setDone] = useState<GuideTask[]>([])
   const panel = useRef<HTMLDivElement>(null)
@@ -172,7 +109,13 @@ export default function GuidedTour({ onFinish }: { onFinish: (completed: boolean
             {done.includes(id) && <Check/>}{title}
           </button>)}
         </nav>
-        <Practice key={lesson.id} id={lesson.id} onResult={record}/>
+        <div className="guide-instruction">
+          <DialogTitle tabIndex={-1}><GuideTerms>{lesson.goal}</GuideTerms></DialogTitle>
+          <DialogDescription className="text-balance"><GuideTerms>{lesson.instruction}</GuideTerms></DialogDescription>
+        </div>
+        <Suspense fallback={<span role="status">正在加载示例词库…</span>}>
+          <Practice key={lesson.id} lesson={lesson} onResult={record}/>
+        </Suspense>
         <div className="guide-actions">
           <Button variant="ghost" onClick={() => setPage(LESSONS[index - 1]?.id ?? 'overview')}>
             {index ? '上一项' : '功能概览'}

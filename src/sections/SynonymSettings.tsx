@@ -1,3 +1,4 @@
+import { WORDNET_LABEL } from '@/lib/wordnet'
 import { DEFAULT_SYNONYM_MODE, SYNONYM_KEY_LIMIT } from '@/lib/libraryDefaults'
 import { useState } from 'react'
 import { Layers3 } from '@/components/ui/icons'
@@ -37,7 +38,7 @@ export default function SynonymSettings() {
         <div className="mt-2 flex flex-wrap gap-2"><Input id="synonym-api-key" type="password" maxLength={SYNONYM_KEY_LIMIT} autoComplete="off" className="min-w-0 flex-1 basis-48" value={key} onChange={e => setKey(e.target.value)} /><Button variant="outline" onClick={() => { updateSynonymSettings({ synonymApiKey: key.trim() }); toast.success('近义词 API 设置已保存') }}>保存密钥</Button></div>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">候选词会发送至 Datamuse，备份含密钥。</p>
       </div>}
-      <p className="mt-3 text-xs leading-5 text-muted-foreground"><a className="text-muted-foreground hover:text-foreground underline underline-offset-2" href="/wordnet/LICENSE-OEWN.txt" download="Open-English-WordNet-LICENSE.txt">Open English WordNet 2025 · CC BY 4.0</a></p>
+      <p className="mt-3 text-xs leading-5 text-muted-foreground"><a className="text-muted-foreground hover:text-foreground underline underline-offset-2" href="/wordnet/LICENSE-OEWN.txt" download="Open-English-WordNet-LICENSE.txt">{WORDNET_LABEL} · CC BY 4.0</a></p>
     </div>
   </section>
 }

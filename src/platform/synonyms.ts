@@ -1,62 +1,63 @@
-import type { EntryEvidence, SynonymSense } from '../lib/entryPlan'
-import { normalizeLemma } from '../lib/entryText'
+import type { EntryEvidence } from '../lib/entryPlan'
+import { normalizeLemma, sensesFor, type SynonymSense, type SynonymShard } from '../lib/wordnet'
+import { isRecord } from '../types'
 import { forwardedLookupUrl } from './lexicalTransport'
 
-export interface SynonymShard {
-  lookup: Record<string, string[]>
-  senses: Record<string, SynonymSense>
-}
+// A letter is absent, loading or ready. Dropping a failed request makes a later lookup retryable.
+const shards = new Map<string, Promise<SynonymShard> | SynonymShard>()
 
-export function sensesFor(word: string, shard: SynonymShard): SynonymSense[] {
-  const lemma = normalizeLemma(word)
-  const ids = Object.hasOwn(shard.lookup, lemma) ? shard.lookup[lemma] : []
-  return ids.map(id => shard.senses[id]).filter(sense => sense && sense.terms.includes(lemma))
-}
-
-const cache = new Map<string, Promise<SynonymShard>>()
-const loaded = new Map<string, SynonymShard>()
-
-function cachedSynonymSenses(word: string): SynonymSense[] {
-  const shard = loaded.get(normalizeLemma(word)[0])
-  return shard ? sensesFor(word, shard) : []
-}
-
-/** Check loaded synsets without initiating a lookup during drag. */
+/** Drag suggestions use only already-loaded direct synsets. */
 export function hasCachedSynonymEvidence(words: string[]): boolean {
   if (words.length > 8) return false
   const terms = words.map(normalizeLemma)
-  return terms.some(term => cachedSynonymSenses(term).some(sense =>
-    !sense.related && terms.every(member => sense.terms.includes(member))))
+  return terms.some(term => {
+    const shard = shards.get(term[0])
+    if (!shard || shard instanceof Promise) return false
+    return sensesFor(term, shard).some(sense =>
+      !sense.related && terms.every(member => sense.terms.includes(member)))
+  })
+}
+
+async function loadShard(first: string): Promise<SynonymShard> {
+  const response = await fetch(`/wordnet/${first}.json`)
+  const data: unknown = response.ok ? await response.json() : undefined
+  if (!isRecord(data) || !isRecord(data.lookup) || !isRecord(data.senses)) {
+    throw new Error('离线词库未能加载，请检查安装文件是否完整。')
+  }
+  // The offline build checks every member and sense against the pinned manifest.
+  return { lookup: data.lookup, senses: data.senses } as SynonymShard
 }
 
 export async function lookupSynonyms(word: string): Promise<SynonymSense[]> {
   const first = normalizeLemma(word)[0]
   if (!/^[a-z]$/.test(first ?? '')) return []
-  if (!cache.has(first)) {
-    const request = fetch(`/wordnet/${first}.json`).then(async response => {
-      if (!response.ok) throw new Error('离线词库未能加载，请检查安装文件是否完整。')
-      const shard = await response.json() as SynonymShard
-      loaded.set(first, shard)
-      return shard
-    }).catch(error => { cache.delete(first); throw error })
-    cache.set(first, request)
+  let shard = shards.get(first)
+  if (!shard) {
+    shard = loadShard(first).then(data => {
+      shards.set(first, data)
+      return data
+    }, error => {
+      shards.delete(first)
+      throw error
+    })
+    shards.set(first, shard)
   }
-  return sensesFor(word, await cache.get(first)!)
+  return sensesFor(word, await shard)
 }
 
+const VERIFY_TIMEOUT = 8000
+
 /** The API corroborates a lemma relation, not the selected sense or interchangeability. */
-export async function verifySynonyms(word: string, key: string, signal: AbortSignal, request: typeof fetch = fetch, timeout = 12000): Promise<Set<string>> {
+export async function verifySynonyms(word: string, key: string, signal: AbortSignal, request: typeof fetch = fetch): Promise<Set<string>> {
   const params = new URLSearchParams({ rel_syn: normalizeLemma(word), max: '1000' })
   if (key.trim()) params.set('key', key.trim())
   const url = 'https://api.datamuse.com/words?' + params.toString()
-  const response = await request(forwardedLookupUrl(url), { signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) })
+  const response = await request(forwardedLookupUrl(url), { signal: AbortSignal.any([signal, AbortSignal.timeout(VERIFY_TIMEOUT)]) })
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'API 拒绝访问，请检查密钥或稍后重试。' : '联网校验暂时不可用，请稍后重试或切换离线候选。')
   const data: unknown = await response.json()
   if (!Array.isArray(data) || !data.every(row => row && typeof row === 'object' && typeof row.word === 'string')) throw new Error('API 返回了无法识别的结果，本次未完成校验。')
   return new Set(data.map(row => normalizeLemma(row.word)))
 }
-
-const VERIFY_TIMEOUT = 8000
 
 function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise
@@ -82,7 +83,7 @@ export function createEntryEvidence(key: string, batch: AbortSignal, request: ty
       const lemma = normalizeLemma(word)
       let pending = results.get(lemma)
       if (!pending) {
-        pending = failure ? Promise.reject(failure) : verifySynonyms(lemma, key, batch, request, VERIFY_TIMEOUT).catch(error => {
+        pending = failure ? Promise.reject(failure) : verifySynonyms(lemma, key, batch, request).catch(error => {
           if (!batch.aborted) failure ??= error instanceof Error && !/^(AbortError|TimeoutError)$/.test(error.name)
             ? error : new Error('联网校验超时，本批其余单词已跳过校验。')
           throw failure ?? error

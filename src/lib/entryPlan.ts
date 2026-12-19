@@ -1,14 +1,6 @@
 import type { LibraryState, Word } from '../types/index'
 import { canMatchShape, normalizePhonetic, wordSimilarity } from './similarity'
-import { normalizeLemma } from './entryText'
-
-export interface SynonymSense {
-  id: string
-  pos: string
-  definition: string
-  terms: string[]
-  related?: true
-}
+import { normalizeLemma, WORDNET_LABEL, type SynonymSense } from './wordnet'
 
 export interface EntryEvidence {
   lookup(word: string): Promise<readonly SynonymSense[]>
@@ -128,5 +120,5 @@ export async function prefetchEntry(text: string, state: LibraryState, evidence:
 }
 
 function makeNote(sense: SynonymSense, verified: boolean): string {
-  return `来源：Open English WordNet 2025 · ${sense.id}\n${sense.related ? '相近义项' : '义项'}：${sense.definition}${verified ? '\nDatamuse 词形关系支持；不保证当前义项可任意互换。' : ''}`
+  return `来源：${WORDNET_LABEL} · ${sense.id}\n${sense.related ? '相近义项' : '义项'}：${sense.definition}${verified ? '\nDatamuse 词形关系支持；不保证当前义项可任意互换。' : ''}`
 }

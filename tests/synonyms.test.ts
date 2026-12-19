@@ -1,8 +1,9 @@
+import { WORDNET, normalizeLemma, sensesFor, type SynonymShard } from '../src/lib/wordnet'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { createEntryEvidence, sensesFor, verifySynonyms, type SynonymShard } from '../src/platform/synonyms'
+import { createEntryEvidence, hasCachedSynonymEvidence, lookupSynonyms, verifySynonyms } from '../src/platform/synonyms'
 
 function shard(letter: string): SynonymShard {
   return JSON.parse(readFileSync(new URL(`../public/wordnet/${letter}.json`, import.meta.url), 'utf8'))
@@ -10,7 +11,11 @@ function shard(letter: string): SynonymShard {
 
 test('shipped offline shards match the pinned manifest and all references resolve', () => {
   const manifest = JSON.parse(readFileSync(new URL('../public/wordnet/manifest.json', import.meta.url), 'utf8'))
-  assert.equal(manifest.commit, 'dc343f2683279ecbb13fab4e2fd778d7b162d287')
+  const source = JSON.parse(readFileSync(new URL('../scripts/wordnet-source.json', import.meta.url), 'utf8'))
+  assert.equal(manifest.commit, source.commit)
+  assert.equal(manifest.dataset, WORDNET.dataset)
+  assert.equal(manifest.edition, WORDNET.edition)
+  assert.ok(manifest.source.endsWith('/' + source.commit))
   let terms = 0
   const senses = new Set<string>()
   for (const [file, metadata] of Object.entries(manifest.files) as Array<[string, { sha256: string }]>) {
@@ -18,11 +23,15 @@ test('shipped offline shards match the pinned manifest and all references resolv
     assert.equal(createHash('sha256').update(raw).digest('hex'), metadata.sha256)
     const data: SynonymShard = JSON.parse(raw.toString())
     terms += Object.keys(data.lookup).length
-    for (const [word, ids] of Object.entries(data.lookup)) for (const id of ids) {
-      assert.ok(data.senses[id].terms.includes(word))
-      assert.ok(data.senses[id].definition)
-      assert.ok(data.senses[id].terms.length >= 2)
-      senses.add(id)
+    for (const [word, ids] of Object.entries(data.lookup)) {
+      assert.equal(normalizeLemma(word), word)
+      assert.equal(word[0] + '.json', file)
+      for (const id of ids) {
+        assert.ok(data.senses[id].terms.includes(word))
+        assert.ok(data.senses[id].definition)
+        assert.ok(data.senses[id].terms.length >= 2)
+        senses.add(id)
+      }
     }
   }
   assert.equal(terms, manifest.terms)
@@ -94,4 +103,36 @@ test('a batch verifier shares requests per lemma and fails fast after the servic
   const pending = waiting.verify('serene', caller.signal)
   caller.abort()
   await assert.rejects(pending)
+})
+
+test('offline evidence shares pending shards and drag checks only consult completed data', async t => {
+  const sense = { id: 's', pos: 'a', definition: 'quiet', terms: ['still', 'silent'] }
+  const linked = { ...sense, id: 'l', related: true, terms: ['still', 'serene'] }
+  let respond!: (value: Response) => void
+  const request = t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => { respond = resolve }))
+  assert.deepEqual(await lookupSynonyms(''), [])
+  assert.equal(hasCachedSynonymEvidence(['still', 'silent']), false)
+  assert.equal(request.mock.callCount(), 0)
+  const first = lookupSynonyms(' STILL ')
+  const second = lookupSynonyms('silent')
+  assert.equal(hasCachedSynonymEvidence(['still', 'silent']), false)
+  assert.equal(request.mock.callCount(), 1)
+  respond(Response.json({ lookup: { still: ['s', 'l'], silent: ['s'], serene: ['l'] }, senses: { s: sense, l: linked } }))
+  assert.deepEqual(await first, [sense, linked])
+  assert.deepEqual(await second, [sense])
+  assert.equal(hasCachedSynonymEvidence(['still', 'SILENT']), true)
+  assert.equal(hasCachedSynonymEvidence(['still', 'serene']), false)
+  assert.equal(hasCachedSynonymEvidence(Array(9).fill('still')), false)
+  assert.deepEqual(await lookupSynonyms('silent'), [sense])
+  assert.equal(request.mock.callCount(), 1)
+})
+
+test('a failed shard is evicted so the next lookup can recover', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 500 }))
+  await assert.rejects(lookupSynonyms('zonk'), /离线词库/)
+  request.mock.mockImplementation(async () => Response.json({ lookup: null }))
+  await assert.rejects(lookupSynonyms('zonk'), /离线词库/)
+  request.mock.mockImplementation(async () => Response.json({ lookup: {}, senses: {} }))
+  assert.deepEqual(await lookupSynonyms('zonk'), [])
+  assert.equal(request.mock.callCount(), 3)
 })

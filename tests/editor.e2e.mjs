@@ -434,3 +434,37 @@ await withBrowser(async (page, origin) => {
   assert.deepEqual(await members(), ['w0', 'w1'])
   console.log('A filtered drop reveals the new group, resolves its page, and retains both members in list view.')
 })
+
+await withBrowser(async (page, origin) => {
+  const library = text => ({
+    words: { a: { id: 'a', text, gloss: '释义', groupId: 'g', source: 'manual', meanings: [], addedAt: 1 } },
+    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+  })
+  await page.addInitScript(fixture => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(fixture))
+  }, library('previous'))
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('录入与管理词汇').click()
+  await button('搜索词库').click()
+  const search = page.getByRole('textbox', { name: '搜索关键词' })
+  await search.fill('previous')
+  await search.press('Enter')
+  const located = page.locator('[data-management-word=a][data-located]')
+  await located.waitFor()
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'new.json', library('replacement'))
+  await button('录入与管理词汇').click()
+  await page.locator('[data-management-word=a]').getByText('replacement').waitFor()
+  assert.equal(await located.count(), 0, 'a reused word ID must not acquire the previous library’s highlight')
+  await button('搜索词库').click()
+  assert.equal(await search.inputValue(), 'previous', 'the search text is a user preference')
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await button('今日学习').click()
+  await button('在词库中查看').click()
+  await located.getByText('replacement').waitFor()
+}, { pageOptions: { reducedMotion: 'reduce' } })
+console.log('Replacing the library discards pending locations and preserves the search field.')

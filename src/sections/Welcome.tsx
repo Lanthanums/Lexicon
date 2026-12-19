@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, BookmarkCheck, Refresh } from '@/components/ui/icons'
+import type { WordJump } from './navigation'
 import UnifiedEntry from './UnifiedEntry'
 import { useLibrary } from '@/store/libraryContext'
 import { useLearningTime } from '@/hooks/useLearningTime'
@@ -14,11 +15,11 @@ const ActivityChart = lazy(() => import('./ActivityChart'))
 
 export default function Welcome({
   onStartQuiz,
-  onLocateGroup,
+  onLocateWord,
   active = true,
 }: {
   onStartQuiz: () => void
-  onLocateGroup: (wordId: string) => void
+  onLocateWord: (request: WordJump) => void
   active?: boolean
 }) {
   const [historyReady, setHistoryReady] = useState(false)
@@ -38,7 +39,8 @@ export default function Welcome({
       if (idle !== undefined) cancelIdleCallback(idle)
     }
   }, [])
-  const { state } = useLibrary()
+  const { state, librarySignal } = useLibrary()
+  const locate = (id: string) => onLocateWord({ id, owner: librarySignal })
   const time = useLearningTime()
   const now = new Date(time)
   const today = dayKey(now)
@@ -93,7 +95,7 @@ export default function Welcome({
                 data-hint="在词库中查看"
                 aria-label="在词库中查看"
                 className="text-primary"
-                onClick={() => onLocateGroup(saved.id)}
+                onClick={() => locate(saved.id)}
               >
                 <BookmarkCheck />
               </button>
@@ -147,7 +149,7 @@ export default function Welcome({
             !local &&
             (daily.data ? (
               <UnifiedEntry
-                onLocateWord={onLocateGroup}
+                onLocateWord={locate}
                 visible={active}
                 knownInput={{ ...daily.data, source: 'api' }}
                 renderTrigger={(add, busy) => (
@@ -201,7 +203,7 @@ export default function Welcome({
         {historyReady ? <ActivityChart activity={state.activity} today={today} /> : historyLoading}
       </Suspense>
       <div className="today-actions">
-        <UnifiedEntry compact visible={active} onLocateWord={onLocateGroup} />
+        <UnifiedEntry compact visible={active} onLocateWord={locate} />
         <section>
           <h2>复习</h2>
           {counts && (

@@ -10,6 +10,12 @@ export const TABS = [
 ] as const
 export type TabId = (typeof TABS)[number]['id']
 
+/** A queued jump must not resolve a reused word ID after a library replacement. */
+export interface WordJump {
+  id: string
+  owner: AbortSignal
+}
+
 export const SETTINGS = {
   shape: { id: 'shape-settings-title', label: '形近词分组' },
   synonym: { id: 'synonym-settings-title', label: '近义词候选' },

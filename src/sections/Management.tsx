@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { LayoutGrid, List, Pencil, Plus, Refresh, Search, LibraryBig, Unlink } from '@/components/ui/icons'
 import { toast } from 'sonner'
 import { notifyManagementChange } from './managementFeedback'
-import { preferredScrollBehavior } from '@/hooks/useReducedMotion'
+import { useManagementPage } from './useManagementPage'
+import type { WordJump } from './navigation'
 import { useRelationView } from '@/hooks/useRelationView'
 import { useLibrary } from '@/store/libraryContext'
 import { guideBoard, wrongDrop, type GuidePractice } from '@/sections/tutorial'
@@ -12,7 +13,6 @@ import {
   changeFilters,
   RELATION_FILTERS,
   managementOrder,
-  managementListing,
   membershipsOf,
   deriveManagementView,
   managementWords,
@@ -21,8 +21,6 @@ import {
   type ManagementFilters,
   type ManagementSort,
   type RelationFilter,
-  type ManagementPageRequest,
-  type WordLocation,
 } from '@/lib/managementView'
 import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import { needsDefinitionRetry } from '@/platform/dictionary'
@@ -63,12 +61,11 @@ export default function Management({
 }: {
   practice?: GuidePractice
   active?: boolean
-  locateRequest?: { id: string } | null
+  locateRequest?: WordJump | null
 }) {
   const { state, getCurrentState, managementTransaction, librarySignal } = useLibrary()
   const guideTask = practice?.id
   const board = practice?.screen === 'board' ? practice : undefined
-  const editHintShown = useRef(false)
   const [choosing, setChoosing] = useState(false)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -121,40 +118,9 @@ export default function Management({
 
   const [filters, setFilters] = useState<ManagementFilters>([])
   const [{ view, sort, options }, setOrder] = useState(() => managementOrder())
-  const [request, requestPage] = useState<ManagementPageRequest>(0)
   const [editor, setEditor] = useState<EditorRequest | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const closeSearch = useCallback(() => setSearchOpen(false), [])
-  const [locate, setLocate] = useState<WordLocation | null>(null)
-  useEffect(() => {
-    if (!active || !locate) return
-    // Measure after the page change and the masonry layout. Highlight exactly
-    // the same occurrence we scroll to, even if a word has several relations.
-    const scroll = window.setTimeout(() => {
-      const { id, group } = locate
-      const selector = `[data-management-word="${CSS.escape(id)}"]`
-      const preferred =
-        group &&
-        surfaceRef.current?.querySelector(
-          `[data-card-kind="${group.kind}"][data-card-id="${CSS.escape(group.id)}"] ${selector}`,
-        )
-      const row = preferred || surfaceRef.current?.querySelector(selector)
-      if (row?.getClientRects().length) {
-        row.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' })
-      }
-    }, 80)
-    const clear = window.setTimeout(() => setLocate(null), 2280)
-    return () => {
-      window.clearTimeout(scroll)
-      window.clearTimeout(clear)
-    }
-  }, [active, locate])
-  const [editHint, setEditHint] = useState<string | null>(null)
-  useEffect(() => {
-    if (!editHint) return
-    const timer = window.setTimeout(() => setEditHint(null), 5000)
-    return () => window.clearTimeout(timer)
-  }, [editHint])
   const model = useRelationView(state, deriveManagementView)
   const cards = useMemo(() => sortManagementCards(model.cards, sort, filters), [model.cards, sort, filters])
   const rows = useMemo(
@@ -164,12 +130,12 @@ export default function Management({
         : ({ view, items: managementWords(cards, sort) } as const),
     [view, cards, sort],
   )
-  const listing = useMemo(() => managementListing(rows, request), [rows, request])
-  // Resolve a location once. Later edits should only clamp the page, never replay a jump.
-  if (listing.page !== request) {
-    requestPage(listing.page)
-    if (listing.locate) setLocate(listing.locate)
-  }
+  const { listing, requestPage, locationProps, revealGroup, editHint, changePage } = useManagementPage(
+    rows,
+    active,
+    librarySignal,
+  )
+
   function orderBy(nextView: typeof view, requested: string = sort) {
     setOrder(managementOrder(nextView, requested))
     requestPage(0)
@@ -188,16 +154,17 @@ export default function Management({
       closeSearch()
       resumeInput()
     },
-    [resumeInput, closeSearch],
+    [resumeInput, closeSearch, requestPage],
   )
   useEffect(() => {
-    if (!active || !locateRequest || handledLocate.current === locateRequest) return
+    if (!active || locateRequest?.owner !== librarySignal || handledLocate.current === locateRequest) return
     const frame = requestAnimationFrame(() => {
+      if (librarySignal.aborted) return
       handledLocate.current = locateRequest
       locateWord(locateRequest.id)
     })
     return () => cancelAnimationFrame(frame)
-  }, [active, locateRequest, locateWord])
+  }, [active, librarySignal, locateRequest, locateWord])
   const notifyUndo = useCallback(
     (title: string, undo: () => void) => {
       if (guideTask) return
@@ -297,16 +264,8 @@ export default function Management({
         const { value: result, undo } = managementTransaction((draft) =>
           mergeGroups(draft, source, target, kind),
         )
-        const resultKey = key(result)
-        const nextFilters = changeFilters(filters, kind, 'reveal')
-        if (nextFilters !== filters) setFilters(nextFilters)
-        if (view === 'cards') {
-          requestPage({ group: result, fallback: listing.page })
-          if (!editHintShown.current) {
-            editHintShown.current = true
-            setEditHint(resultKey)
-          }
-        }
+        setFilters((current) => changeFilters(current, kind, 'reveal'))
+        revealGroup(result)
         notifyUndo(
           plan.action === 'join' || plan.action === 'extend'
             ? `已加入${RELATION_LABELS[kind]}`
@@ -345,10 +304,9 @@ export default function Management({
     const ref: GroupRef = card ? { kind: card.kind, id: card.id } : { kind: 'isolated', id: word.id }
     const item: DragItem = { ref, wordId: word.id }
     const relation = model.relations[word.id]
-    const located = locate?.id === word.id && (!card || (locate.group && sameGroup(locate.group, card)))
     return (
       <div
-        data-located={located || undefined}
+        {...locationProps(word.id, card)}
         data-management-word={word.id}
         data-drag-word={word.id}
         draggable={!board || word.id === board.dragWord || (!board.dragWord && card?.id === board.from)}
@@ -395,7 +353,7 @@ export default function Management({
   }
   function renderCard(card: ManagementCard) {
     const ref: GroupRef = { kind: card.kind, id: card.id }
-    const hint = editHint === key(ref),
+    const hint = !!editHint && sameGroup(editHint, ref),
       isSource = drag && !drag.wordId && sameGroup(drag.ref, ref)
     const title = card.heading
     return (
@@ -668,14 +626,7 @@ export default function Management({
           </div>,
           document.body,
         )}
-      <PageControls
-        page={listing.page}
-        pages={listing.pages}
-        onChange={(next) => {
-          requestPage(next)
-          window.scrollTo({ top: 0, behavior: preferredScrollBehavior() })
-        }}
-      />
+      <PageControls page={listing.page} pages={listing.pages} onChange={changePage} />
       <LibrarySearch
         open={searchOpen}
         onClose={closeSearch}

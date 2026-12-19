@@ -7,7 +7,7 @@ import { createEntrySession, EntrySessionContext } from '@/sections/entrySession
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import Welcome from '@/sections/Welcome'
 import { markTourDone, tourDone } from '@/platform/preferences'
-import { SETTINGS, TABS, type SettingsSection, type TabId } from '@/sections/navigation'
+import { SETTINGS, TABS, type SettingsSection, type TabId, type WordJump } from '@/sections/navigation'
 
 const GuidedTour = lazy(() => import('@/sections/GuidedTour'))
 const Management = lazy(() => import('@/sections/Management'))
@@ -62,7 +62,7 @@ export default function Home() {
   }, [])
   const [tab, setTab] = useState<TabId>('today')
   const [visited, setVisited] = useState<Set<TabId>>(new Set(['today']))
-  const [locateRequest, setLocateRequest] = useState<{ id: string } | null>(null)
+  const [locateRequest, setLocateRequest] = useState<WordJump | null>(null)
   const [autoStartKey, setAutoStartKey] = useState(0)
   const [tourOpen, setTourOpen] = useState(() => !tourDone())
   const [entrySession] = useState(createEntrySession)
@@ -74,7 +74,7 @@ export default function Home() {
     navigate('settings')
   }
   function startQuiz() { setAutoStartKey(Date.now()); navigate('quiz') }
-  function locate(id: string) { setLocateRequest({ id }); navigate('manage') }
+  function locate(request: WordJump) { setLocateRequest(request); navigate('manage') }
   return (
     <EntrySessionContext.Provider value={entrySession}>
     <div className="min-h-svh">
@@ -90,7 +90,7 @@ export default function Home() {
       <main className="shell workspace">
         <Suspense fallback={<div role="status" className="p-10 text-sm text-muted-foreground">正在打开学习空间…</div>}>
           {visited.has('today') && <section data-page hidden={tab !== 'today'} aria-label="今日学习内容">
-            <Welcome active={tab === 'today'} onStartQuiz={startQuiz} onLocateGroup={locate} />
+            <Welcome active={tab === 'today'} onStartQuiz={startQuiz} onLocateWord={locate} />
           </section>}
           {visited.has('manage') && (
             <section data-page hidden={tab !== 'manage'}>

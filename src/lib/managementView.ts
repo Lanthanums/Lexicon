@@ -121,11 +121,12 @@ export function managementWords(cards: ManagementCard[], sort: ManagementSort): 
   })
 }
 
+export type ManagementRows =
+  | { view: 'cards'; items: ManagementCard[] }
+  | { view: 'list'; items: WordSnapshot[] }
+
 /** Resolve a one-shot location against the same ordered rows used to render the page. */
-export function managementListing(
-  rows: { view: 'cards'; items: ManagementCard[] } | { view: 'list'; items: WordSnapshot[] },
-  request: ManagementPageRequest,
-) {
+export function managementListing(rows: ManagementRows, request: ManagementPageRequest) {
   let page: number
   let locate: WordLocation | undefined
   if (typeof request === 'number') page = request

@@ -153,7 +153,7 @@ function createSnapshotStore(profile) {
     finishBeforeImport: request => enqueueRecovery(() => finishBeforeImport(request)),
     settled: () => Promise.all([settled, recoveryWrites]),
     load: () => readOptional(latest, 'utf8'),
-    loadBeforeImport: () => readOptional(recovery, 'utf8').catch(() => null),
+    loadBeforeImport: () => readOptional(recovery, 'utf8'),
     async hasBeforeImport() {
       try { await fs.access(recovery); return true } catch { return false }
     },

@@ -18,6 +18,12 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
     case 'imported':
       toast.success(restoring ? '词库已恢复' : '备份已导入')
       break
+    case 'read-failed':
+      toast.error('无法读取导入前副本，当前词库未更改')
+      break
+    case 'missing':
+      toast.info('未找到导入前副本，当前词库未更改')
+      break
     case 'invalid':
       toast.error(restoring ? '副本校验失败，当前词库未更改' : '导入失败：文件格式不正确')
       break
@@ -74,7 +80,9 @@ export default function DataTransfer() {
   }
 
   async function replace(source: LibraryImport) {
-    notifyLibraryImport(await replaceLibrary(source), source.operation)
+    const result = await replaceLibrary(source)
+    if (result === 'missing') setAvailable(false)
+    notifyLibraryImport(result, source.operation)
   }
 
   return (

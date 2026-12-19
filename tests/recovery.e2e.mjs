@@ -541,3 +541,33 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.evaluate(() => window.saves.length), 2)
 })
 console.log('A late failure cannot report a newer completed save as lost or trigger a duplicate write.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    let attempt = 0
+    window.lexicon = {
+      setTheme: async () => {}, loadSnapshot: async () => null, saveSnapshot: async () => {},
+      hasBeforeImport: async () => true,
+      loadBeforeImport: async () => {
+        if (++attempt === 1) throw Error('Synthetic read failure')
+        return attempt === 2 ? '{invalid' : null
+      },
+    }
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('设置与备份').click()
+  const restore = button('恢复导入前副本')
+  for (const message of [
+    '无法读取导入前副本，当前词库未更改',
+    '副本校验失败，当前词库未更改',
+    '未找到导入前副本，当前词库未更改',
+  ]) {
+    await restore.click()
+    await button('确认恢复').click()
+    await page.getByText(message, { exact: true }).waitFor()
+  }
+  assert.equal(await restore.isDisabled(), true)
+})
+console.log('Recovery distinguishes inaccessible, malformed and missing copies and allows a read retry.')

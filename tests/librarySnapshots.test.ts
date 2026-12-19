@@ -155,3 +155,11 @@ test('an inaccessible copy never authorizes a startup overwrite, even when the o
   const blocked = createLibrarySnapshots(() => { throw Error('access denied') }, () => files)
   assert.equal((await blocked.load()).readIssue, 'unreadable')
 })
+
+test('a blocked browser recovery slot can still use a desktop copy but cannot confirm absence alone', async () => {
+  const { files, data } = fixture(null)
+  const blocked = createLibrarySnapshots(() => { throw Error('storage blocked') }, () => files)
+  await assert.rejects(blocked.loadBeforeImport(), /无法读取恢复副本/)
+  data.set('disk-before-import', rawAt(10))
+  assert.equal(await blocked.loadBeforeImport(), rawAt(10))
+})

@@ -9,7 +9,7 @@ import type { LibrarySnapshot, LibraryState, Settings } from '@/types'
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult =
   | 'imported' | 'invalid' | 'too-large' | 'busy' | 'draft-open' | 'stale'
-  | 'recovery-failed' | 'rollback-failed'
+  | 'missing' | 'read-failed' | 'recovery-failed' | 'rollback-failed'
 
 interface Recovery {
   importFits(state: LibrarySnapshot): boolean
@@ -146,9 +146,10 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       const before = current
       const stillCurrent = () => current === before && !openDrafts.size
       const interruption = () => openDrafts.size ? 'draft-open' as const : 'stale' as const
-      const json = source.operation === 'import' ? source.text : await recovery.loadBeforeImport()
+      const json = source.operation === 'import' ? source.text : await recovery.loadBeforeImport().catch(() => undefined)
       if (!stillCurrent()) return interruption()
-      if (!json) return 'invalid'
+      if (json === undefined) return 'read-failed'
+      if (json === null) return 'missing'
       let parsed: LibraryState
       try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
       if (!recovery.importFits(parsed)) return 'too-large'

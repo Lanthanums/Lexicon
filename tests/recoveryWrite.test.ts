@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -70,4 +70,29 @@ test('rollback is scoped to one pending write and never removes an externally ch
   await store.finishBeforeImport({ ticket: accepted, keep: true })
   await assert.rejects(store.finishBeforeImport({ ticket: accepted, keep: false }), /失效/)
   assert.equal(await store.loadBeforeImport(), raw)
+})
+
+test('recovery distinguishes missing, unreadable and malformed files without replacing the library', async t => {
+  const profile = await mkdtemp(path.join(tmpdir(), 'lexicon-recovery-read-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  const store = createSnapshotStore(profile)
+  let mirror: string | null = null
+  const snapshots = createLibrarySnapshots(() => ({
+    getItem: () => mirror,
+    setItem: () => assert.fail('must not replace the recovery copy'),
+    removeItem: () => assert.fail('must not drop the recovery copy'),
+  }), () => store)
+  const { actions } = createLibrarySession(emptyLibrary(), {
+    undone: () => assert.fail(), undoFailed: () => assert.fail(), applied: () => assert.fail(),
+  }, snapshots)
+  const initial = actions.getCurrentState()
+  const restore = () => actions.replaceLibrary({ operation: 'restore' })
+  assert.equal(await restore(), 'missing')
+  await mkdir(path.join(profile, 'backups', 'before-import-latest.json'), { recursive: true })
+  await assert.rejects(store.loadBeforeImport(), { message: '无法读取词库文件' })
+  assert.equal(await restore(), 'read-failed')
+  mirror = '{invalid'
+  assert.equal(await restore(), 'invalid')
+  assert.equal(actions.getCurrentState(), initial)
+  assert.deepEqual(await readdir(path.join(profile, 'backups')), ['before-import-latest.json'])
 })

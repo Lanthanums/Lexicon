@@ -6,7 +6,7 @@ interface Window {
     hasBeforeImport(): Promise<boolean>
     loadBeforeImport(): Promise<string | null>
     loadSnapshot(): Promise<string | null>
-    setTheme(theme: 'system' | 'light' | 'dark'): Promise<void>
+    setTheme(theme: import('./platform/preferences').Appearance): Promise<void>
     openDataFolder(): Promise<string>
   }
 }

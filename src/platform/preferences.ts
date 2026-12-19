@@ -1,7 +1,19 @@
 import { getDesktopBridge } from './desktop'
 
-export type Appearance = 'system' | 'light' | 'dark'
-const KEY = 'lexicon-appearance'
+// Optional view preferences use the existing browser keys, independently of library backups.
+const GUIDE_KEY = 'lexicon-guide-v3'
+
+export function tourDone() {
+  try { return !!localStorage.getItem(GUIDE_KEY) } catch { return true }
+}
+
+export function markTourDone(completed: boolean) {
+  try { localStorage.setItem(GUIDE_KEY, completed ? 'complete' : 'dismissed') } catch { /* optional preference */ }
+}
+
+export const APPEARANCES = ['system', 'light', 'dark'] as const
+export type Appearance = (typeof APPEARANCES)[number]
+const APPEARANCE_KEY = 'lexicon-appearance'
 const EVENT = 'lexicon-appearance-change'
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 const selections = {
@@ -15,8 +27,8 @@ const selections = {
 
 function preference(): Appearance {
   try {
-    const value = localStorage.getItem(KEY)
-    if (value === 'light' || value === 'dark') return value
+    const value = localStorage.getItem(APPEARANCE_KEY)
+    return APPEARANCES.find(mode => mode === value) ?? 'system'
   } catch { /* System appearance is also available without storage. */ }
   return 'system'
 }
@@ -50,7 +62,7 @@ export function initializeAppearance() {
 }
 
 export function setAppearance(value: Appearance): boolean {
-  try { localStorage.setItem(KEY, value) } catch { return false }
+  try { localStorage.setItem(APPEARANCE_KEY, value) } catch { return false }
   window.dispatchEvent(new Event(EVENT))
   return true
 }

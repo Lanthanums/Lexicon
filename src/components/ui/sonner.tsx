@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { Toaster as Sonner } from 'sonner'
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, X } from '@/components/ui/icons'
-import { getAppearance, subscribeAppearance } from '@/platform/appearance'
+import { getAppearance, subscribeAppearance } from '@/platform/preferences'
 import './notifications.css'
 
 export function Toaster() {

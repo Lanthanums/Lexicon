@@ -1,3 +1,4 @@
+import { SETTINGS } from './navigation'
 import { memo, useState } from 'react'
 import { toast } from 'sonner'
 import { BookOpen } from '@/components/ui/icons'
@@ -92,7 +93,7 @@ export default memo(function DictionarySettings() {
       data-guide="dictionary" className="settings-card"
       style={{ transitionDelay: '120ms' }}
     >
-      <h3 id="dictionary-title" className="settings-title"><BookOpen size={18} />在线词典</h3>
+      <h3 id={SETTINGS.dictionary.id} className="settings-title"><BookOpen size={18} />{SETTINGS.dictionary.label}</h3>
 
       <ul className="mt-4 space-y-2">
         {providers.map((p) => {

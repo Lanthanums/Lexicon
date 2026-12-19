@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import './index.css'
 import './workspace.css'
-import { initializeAppearance } from '@/platform/appearance'
+import { initializeAppearance } from '@/platform/preferences'
 
 import { startup } from '@/platform/startup'
 

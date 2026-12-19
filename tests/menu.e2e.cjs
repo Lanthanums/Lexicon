@@ -51,10 +51,21 @@ async function run() {
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-appearance')), 'light')
-    await trigger.click()
-    await page.locator('[data-parent="1"]').click()
-    await settings.getByText('在线词典').click()
-    await page.waitForFunction(() => document.activeElement.id === 'dictionary-title')
+    for (const [label, id] of [
+      ['在线词典', 'dictionary-title'], ['在线词典', 'dictionary-title'],
+      ['形近词分组', 'shape-settings-title'], ['近义词候选', 'synonym-settings-title'],
+      ['数据与备份', 'backup-title'],
+    ]) {
+      await trigger.click()
+      if (id === 'backup-title') await page.getByRole('menuitem', { name: label, exact: true }).click()
+      else {
+        await page.locator('[data-parent="1"]').click()
+        await settings.getByText(label, { exact: true }).click()
+      }
+      await page.waitForFunction(target => document.activeElement?.id === target, id)
+      assert.equal(await page.getByRole('heading', { name: label, exact: true }).count(), 1)
+    }
+    assert.equal(await page.getByRole('button', { name: /^浅色 / }).getAttribute('aria-pressed'), 'true')
     assert.deepEqual(errors, [])
     console.log('Flyout delays, diagonal traversal, keyboard navigation, theme and settings jump passed.')
   } finally {

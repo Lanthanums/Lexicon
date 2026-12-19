@@ -242,3 +242,26 @@ await withBrowser(async (page, origin) => {
   ]), ['{corrupt', '{corrupt'])
 })
 console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, group editing, toast undo, search pagination, theme persistence and unreadable mirror recovery passed.')
+
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    for (const method of ['getItem', 'setItem']) {
+      const original = Storage.prototype[method]
+      Storage.prototype[method] = function (key, ...args) {
+        if (key === 'lexicon-appearance' || key === 'lexicon-guide-v3') throw new DOMException('blocked', 'SecurityError')
+        return original.call(this, key, ...args)
+      }
+    }
+  })
+  await page.goto(origin)
+  await page.getByRole('button', { name: '设置与备份' }).click()
+  assert.equal(await page.getByRole('button', { name: '退出教学' }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^跟随系统 / }).getAttribute('aria-pressed'), 'true')
+  await page.getByRole('button', { name: /^浅色 / }).click()
+  await page.getByText('外观设置未保存，请检查设备存储', { exact: true }).waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('dark')))
+  await page.getByRole('button', { name: '互动使用教学' }).click()
+  await page.getByRole('button', { name: '退出教学' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+}, { pageOptions: { colorScheme: 'dark' } })
+console.log('Blocked optional preferences preserve system appearance and manual guide access.')

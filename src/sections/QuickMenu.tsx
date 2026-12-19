@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { MoreH, ChevronLeft, Check, Sun, Settings, Database, HelpCircle } from '@/components/ui/icons'
-import { getAppearance, setAppearance, subscribeAppearance } from '@/platform/appearance'
+import { getAppearance, setAppearance, subscribeAppearance } from '@/platform/preferences'
+import { APPEARANCE_CHOICES, SETTINGS, type SettingsSection } from './navigation'
 import { toast } from 'sonner'
 
 type Point = { x: number; y: number }
@@ -16,7 +17,7 @@ function inCorridor(origin: Point, p: Point, panel: DOMRect) {
 }
 
 export default function QuickMenu({ onSettings, onGuide }: {
-  onSettings: (id: string) => void
+  onSettings: (section: SettingsSection) => void
   onGuide: () => void
 }) {
   const { appearance } = useSyncExternalStore(subscribeAppearance, getAppearance)
@@ -29,16 +30,13 @@ export default function QuickMenu({ onSettings, onGuide }: {
   const origin = useRef<Point | null>(null)
   const pending = useRef<number | null>(null)
   const items = [
-    { label: '外观', icon: Sun, children: (['system','light','dark'] as const).map((value,i) => ({
-      label: ['跟随系统','浅色','深色'][i], checked: appearance === value,
+    { label: '外观', icon: Sun, children: APPEARANCE_CHOICES.map(({ value, label }) => ({
+      label, checked: appearance === value,
       action: () => { if (!setAppearance(value)) toast.error('外观设置未保存') },
     })) },
-    { label: '词库设置', icon: Settings, children: [
-      { label: '形近词分组', action: () => onSettings('shape-settings-title') },
-      { label: '近义词候选', action: () => onSettings('synonym-settings-title') },
-      { label: '在线词典', action: () => onSettings('dictionary-title') },
-    ] },
-    { label: '数据与备份', icon: Database, action: () => onSettings('backup-title') },
+    { label: '词库设置', icon: Settings, children: [SETTINGS.shape, SETTINGS.synonym, SETTINGS.dictionary]
+      .map(section => ({ label: section.label, action: () => onSettings(section) })) },
+    { label: SETTINGS.backup.label, icon: Database, action: () => onSettings(SETTINGS.backup) },
     { label: '互动使用教学', icon: HelpCircle, action: onGuide },
   ]
 

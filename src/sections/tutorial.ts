@@ -1,9 +1,6 @@
 import { emptyLibrary } from '@/lib/libraryDefaults'
 import type { LibraryState } from '@/types'
 
-const KEY = 'lexicon-guide-v3'
-export function tourDone() { try { return !!localStorage.getItem(KEY) } catch { return true } }
-export function markTourDone(completed = true) { try { localStorage.setItem(KEY, completed ? 'complete' : 'dismissed') } catch { /* optional preference */ } }
 export const LESSONS = [
   { id: 'word', title: '单词分组', goal: '将 scout 加入形近组', instruction: '拖动 scout 至 stout 词卡左侧的「形近组」区域。', hint: '也可点击 scout，再选择「形近组」。' },
   { id: 'card', title: '合并词组', goal: '将两个词组合并为自定义组', instruction: '按住 adapt 词卡顶部的空白区域，拖动至 accept 词卡右侧的「自定义组」。', hint: '也可以点击 adapt 词卡顶部，然后选择「自定义组」。' },

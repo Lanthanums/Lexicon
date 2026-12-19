@@ -1,3 +1,4 @@
+import { SETTINGS, type SettingsSection } from './navigation'
 import { learningProgress } from '@/lib/learn'
 import { matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
@@ -129,7 +130,7 @@ export default function Settings({
   onReplayTour, destination,
 }: {
   onReplayTour?: () => void
-  destination?: { id: string } | null
+  destination?: SettingsSection | null
 }) {
   const { state, setThreshold, recluster } = useLibrary()
   useEffect(() => {
@@ -189,9 +190,9 @@ export default function Settings({
   return (
     <div className="settings-layout">
       <Appearance />
-      <section className="settings-card" aria-labelledby="shape-settings-title">
+      <section className="settings-card" aria-labelledby={SETTINGS.shape.id}>
         <div className="settings-row">
-          <div><h3 id="shape-settings-title" className="settings-title"><LibraryBig size={18} />形近词分组</h3>
+          <div><h3 id={SETTINGS.shape.id} className="settings-title"><LibraryBig size={18} />{SETTINGS.shape.label}</h3>
           </div>
           <div className="settings-control space-y-3">
             <div className="flex items-baseline justify-between"><Label id="threshold-label" data-hint={fuzzyLabel(shown)}>匹配阈值</Label><span className="text-base font-medium tabular-nums">{shown.toFixed(2)}</span></div>

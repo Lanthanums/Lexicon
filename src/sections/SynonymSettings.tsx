@@ -1,3 +1,4 @@
+import { SETTINGS } from './navigation'
 import { WORDNET_LABEL } from '@/lib/wordnet'
 import { DEFAULT_SYNONYM_MODE, SYNONYM_KEY_LIMIT } from '@/lib/libraryDefaults'
 import { useState } from 'react'
@@ -12,9 +13,9 @@ export default function SynonymSettings() {
   const { state, updateSynonymSettings } = useLibrary()
   const mode = state.settings.synonymMode ?? DEFAULT_SYNONYM_MODE
   const [key, setKey] = useState(state.settings.synonymApiKey ?? '')
-  return <section className="settings-card" aria-labelledby="synonym-settings-title">
+  return <section className="settings-card" aria-labelledby={SETTINGS.synonym.id}>
     <div className="settings-row">
-      <div><h3 id="synonym-settings-title" className="settings-title"><Layers3 size={18} />近义词候选</h3></div>
+      <div><h3 id={SETTINGS.synonym.id} className="settings-title"><Layers3 size={18} />{SETTINGS.synonym.label}</h3></div>
       <div className="settings-control settings-control-select">
         {/* Two choices read better as a segmented control than as a native dropdown. */}
         <div role="radiogroup" aria-label="近义词模式" className="inline-flex shrink-0 rounded-lg border bg-background p-1">

@@ -1,3 +1,4 @@
+import { SETTINGS } from './navigation'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { toast } from 'sonner'
 import {
@@ -73,7 +74,7 @@ export default function DataTransfer() {
 
   return (
     <div data-guide="backup" className="settings-card" style={{ transitionDelay: '180ms' }}>
-      <h3 id="backup-title" className="settings-title"><Database size={18} />数据与备份</h3>
+      <h3 id={SETTINGS.backup.id} className="settings-title"><Database size={18} />{SETTINGS.backup.label}</h3>
       <div className="backup-top mt-5">
         <div className="backup-primary-actions flex flex-wrap gap-2">
           <Button variant="outline" className="pressable" onClick={() => downloadBackup(state, 'library')}>

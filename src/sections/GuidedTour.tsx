@@ -1,22 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, CalendarDays, Check, ChevronLeft, CircleCheckIcon, Layers3, LibraryBig, Link2, List, Refresh, Settings2, SlidersHorizontal, SquareCheckBig, X } from '@/components/ui/icons'
+import { ArrowRight, Check, ChevronLeft, CircleCheckIcon, Layers3, Link2, List, Refresh, SlidersHorizontal, X } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { LibraryProvider } from '@/store/library'
-import { createGuideLibrary, LESSONS, tourDone, type GuideTask } from './tutorial'
+import { createGuideLibrary, LESSONS, type GuideTask } from './tutorial'
+import { TABS } from './navigation'
+import { tourDone } from '@/platform/preferences'
 import GuideBook from './GuideBook'
 import GuideGesture from './GuideGesture'
 import './guided-tour.css'
 
 const Management = lazy(() => import('./Management'))
-const modules = [
-  [CalendarDays, '今日学习', '查看学习记录，开始复习'],
-  [LibraryBig, '词库', '录入单词，管理词组'],
-  [SquareCheckBig, '综合抽查', '选择考查方式、范围和题量'],
-  [Settings2, '设置', '配置词典，备份与恢复数据'],
-] as const
-const icons = [Link2, Layers3, List, SlidersHorizontal]
+const icons = { word: Link2, card: Layers3, sort: List, mastery: SlidersHorizontal } satisfies Record<GuideTask, typeof Link2>
 type Page = 'overview' | 'directory' | 'finish' | GuideTask
 
 function terms(text: string) {
@@ -137,17 +133,17 @@ export default function GuidedTour({ onFinish }: { onFinish: (completed: boolean
         <div className="guide-summary">
           <DialogTitle tabIndex={-1}>{finish ? allDone ? '已完成全部练习' : '练习记录' : '互动使用教学'}</DialogTitle>
           {finish
-            ? <DialogDescription>{allDone ? '示例词库已清除，个人词库未更改。' : `已完成 ${done.length} / 4 项练习。选择项目可继续练习。`}</DialogDescription>
+            ? <DialogDescription>{allDone ? '示例词库已清除，个人词库未更改。' : `已完成 ${done.length} / ${LESSONS.length} 项练习。选择项目可继续练习。`}</DialogDescription>
             : <div role="group" aria-label="教学内容" className="guide-switch">
               <button aria-pressed={overview} onClick={() => setPage('overview')}>功能概览</button>
               <button aria-pressed={!overview} onClick={() => setPage('directory')}>操作练习</button>
-              <DialogDescription className="sr-only">四项练习均使用临时示例词库。</DialogDescription>
+              <DialogDescription className="sr-only">{LESSONS.length} 项练习均使用临时示例词库。</DialogDescription>
             </div>}
           <div className="guide-directory" key={page}>
-            {overview ? modules.map(([Icon, name, description]) =>
-              <section key={name}><Icon/><div><h3>{name}</h3><p>{description}</p></div></section>
-            ) : LESSONS.map(({ id, title }, i) => {
-              const Icon = icons[i]
+            {overview ? TABS.map(({ id, icon: Icon, caption, description }) =>
+              <section key={id}><Icon/><div><h3>{caption}</h3><p>{description}</p></div></section>
+            ) : LESSONS.map(({ id, title }) => {
+              const Icon = icons[id]
               return <button key={id} onClick={() => setPage(id)}>
                 <Icon/><span>{title}</span>
                 {done.includes(id) ? <><Check/><span className="sr-only">已完成</span></> :
@@ -168,7 +164,7 @@ export default function GuidedTour({ onFinish }: { onFinish: (completed: boolean
       </div> : <div className="guide-lesson">
         <div className="guide-breadcrumb">
           <button onClick={() => setPage('directory')}><ChevronLeft/>练习目录</button>
-          <span>示例词库 · {index + 1} / 4</span>
+          <span>示例词库 · {index + 1} / {LESSONS.length}</span>
         </div>
         <nav className="guide-steps" aria-label="练习进度">
           {LESSONS.map(({ id, title }) => <button key={id} aria-current={id === page ? 'step' : undefined}

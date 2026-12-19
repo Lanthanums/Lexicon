@@ -1,24 +1,18 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, LibraryBig, Settings2, SquareCheckBig } from '@/components/ui/icons'
+import { BookOpen } from '@/components/ui/icons'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import QuickMenu from '@/sections/QuickMenu'
 import LearningNotice from '@/sections/LearningNotice'
 import { createEntrySession, EntrySessionContext } from '@/sections/entrySession'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import Welcome from '@/sections/Welcome'
-import { markTourDone, tourDone } from '@/sections/tutorial'
+import { markTourDone, tourDone } from '@/platform/preferences'
+import { SETTINGS, TABS, type SettingsSection, type TabId } from '@/sections/navigation'
 
 const GuidedTour = lazy(() => import('@/sections/GuidedTour'))
 const Management = lazy(() => import('@/sections/Management'))
 const Quiz = lazy(() => import('@/sections/Quiz'))
 const Settings = lazy(() => import('@/sections/Settings'))
-const TABS = [
-  { id: 'today', label: '今日学习', icon: CalendarDays },
-  { id: 'manage', label: '录入与管理词汇', icon: LibraryBig },
-  { id: 'quiz', label: '综合抽查', icon: SquareCheckBig },
-  { id: 'settings', label: '设置与备份', icon: Settings2 },
-] as const
-type TabId = (typeof TABS)[number]['id']
 
 function Navigation({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => void }) {
   const marker = useRef<HTMLSpanElement>(null)
@@ -40,11 +34,14 @@ function Navigation({ tab, onSelect }: { tab: TabId; onSelect: (id: TabId) => vo
   }, [tab, reduced])
 
   return <nav aria-label="主导航">
-    {TABS.map(t => <button key={t.id} data-guide={`nav-${t.id}`} onClick={() => onSelect(t.id)}
-      data-hint={t.label} aria-label={t.label} aria-current={tab === t.id ? 'page' : undefined}>
-      <t.icon /><span className="nav-label">{({today:'今日学习',manage:'词库',quiz:'综合抽查',settings:'设置'})[t.id]}</span>
-      {tab === t.id && <span aria-hidden="true" ref={marker} className="nav-marker" />}
-    </button>)}
+    {TABS.map(t => {
+      const label = 'label' in t ? t.label : t.caption
+      return <button key={t.id} data-guide={`nav-${t.id}`} onClick={() => onSelect(t.id)}
+        data-hint={label} aria-label={label} aria-current={tab === t.id ? 'page' : undefined}>
+        <t.icon /><span className="nav-label">{t.caption}</span>
+        {tab === t.id && <span aria-hidden="true" ref={marker} className="nav-marker" />}
+      </button>
+    })}
   </nav>
 }
 
@@ -69,8 +66,13 @@ export default function Home() {
   const [autoStartKey, setAutoStartKey] = useState(0)
   const [tourOpen, setTourOpen] = useState(() => !tourDone())
   const [entrySession] = useState(createEntrySession)
-  const [destination, setDestination] = useState<{ id: string } | null>(null)
+  const [destination, setDestination] = useState<SettingsSection | null>(null)
   function navigate(id: TabId) { setVisited(prev => prev.has(id) ? prev : new Set([...prev, id])); setTab(id); if(id!==tab)window.scrollTo({top:0,behavior:'instant'}) }
+  function openSettings(section: SettingsSection) {
+    // Repeating the same shortcut must request focus again.
+    setDestination({ ...section })
+    navigate('settings')
+  }
   function startQuiz() { setAutoStartKey(Date.now()); navigate('quiz') }
   function locate(id: string) { setLocateRequest({ id }); navigate('manage') }
   return (
@@ -80,11 +82,11 @@ export default function Home() {
         <div className="shell topbar">
           <h1 data-hint={APP_VERSION_LABEL} data-app-version={APP_VERSION}><BookOpen className="brand-icon"/><span className="nav-label">Lexicon</span></h1>
           <Navigation tab={tab} onSelect={id => {setDestination(null); navigate(id)}} />
-          <QuickMenu onSettings={id => {setDestination({id});navigate('settings')}}
+          <QuickMenu onSettings={openSettings}
             onGuide={() => setTourOpen(true)} />
         </div>
       </header>
-      <LearningNotice onOpenSettings={() => {setDestination({id:'shape-settings-title'});navigate('settings')}} />
+      <LearningNotice onOpenSettings={() => openSettings(SETTINGS.shape)} />
       <main className="shell workspace">
         <Suspense fallback={<div role="status" className="p-10 text-sm text-muted-foreground">正在打开学习空间…</div>}>
           {visited.has('today') && <section data-page hidden={tab !== 'today'} aria-label="今日学习内容">

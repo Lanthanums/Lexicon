@@ -130,6 +130,8 @@ async function launch() {
   assert.equal(await page.getByRole('button', { name: /跟随系统 随设备/ }).getAttribute('aria-pressed'), 'true')
   assert.equal(await page.getByText(/从旧版|迁移助手/).count(), 0)
   assert.equal(await page.evaluate(() => 'migrateLegacy' in window.lexicon), false)
+  await assert.rejects(page.evaluate(() => window.lexicon.setTheme('invalid')), /Unknown appearance/)
+  assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'system')
   check('Defaults to system appearance; legacy UI and preload capability removed')
   await page.emulateMedia({ colorScheme: 'dark' }); await dark(true)
   check('System colour scheme changes update the open page without reload')

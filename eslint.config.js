@@ -39,8 +39,16 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}', 'src/platform/dictionary/**/*.ts', 'src/platform/{dailyWord,dictionary,synonyms}.ts'],
+    files: ['src/*.{ts,tsx}', 'src/{pages,sections,components,hooks,store}/**/*.{ts,tsx}'],
     ignores: ['src/store/librarySession.ts'],
+    rules: {
+      'no-restricted-globals': ['error', {
+        globals: ['fetch', 'localStorage', 'sessionStorage'], checkGlobalObject: true,
+      }],
+    },
+  },
+  {
+    files: ['src/platform/dictionary/**/*.ts', 'src/platform/{dailyWord,dictionary,synonyms}.ts'],
     rules: { 'no-restricted-globals': ['error', { globals: ['fetch'], checkGlobalObject: true }] },
   },
   {

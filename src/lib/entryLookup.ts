@@ -1,4 +1,4 @@
-import type { DictProviderConfig, LibraryState, LookupResult, Word } from '../types'
+import type { LibraryState, LookupResult, Word } from '../types'
 import { createEntryPrefetch, type EntryEvidence } from './entryPlan'
 import { indexEntryWords, parseEntries } from './entryText'
 import { dayKey } from './localCalendar'
@@ -20,7 +20,7 @@ export interface EntryBatch {
 interface LookupOptions {
   signal: AbortSignal
   evidence: EntryEvidence
-  lookup: (text: string, signal: AbortSignal, providers: DictProviderConfig[], onFallback: () => void) => Promise<LookupResult>
+  lookup: (text: string, signal: AbortSignal, onFallback: () => void) => Promise<LookupResult>
   report: (current: number, total: number, text: string, fallback: boolean) => void
 }
 
@@ -62,7 +62,7 @@ export function createEntryLookup(source: string | EntryInput, state: LibrarySta
         latest = item.text
         progress()
         try {
-          const result = await lookup(item.text, signal, state.settings.dictProviders, onFallback)
+          const result = await lookup(item.text, signal, onFallback)
           const gloss = result.gloss.trim()
           if (gloss && gloss.toLowerCase() !== item.text) item.input = { ...result, text: item.text, source: 'api' }
         } catch { /* Unresolved definitions are offered for manual entry. */ }

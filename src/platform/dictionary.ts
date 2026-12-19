@@ -48,15 +48,15 @@ async function runProvider(
 
 async function lookupWithProviders(
   raw: string,
-  signal?: AbortSignal,
-  providers?: DictProviderConfig[],
+  signal: AbortSignal,
+  providers: DictProviderConfig[],
   accept: (result: LookupResult) => boolean = () => true,
   onYoudaoFallback?: () => void,
 ): Promise<LookupResult> {
-  signal?.throwIfAborted()
+  signal.throwIfAborted()
   const text = raw.trim().toLowerCase()
   if (!text) throw new WordNotFoundError(raw)
-  const chain = (providers ?? DEFAULT_CHAIN).filter(p => p.enabled)
+  const chain = providers.filter(p => p.enabled)
   let sawMiss = false
   let sawError = false
   let needsVerifiedBackup = false
@@ -69,15 +69,15 @@ async function lookupWithProviders(
     // one retry for the fast primary provider — transient hiccups are common
     const attempts = p.id === YOUDAO_WEB.configured.id ? 2 : 1
     for (let i = 0; i < attempts; i++) {
-      signal?.throwIfAborted()
+      signal.throwIfAborted()
       try {
         const r = await runProvider(p, text, signal)
-        signal?.throwIfAborted()
+        signal.throwIfAborted()
         if (r && accept(r) && (!needsVerifiedBackup || isUsableBackup(r))) return r
         sawMiss = true // provider answered, but has no entry
         break
       } catch (e) {
-        signal?.throwIfAborted()
+        signal.throwIfAborted()
         if (e instanceof UnverifiedYoudaoEntry) {
           sawMiss = true
           needsVerifiedBackup = true
@@ -115,46 +115,40 @@ export function needsDefinitionRetry(word: Word): boolean {
   return word.source === 'api' && hasUnverifiedGloss(word)
 }
 
-export function retryDefinition(word: string, providers: DictProviderConfig[], signal?: AbortSignal) {
-  const backups = providers.filter(provider =>
-    provider.enabled && provider.id !== YOUDAO_WEB.configured.id && provider.id !== CREDENTIAL_DICTIONARIES.youdaoCloud.id)
-  addBuiltInBackup(backups)
-  return lookupWithProviders(word, signal, backups, isUsableBackup)
-}
-
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const CACHE_LIMIT = 500
 
-type CacheEntry = { at: number; result: LookupResult }
+/** Requests and cached entries share exactly one provider configuration and lifetime. */
+export function createDictionary(lifetime: AbortSignal, providers: DictProviderConfig[] = DEFAULT_CHAIN) {
+  const cache = new Map<string, { at: number; result: LookupResult }>()
+  const backups = providers.filter(provider =>
+    provider.enabled && provider.id !== YOUDAO_WEB.configured.id && provider.id !== CREDENTIAL_DICTIONARIES.youdaoCloud.id)
+  addBuiltInBackup(backups)
 
-/** One library and one active provider configuration share a bounded cache.
- * Credentials never form part of the per-word keys. Old requests can only fill their own map.
- */
-export function createDictionaryLookup(lifetime: AbortSignal) {
-  let configuration: string | undefined
-  let cache = new Map<string, CacheEntry>()
+  function activeSignal(signal?: AbortSignal) {
+    return signal ? AbortSignal.any([signal, lifetime]) : lifetime
+  }
 
-  return async function lookupWord(
-    raw: string, signal?: AbortSignal, providers?: DictProviderConfig[], onYoudaoFallback?: () => void,
-  ): Promise<LookupResult> {
-    const active = signal ? AbortSignal.any([signal, lifetime]) : lifetime
+  async function lookupWord(raw: string, signal?: AbortSignal, onYoudaoFallback?: () => void): Promise<LookupResult> {
+    const active = activeSignal(signal)
     active.throwIfAborted()
-    const next = JSON.stringify(providers)
-    if (configuration !== next) {
-      configuration = next
-      cache = new Map()
-    }
-    const entries = cache
     const key = raw.trim().toLowerCase()
-    const cached = entries.get(key)
+    const cached = cache.get(key)
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return structuredClone(cached.result)
-    if (cached) entries.delete(key)
+    if (cached) cache.delete(key)
     const result = await lookupWithProviders(raw, active, providers, undefined, onYoudaoFallback)
     active.throwIfAborted()
-    if (!entries.has(key) && entries.size >= CACHE_LIMIT) entries.delete(entries.keys().next().value!)
-    entries.set(key, { at: Date.now(), result })
+    if (!cache.has(key) && cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!)
+    cache.set(key, { at: Date.now(), result })
     return structuredClone(result)
   }
+
+  // Manual retries must bypass both the cached result and the unverified primary source.
+  function retryDefinition(word: string, signal?: AbortSignal) {
+    return lookupWithProviders(word, activeSignal(signal), backups, isUsableBackup)
+  }
+
+  return { lookupWord, retryDefinition }
 }
 
-export type DictionaryLookup = ReturnType<typeof createDictionaryLookup>
+export type Dictionary = ReturnType<typeof createDictionary>

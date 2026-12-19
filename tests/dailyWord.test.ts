@@ -38,12 +38,12 @@ test('daily lookup refreshes a damaged cache and only removes obsolete daily ent
   const dictionary = t.mock.fn(async () => definition)
   const load = createDailyWordSource(dictionary, () => cache)
   const signal = new AbortController().signal
-  const first = await load(today, [], signal)
+  const first = await load(today, signal)
   assert.equal(first?.wotd.word, 'Sample')
   assert.deepEqual(first?.data, definition)
   assert.equal(cache.getItem(yesterdayKey), null)
   assert.equal(cache.getItem('other-preference'), 'keep')
-  assert.deepEqual(await load(today, [], signal), first)
+  assert.deepEqual(await load(today, signal), first)
   assert.equal(request.mock.callCount(), 1)
   assert.equal(dictionary.mock.callCount(), 1)
 })
@@ -53,8 +53,8 @@ test('an explicit retry can enrich a cached English article without requesting i
   const request = t.mock.method(globalThis, 'fetch', async () => { throw Error('The article is already cached') })
   const load = createDailyWordSource(async () => definition, () => cache)
   const signal = new AbortController().signal
-  assert.equal((await load(today, [], signal))?.data, null)
-  assert.deepEqual((await load(today, [], signal, true))?.data, definition)
+  assert.equal((await load(today, signal))?.data, null)
+  assert.deepEqual((await load(today, signal, true))?.data, definition)
   assert.equal(request.mock.callCount(), 0)
 })
 
@@ -70,7 +70,7 @@ test('a cancelled daily request cannot overwrite the next day’s cache', { time
   }))
   const controller = new AbortController()
   const load = createDailyWordSource(dictionary, () => cache)
-  const pending = load(today, [], controller.signal)
+  const pending = load(today, controller.signal)
   await started
   assert.equal(dictionary.mock.callCount(), 1)
   controller.abort()

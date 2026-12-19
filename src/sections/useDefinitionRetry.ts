@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { replaceDefinition, StaleDefinition } from '@/lib/libraryEdits'
-import { retryDefinition } from '@/platform/dictionary'
 import { useLibrary } from '@/store/libraryContext'
 import type { Word } from '@/types'
 
 /** A word can appear in several cards or the list. They share one request and busy indicator. */
 export function useDefinitionRetry(notify: (title: string, undo: () => void) => void) {
-  const { state, dictionarySignal, managementTransaction } = useLibrary()
+  const { retryDefinition, dictionarySignal, managementTransaction } = useLibrary()
   const requests = useRef(new Map<string, AbortController>())
   const [retrying, setRetrying] = useState<string[]>([])
 
@@ -37,7 +36,7 @@ export function useDefinitionRetry(notify: (title: string, undo: () => void) => 
     pending.set(word.id, controller)
     setRetrying([...pending.keys()])
     try {
-      const result = await retryDefinition(word.text, state.settings.dictProviders, signal)
+      const result = await retryDefinition(word.text, signal)
       if (signal.aborted) return
       const { undo } = managementTransaction(draft => replaceDefinition(draft, word, result))
       notify(`「${word.text}」的释义已更新`, undo)

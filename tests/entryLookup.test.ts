@@ -38,8 +38,7 @@ test('four workers keep input order across missing, duplicate, failed and out-of
   const result = request.run({
     signal: new AbortController().signal, evidence,
     report: (...args) => progress.push(args),
-    lookup: async (text, _signal, providers, fallback) => {
-      assert.equal(providers, state.settings.dictProviders)
+    lookup: async (text, _signal, fallback) => {
       calls.push(text)
       if (text === 'one') await first
       if (text === 'two') fallback()
@@ -82,7 +81,7 @@ test('late results and fallback notifications after cancellation cannot start an
   const result = request.run({
     signal: controller.signal, report: () => reports++,
     evidence: { ...evidence, lookup: async () => { prefetched++; return [] } },
-    lookup: async (text, _signal, _providers, fallback) => {
+    lookup: async (text, _signal, fallback) => {
       requests++
       await Promise.resolve()
       fallback()

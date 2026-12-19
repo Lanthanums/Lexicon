@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react'
-import type { DictionaryLookup } from '@/platform/dictionary'
+import type { Dictionary } from '@/platform/dictionary'
 import type { LibraryApi } from './librarySession'
 
-type LibraryContextValue = LibraryApi & { lookupWord: DictionaryLookup }
+type LibraryContextValue = LibraryApi & Dictionary
 
 export const LibraryContext = createContext<LibraryContextValue | null>(null)
 

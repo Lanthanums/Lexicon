@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { ThresholdSuggestion } from '@/lib/learn'
-import { createDictionaryLookup } from '@/platform/dictionary'
+import { createDictionary } from '@/platform/dictionary'
 import { librarySnapshots } from '@/platform/librarySnapshots'
 import type { LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
@@ -82,7 +82,10 @@ export function LibraryProvider({ children, initialState, snapshotAt = 0, preser
     return () => worker?.terminate()
   }, [state.learning.addCount, state.learning.enabled, librarySignal, session])
 
-  const lookupWord = useMemo(() => createDictionaryLookup(dictionarySignal), [dictionarySignal])
-  const api = useMemo(() => ({ state, ...session.actions, lookupWord }), [state, session, lookupWord])
+  const dictionary = useMemo(
+    () => createDictionary(dictionarySignal, session.actions.getCurrentState().settings.dictProviders),
+    [session, dictionarySignal],
+  )
+  const api = useMemo(() => ({ state, ...session.actions, ...dictionary }), [state, session, dictionary])
   return <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
 }

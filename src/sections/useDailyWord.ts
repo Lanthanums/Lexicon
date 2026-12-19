@@ -8,7 +8,7 @@ type DailyChoice = DailyWordResult | { owner: AbortSignal; id?: string }
 type Selection = { day: string; intent: 'initial' | 'retry' | 'shuffle' }
 
 export function useDailyWord() {
-  const { state: { words, settings }, getCurrentState, librarySignal, lookupWord } = useLibrary()
+  const { state: { words }, getCurrentState, librarySignal, lookupWord } = useLibrary()
   const [selection, setSelection] = useState<Selection>(() => ({ day: dayKey(), intent: 'initial' }))
   const [choice, setChoice] = useState<DailyChoice>(() => ({
     owner: librarySignal, id: selectDailyWord(words, selection.day)?.id,
@@ -41,7 +41,7 @@ export function useDailyWord() {
   const refresh = useEffectEvent(async ({ day, intent }: Selection, stop: AbortSignal) => {
     const signal = AbortSignal.any([stop, librarySignal])
     const load = createDailyWordSource(lookupWord)
-    const result = await load(day, settings.dictProviders, signal, intent === 'retry')
+    const result = await load(day, signal, intent === 'retry')
     if (signal.aborted) return
     if (result) {
       setChoice(result)

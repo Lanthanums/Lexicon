@@ -37,7 +37,7 @@ export default function Quiz({
   const pool = useMemo(() => quizPool(state), [state])
 
   const [mode, setMode] = useState<QuizMode>('mixed')
-  const [scope, setScope] = useState<string>('all')
+  const [{ scope, owner }, selectScope] = useState({ scope: 'all', owner: librarySignal })
   const [count, setCount] = useState<string>('10')
   const [notice, setNotice] = useState('')
 
@@ -46,11 +46,21 @@ export default function Quiz({
   const scopes = useMemo(() => running ? [] : pool.scopeChoices(mode), [pool, mode, running])
   const availableCount = useMemo(() => pool.available(mode, scope), [pool, mode, scope])
 
-  if (round && round.owner !== librarySignal) {
-    setRound(null)
-    setNotice('词库已更换，请重新开始抽查。')
+  function setScope(value: string) {
+    selectScope({ scope: value, owner: librarySignal })
   }
-  if (!running && scope !== 'all' && !scopes.some(item => item.value === scope)) setScope('all')
+
+  function hasScope(value: string) {
+    return value === 'all' || scopes.some(item => item.value === value)
+  }
+
+  if (owner !== librarySignal) {
+    setScope('all')
+    setRound(null)
+    setNotice(round ? '词库已更换，请重新开始抽查。' : '')
+  } else if (!running && !hasScope(scope)) {
+    setScope('all')
+  }
 
   const advance = useCallback((record: AnswerRec) => {
     setRound(current => {
@@ -67,6 +77,11 @@ export default function Quiz({
   }
 
   function startRound(config: RoundConfig, history?: RoundHistory) {
+    // A continuation promises the original scope. Never broaden it after a group disappears.
+    if (history && !hasScope(config.scope)) {
+      setNotice('本轮的抽查范围已失效。可以重练错题，或返回设置重新选择。')
+      return
+    }
     const qs = pool.draw(config, history)
     if (!qs.length) {
       const prefix = history ? '下一轮' : ''

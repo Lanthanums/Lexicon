@@ -173,3 +173,64 @@ await withBrowser(async (page, origin) => {
   assert.equal((await stats()).a.wrong, 2)
 })
 console.log('Library replacement, spelling hints, wrong answers, automatic advance and retry credit passed.')
+
+await withBrowser(async (page, origin) => {
+  const ids = ['adapt', 'adept', 'apple']
+  const words = Object.fromEntries(ids.map((id, i) => [id, {
+    id, text: id, gloss: '词义' + i, meanings: [], groupId: i < 2 ? 'pair' : id, source: 'manual', addedAt: i + 1,
+  }]))
+  const fixture = {
+    words, stats: {},
+    groups: {
+      pair: { id: 'pair', wordIds: ids.slice(0, 2), manual: true, createdAt: 1 },
+      apple: { id: 'apple', wordIds: ['apple'], manual: false, createdAt: 1 },
+    },
+  }
+  await page.addInitScript(state => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+  }, fixture)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const quiz = button('综合抽查')
+  const scope = page.locator('#quiz-scope')
+  async function selectPair() {
+    await scope.click()
+    await page.getByRole('option', { name: /adapt \/ adept/ }).click()
+    assert.match(await scope.innerText(), /adapt \/ adept/)
+  }
+  await quiz.click()
+  await button('听义拼写 主动回忆').click()
+  await selectPair()
+  await button('开始抽查').click()
+  const input = page.getByLabel('拼写答案')
+  for (let i = 1; i <= 2; i++) {
+    await page.getByText('第 ' + i + ' 题', { exact: true }).waitFor()
+    const prompt = await page.locator('.quiz-prompt-text').innerText()
+    await input.fill(ids[Number(prompt.slice(-1))])
+    await input.press('Enter')
+  }
+  await page.getByText('本轮成绩').waitFor()
+  await button('录入与管理词汇').click()
+  await page.locator('[data-card-id=pair]').getByRole('button', { name: /^编辑 / }).click()
+  await button('解散关系组').click()
+  await page.locator('[data-slot=popover-content]').getByRole('button', { name: '解散关系组' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await quiz.click()
+  await button('再来一轮').click()
+  assert.equal(await input.count(), 0, 'dissolving a group must not silently expand the next draw to all words')
+  await page.getByRole('alert').filter({ hasText: '范围已失效' }).waitFor()
+  await button('返回').click()
+  assert.match(await scope.innerText(), /全部单词（3）/)
+
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'first.json', fixture)
+  await quiz.click()
+  await selectPair()
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'same-ids.json', fixture)
+  await quiz.click()
+  assert.match(await scope.innerText(), /全部单词（3）/)
+})
+console.log('A removed scope cannot expand the next draw. A replacement resets a selection even if the IDs match.')

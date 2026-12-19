@@ -20,10 +20,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - run: npm run check:architecture
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      - run: npm run verify
       - run: npm exec -- playwright install chromium
       - run: npm run test:browser
       - run: npm run test:wide

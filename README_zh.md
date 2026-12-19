@@ -86,8 +86,10 @@ npm run desktop:dist
 
 ## 验证
 
+`npm run verify` 依次运行架构检查、Lint、带类型检查的单测和生产构建。单独运行单测可用 `npm test`。
+
 ```sh
-npm test
+npm run verify
 npm run test:e2e
 npm run test:extreme
 ```

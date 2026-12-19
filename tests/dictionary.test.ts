@@ -48,7 +48,7 @@ test('rejects unrelated Youdao headwords and web-only translations, even with a 
 
   await assert.rejects(lookupWord('hydraulic', undefined, youdaoOnly), WordNotFoundError)
   await assert.rejects(lookupWord('locoism', undefined, youdaoOnly), WordNotFoundError)
-  assert.equal(fetchMock.mock.calls.filter(call => call.arguments[0].startsWith('/youdao/')).length, 2)
+  assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => typeof url === 'string' && url.startsWith('/youdao/')).length, 2)
 })
 
 test('backup keeps adjective and noun translations when the standalone translation is unavailable', async t => {

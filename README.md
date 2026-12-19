@@ -86,8 +86,10 @@ Generated packages are written to `release/`. The source checkout contains no pe
 
 ## Verification
 
+`npm run verify` runs the architecture check, lint, typed unit tests and production build. Use `npm test` for the typed unit suite alone.
+
 ```sh
-npm test
+npm run verify
 npm run test:e2e
 npm run test:extreme
 ```

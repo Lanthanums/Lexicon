@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-const query = '(prefers-reduced-motion: reduce)'
-const media = window.matchMedia(query)
+const media = window.matchMedia('(prefers-reduced-motion: reduce)')
 const snapshot = () => media.matches
 
 function subscribe(listener: () => void) {
@@ -11,4 +10,9 @@ function subscribe(listener: () => void) {
 
 export function useReducedMotion() {
   return useSyncExternalStore(subscribe, snapshot, () => true)
+}
+
+/** Read at the actual scroll, including delayed positioning after a layout change. */
+export function preferredScrollBehavior(): ScrollBehavior {
+  return snapshot() ? 'instant' : 'smooth'
 }

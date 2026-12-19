@@ -53,14 +53,15 @@ import CollapsibleGloss from '@/sections/CollapsibleGloss'
 import { cn } from '@/components/ui/classNames'
 import './management-editor.css'
 
-export type ManagementEditorTarget = RelationTarget
+export interface EditorRequest {
+  target: RelationTarget
+  focusWordId?: string
+}
 
-interface ManagementEditorProps {
-  target: ManagementEditorTarget
+interface ManagementEditorProps extends EditorRequest {
   relations: ManagementView['relations']
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
-  focusWordId?: string
   practice?: MemberPractice
 }
 

@@ -53,6 +53,16 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/hooks/useReducedMotion.ts', 'src/platform/preferences.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'Literal[value=/prefers-(reduced-motion|color-scheme)/]',
+        message: 'Read motion and appearance through useReducedMotion and preferences.',
+      }],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/platform/desktop.ts'],
     rules: {
       'no-restricted-properties': ['error', {

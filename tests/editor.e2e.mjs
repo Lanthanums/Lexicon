@@ -350,12 +350,40 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('option', { name: 'Z → A' }).click()
   assert.deepEqual(await page.locator('[data-management-word]').evaluateAll(
     items => items.map(item => item.dataset.managementWord)), ['w1', 'w0'])
+  const dialog = page.getByRole('dialog')
+  await button('编辑 word0').click()
+  await dialog.locator('[data-editor-row-id=w0]').getByRole('button', { name: '收起词条编辑' }).waitFor()
+  await dialog.locator('[data-editor-row-id=w1]').getByRole('button', { name: '编辑词条' }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.evaluate(() => {
+    const intoView = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.matches('[data-located]')) window.locateBehavior = options.behavior
+      return intoView.call(this, options)
+    }
+    const scroll = window.scrollTo
+    window.scrollTo = function (...args) {
+      if (args[0]?.top === 0) window.pageBehavior = args[0].behavior
+      return scroll.apply(this, args)
+    }
+  })
   await page.locator('[data-management-word=w0]').getByRole('button', { name: /同义例词/ }).click()
   await page.locator('[data-card-kind=synonym][data-card-id=pair] [data-management-word=w0][data-located]').waitFor()
   assert.equal(await page.locator('[data-located]').count(), 1)
   assert.deepEqual(await selected(), ['全部'])
   assert.match(await sort.textContent(), /晚 → 早/)
   assert.equal(await button('上一页').isEnabled(), true)
+  await page.waitForFunction(() => window.locateBehavior === 'instant')
+  const card = page.locator('[data-card-kind=synonym][data-card-id=pair]')
+  await card.getByRole('button', { name: /^编辑 / }).click()
+  await dialog.locator('[data-editor-row-id=w0]').getByRole('button', { name: '编辑词条' }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await button('上一页').click()
+  assert.equal(await page.evaluate(() => window.pageBehavior), 'smooth')
   console.log('Filter toggles, shared membership, list order and locating the requested card across pages passed.')
 })
 

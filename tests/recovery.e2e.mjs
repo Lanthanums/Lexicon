@@ -174,7 +174,6 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('button', { name: '设置与备份' }).click()
   const fixture = { words: {}, groups: {}, stats: {}, learning: { enabled: true, addCount: 100, traces: [] } }
   await importBrowserFixture(page, 'hundred.json', fixture)
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.learning.addCount === 100)
   const observed = await page.evaluate(() => ({
     messages: window.thresholdMessages,
     learning: JSON.parse(localStorage.getItem('lexicon-state-v1')).learning,

@@ -9,7 +9,8 @@ import {guideBoard, wrongDrop, type GuidePractice} from '@/sections/tutorial'
 import {RELATION_KINDS,type DragItem,type GroupKind,type GroupRef,type LibraryState,type Word} from '@/types'
 import {memberGroups,membershipsOf,deriveManagementView,filterManagementCards,managementWords,createManagementSearch,sortManagementCards,type ManagementView,type ManagementCard,type ManagementFilters,type ManagementSort,type RelationFilter} from '@/lib/managementView'
 import {dropKindAt,mergeGroups,planDrop,recommendDropKinds,removeGroupMember,type DropPlan} from '@/lib/grouping'
-import {needsDefinitionRetry,retryDefinition} from '@/platform/dictionary'
+import {needsDefinitionRetry} from '@/platform/dictionary'
+import {useDefinitionRetry} from './useDefinitionRetry'
 import {RELATION_LABELS,cardHeading,groupTitle} from '@/lib/groupNames'
 import {RelationTag} from './RelationTag'
 import {hasCachedSynonymEvidence} from '@/platform/synonyms'
@@ -100,12 +101,6 @@ export default function Management({practice,active=true,locateRequest}:{practic
  const restoreFocus=(event:Event)=>{event.preventDefault();resumeInput()}
  useEffect(()=>{if(active)resumeInput()},[active,resumeInput])
 
- const retryRequests=useRef(new Map<string,AbortController>())
- const [retrying,setRetrying]=useState<string[]>([])
- useEffect(()=>{
-  const requests=retryRequests.current
-  return ()=>{for(const controller of requests.values())controller.abort();requests.clear()}
- },[])
  const [filters,setFilters]=useState<ManagementFilters>(allFilters)
  const [view,setView]=useState<'cards'|'list'>('cards')
  const [pageIndex, setPageIndex] = useState(0)
@@ -332,37 +327,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
    document.removeEventListener('dragend',endDrag,true)
   }
  },[active,drag,endDrag,getCurrentState,guideTask,managementTransaction,notifyUndo,resumeInput,selectDropZone,updateHover])
- async function retryWord(word:Word){
-  if(retryRequests.current.has(word.id))return
-  const controller=new AbortController()
-  retryRequests.current.set(word.id,controller)
-  setRetrying(current=>[...current,word.id])
-  try{
-   const result=await retryDefinition(word.text,state.settings.dictProviders,controller.signal)
-   if(controller.signal.aborted)return
-   const {undo}=managementTransaction(draft=>{
-    const current=draft.words[word.id]
-    if(!current || current.text!==word.text || current.addedAt!==word.addedAt ||
-      current.source!==word.source || current.gloss!==word.gloss || current.phonetic!==word.phonetic ||
-      JSON.stringify(current.meanings)!==JSON.stringify(word.meanings)){
-      throw new Error('词条已更新或移除，请检查当前释义。')
-    }
-    current.gloss=result.gloss
-    current.phonetic=result.phonetic
-    current.meanings=result.meanings
-   })
-   notifyUndo(`「${word.text}」的释义已更新`,undo)
-  }catch(error){
-   if(!controller.signal.aborted){
-    toast.error(`「${word.text}」的释义未更新`,{
-     description:error instanceof Error && error.message.startsWith('词条') ? error.message : '备用词典未返回可用的中文释义，原释义已保留。',
-    })
-   }
-  }finally{
-   retryRequests.current.delete(word.id)
-   if(!controller.signal.aborted)setRetrying(current=>current.filter(id=>id!==word.id))
-  }
- }
+ const {retryWord, retrying} = useDefinitionRetry(notifyUndo)
  function retryButton(suspect:Word[]){
   if(!suspect.length)return null
   const word=suspect[0]

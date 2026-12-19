@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
 import { thresholdRequest } from '../src/lib/learn'
 import { createLibrarySession } from '../src/store/librarySession'
 
@@ -200,4 +201,24 @@ test('undo belongs to the library where the operation committed, even with reuse
   const currentUndo = actions.deleteManaged('word', 'a')
   assert.equal(await actions.replaceLibrary({ operation: 'import', text: 'invalid' }), 'invalid')
   assert.equal(currentUndo(), 'restored')
+})
+
+test('definition retries detect concurrent content edits while preserving new notes and membership', () => {
+  const state = fixture()
+  const original = state.words.a
+  const result = { text: 'able', gloss: '能', phonetic: '/a/', meanings: [{ pos: 'adj.', en: 'capable' }] }
+  for (const change of [
+    { text: 'cable' }, { addedAt: 2 }, { gloss: '可以' }, { source: 'api' as const },
+    { phonetic: '/e/' }, { meanings: [{ pos: 'adj.', en: 'updated' }] },
+  ]) {
+    const draft = fixture()
+    Object.assign(draft.words.a, change)
+    const before = structuredClone(draft)
+    assert.throws(() => replaceDefinition(draft, original, result), StaleDefinition)
+    assert.deepEqual(draft, before)
+  }
+  const latest = { ...state, words: { a: { ...original, usageNote: 'later', groupId: 'new' } } }
+  replaceDefinition(latest, original, result)
+  assert.deepEqual(latest.words.a, { ...original, ...result, usageNote: 'later', groupId: 'new' })
+  assert.notEqual(latest.words.a.meanings, result.meanings)
 })

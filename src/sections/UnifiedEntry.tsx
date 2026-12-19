@@ -68,7 +68,19 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     setProgress('')
   }, [])
 
-  useEffect(() => abortActive, [abortActive])
+  useEffect(() => {
+    function onReplace() {
+      if (active.current) {
+        abortActive()
+        resetProgress()
+      }
+    }
+    librarySignal.addEventListener('abort', onReplace)
+    return () => {
+      librarySignal.removeEventListener('abort', onReplace)
+      abortActive()
+    }
+  }, [abortActive, resetProgress, librarySignal])
   useEffect(() => {
     if (visible || !active.current) return
     const timer = window.setTimeout(() => {
@@ -97,7 +109,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
   }
 
   async function submit(input?:EntryInput){
-    if(active.current)return
+    if(active.current || librarySignal.aborted)return
     if (!session.claim(owner)) {
       session.notify(librarySignal, 'info', '请先完成正在进行的入库', { duration: 5000 })
       return

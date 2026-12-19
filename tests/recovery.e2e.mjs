@@ -95,3 +95,64 @@ await withBrowser(async (page, origin) => {
   assert.equal(await key.inputValue(), '')
 })
 console.log('Concurrent recovery, full backup and separate archived relationship exports passed.')
+
+await withBrowser(async (page, origin) => {
+  const fixture = {
+    words: { bank: { id: 'bank', text: 'bank', groupId: 'g', gloss: '银行', source: 'api', meanings: [], addedAt: 42 } },
+    groups: { g: { id: 'g', wordIds: ['bank'], manual: false, createdAt: 1 } },
+    stats: {},
+  }
+  await page.addInitScript(state => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+    const native = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const raw = new URL(String(input), location.href)
+      const url = raw.pathname === '/fwd' ? new URL(raw.searchParams.get('url')) : raw
+      if (url.hostname === 'api.dictionaryapi.dev') {
+        window.retrySignal = init.signal
+        return new Promise(resolve => {
+          window.finishRetry = () => resolve(Response.json([{
+            word: 'bank', phonetic: '/bank/', meanings: [{ partOfSpeech: 'noun', definitions: [{ definition: 'river edge' }] }],
+          }]))
+        })
+      }
+      if (url.hostname === 'api.mymemory.translated.net') {
+        return Promise.resolve(Response.json({ responseData: { translatedText: '模拟词典的释义' } }))
+      }
+      if (url.hostname === 'en.wiktionary.org') return Promise.resolve(new Response(null, { status: 404 }))
+      return native(input, init)
+    }
+  }, fixture)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('录入与管理词汇').click()
+  await button('重试 bank 的释义').click()
+  await page.waitForFunction(() => window.finishRetry)
+  await button('设置与备份').click()
+  await importBrowserFixture(page, 'new-library.json', fixture)
+  await page.evaluate(() => {
+    window.finishOld = window.finishRetry
+    delete window.finishRetry
+  })
+  await button('录入与管理词汇').click()
+  assert.ok(await page.evaluate(() => window.retrySignal.aborted), 'the old request must be cancelled')
+  // The mock intentionally ignores cancellation until told to resolve. The new request must not wait.
+  await button('重试 bank 的释义').click({ timeout: 2000 })
+  await page.waitForFunction(() => window.finishRetry)
+  await page.evaluate(async () => {
+    window.finishOld()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  const card = page.locator('[data-card-id=bank]')
+  await card.getByText('银行', { exact: true }).waitFor()
+  assert.equal(await button('正在重试 bank 的释义').count(), 1)
+  await page.evaluate(() => window.finishRetry())
+  await card.getByText('模拟词典的释义', { exact: true }).waitFor()
+  await page.locator('[data-sonner-toast][data-front=true]').filter({ hasText: '「bank」的释义已更新' })
+    .getByRole('button', { name: '撤销' }).click()
+  await button('重试 bank 的释义').waitFor()
+  await card.getByText('银行', { exact: true }).waitFor()
+})
+console.log('Replacing the library cancels a definition retry even for a byte-identical word.')

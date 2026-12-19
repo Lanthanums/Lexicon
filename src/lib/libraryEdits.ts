@@ -1,4 +1,4 @@
-import type { GroupKind, LibraryState, WordGroup } from '../types'
+import type { GroupKind, LibraryState, LookupResult, Word, WordGroup } from '../types'
 import { archiveDissolvedRelations, relationTable, repairRelations, restoreDeletedWord, undoPatch } from './relations'
 import { normalizeState } from './state'
 
@@ -33,6 +33,23 @@ export function deleteManagedItem(draft: LibraryState, kind: ManagedKind, id: st
   } else {
     delete relationTable(draft, kind)[id]
   }
+}
+
+export class StaleDefinition extends Error {
+  constructor() { super('词条已更新或移除，请检查当前释义。') }
+}
+
+/** A late retry may update the definition, never later edits or the identity of the word. */
+export function replaceDefinition(state: LibraryState, original: Word, result: LookupResult) {
+  const word = state.words[original.id]
+  if (!word || word.text !== original.text || word.addedAt !== original.addedAt ||
+      word.source !== original.source || word.gloss !== original.gloss || word.phonetic !== original.phonetic ||
+      JSON.stringify(word.meanings) !== JSON.stringify(original.meanings)) {
+    throw new StaleDefinition()
+  }
+  word.gloss = result.gloss
+  word.phonetic = result.phonetic
+  word.meanings = structuredClone(result.meanings)
 }
 
 export interface ClusterPreview {

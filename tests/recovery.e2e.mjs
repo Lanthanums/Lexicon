@@ -418,3 +418,43 @@ await withBrowser(async (page, origin) => {
   }
 })
 console.log('Blocked, failed, undecodable and cancelled workers release their resources and keep the library usable.')
+
+await withBrowser(async (page, origin) => {
+  await page.clock.install({ time: new Date('2025-01-31T12:00:00+08:00') })
+  await page.addInitScript(() => {
+    localStorage.setItem('lexicon-guide-v3', 'complete')
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({
+      words: { a: { id: 'a', text: 'able', gloss: '能够', groupId: 'g', meanings: [], source: 'manual', addedAt: 1 } },
+      groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+    }))
+    localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({ wotd: { word: 'january' } }))
+    localStorage.setItem('lexicon-daily-2025-02-02', JSON.stringify({ wotd: { word: 'sunday' } }))
+    const native = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      if (String(input).includes('wordoftheday.freeapi.me')) {
+        window.articleSignal = init.signal
+        return new Promise(resolve => {
+          window.finishArticle = () => resolve(Response.json({ word: 'saturday' }))
+        })
+      }
+      return native(input, init)
+    }
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const advance = async date => {
+    await page.clock.setSystemTime(new Date(date + 'T12:00:00+08:00'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  }
+  await page.getByText('january', { exact: true }).waitFor()
+  await advance('2025-02-01')
+  await page.waitForFunction(() => window.finishArticle)
+  assert.equal(await page.locator('.headword').textContent(), 'able')
+  await advance('2025-02-02')
+  await page.getByText('sunday', { exact: true }).waitFor()
+  await page.evaluate(() => window.finishArticle())
+  assert.equal(await page.evaluate(() => window.articleSignal.aborted), true)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-daily-2025-02-01')), null)
+  assert.equal(await page.locator('.headword').textContent(), 'sunday')
+}, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
+console.log('A delayed daily request shows the current local fallback and never replaces a later day.')

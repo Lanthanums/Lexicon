@@ -8,11 +8,13 @@ type Selection = { day: string; intent: 'initial' | 'retry' | 'shuffle' }
 
 export function useDailyWord(day: string) {
   const { state: { words }, getCurrentState, librarySignal, lookupWord } = useLibrary()
+  const localChoice = () => ({ owner: librarySignal, id: selectDailyWord(words, day)?.id })
   const [selection, setSelection] = useState<Selection>({ day, intent: 'initial' })
-  if (selection.day !== day) setSelection({ day, intent: 'initial' })
-  const [choice, setChoice] = useState<DailyChoice>(() => ({
-    owner: librarySignal, id: selectDailyWord(words, selection.day)?.id,
-  }))
+  const [choice, setChoice] = useState<DailyChoice>(localChoice)
+  if (selection.day !== day) {
+    setSelection({ day, intent: 'initial' })
+    setChoice(localChoice())
+  }
 
   const article = 'wotd' in choice ? choice : undefined
   const libWord = useMemo(() => {

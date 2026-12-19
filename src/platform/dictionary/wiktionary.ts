@@ -51,6 +51,7 @@ export async function wiktionaryChain(
     wiktionaryIpa(text, signal),
     translateZh(text, signal),
   ])
+  signal?.throwIfAborted()
   if (wiktMeanings === null && !dictionaryEntry) return null
   const meanings = wiktMeanings?.length ? wiktMeanings : dictionaryEntry?.meanings ?? []
   const phonetic = dictionaryEntry?.phonetic ?? wiktPhonetic
@@ -63,6 +64,7 @@ export async function wiktionaryChain(
       const translation = await translateZh(meaning.en, signal)
       if (translation) meaning.zh = translation
     }))
+    signal?.throwIfAborted()
     const translatedSenses = [...new Set(selected.flatMap(meaning => meaning.zh ? [meaning.zh] : []))]
     return {
       text,
@@ -113,19 +115,25 @@ async function wiktionaryMeanings(
     wiktionaryDown = true
     return undefined
   }
-  const data = (await res.json()) as Record<string, WiktEntry[]>
-  const entries = data.en ?? []
-  const meanings: WordMeaning[] = []
-  for (const e of entries) {
-    const pos = posAbbrev(e.partOfSpeech ?? '')
-    for (const d of (e.definitions ?? []).slice(0, 2)) {
+  // A malformed or slow body affects only this lookup. Other sources may already have valid results.
+  try {
+    const data = (await res.json()) as Record<string, WiktEntry[]>
+    const entries = data.en ?? []
+    const meanings: WordMeaning[] = []
+    for (const e of entries) {
+      const pos = posAbbrev(e.partOfSpeech ?? '')
+      for (const d of (e.definitions ?? []).slice(0, 2)) {
+        if (meanings.length >= 4) break
+        const en = stripHtml(d.definition)
+        if (en) meanings.push({ pos, en })
+      }
       if (meanings.length >= 4) break
-      const en = stripHtml(d.definition)
-      if (en) meanings.push({ pos, en })
     }
-    if (meanings.length >= 4) break
+    return meanings
+  } catch {
+    signal?.throwIfAborted()
+    return undefined
   }
-  return meanings
 }
 
 /* ---------- source 2: dictionaryapi.dev definitions and phonetic ---------- */

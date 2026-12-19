@@ -2,6 +2,22 @@ import assert from 'node:assert/strict'
 import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
+async function checkRadioKeys(group, names) {
+  await group.waitFor()
+  const buttons = group.getByRole('radio')
+  assert.deepEqual(await buttons.allTextContents(), names)
+  await buttons.first().focus()
+  let index = 0
+  for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+    await buttons.nth(index).press(key)
+    const delta = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1
+    index = (index + delta + names.length) % names.length
+    assert.deepEqual(await buttons.evaluateAll(nodes => nodes.map(node => [
+      node.getAttribute('aria-checked'), node.tabIndex, node === document.activeElement,
+    ])), names.map((_, i) => [String(i === index), i === index ? 0 : -1, i === index]))
+  }
+}
+
 async function checkDictionaryPreferences(page) {
   const provider = name => page.locator('.provider-row').filter({ hasText: name })
   const persisted = async () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders)
@@ -37,6 +53,7 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.getByRole('button', { name: '打开数据文件夹' }).count(), 0)
   assert.equal(await page.evaluate(() => typeof window.lexicon), 'undefined')
 
+  await checkRadioKeys(page.getByRole('radiogroup', { name: '近义词模式' }), ['离线候选', '联网校验'])
   await checkDictionaryPreferences(page)
 
   const legacy = {
@@ -148,6 +165,7 @@ await withBrowser(async (page, origin) => {
   assert.equal(await dialog.locator('textarea').count(), 0)
   assert.equal(await search.evaluate(el => el.getBoundingClientRect().left -
     el.previousElementSibling.getBoundingClientRect().right), 12)
+  await checkRadioKeys(dialog.getByRole('radiogroup', { name: '关系类型' }), ['形近组', '近义组', '自定义组'])
   await dialog.getByRole('radio', { name: '形近组' }).press('ArrowRight')
   await dialog.getByText('新建近义组').waitFor()
   await dialog.getByRole('radio', { name: '自定义组' }).click()

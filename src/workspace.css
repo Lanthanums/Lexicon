@@ -128,7 +128,6 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .relation-tag { padding:0; color:hsl(var(--muted-foreground)); }
 .management-mastery-readonly { flex-shrink:0; }
 
-.settings-control [role="radiogroup"] { border:0; background:hsl(var(--muted)); padding:4px; }
 .settings-title:focus { outline-offset:4px; }
 .provider-row button:disabled { opacity:1; }
 .quiz-setup { margin-bottom:64px; }

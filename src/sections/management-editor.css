@@ -62,7 +62,7 @@ body:has(.notifications [data-front="true"]) .management-editor-dialog[data-pick
   padding: 4px;
   border-radius: 12px;
 }
-.management-kind-option {
+.group-kinds [role="radio"] {
   padding: 8px;
   font-size: 14px;
   line-height: 20px;
@@ -70,8 +70,8 @@ body:has(.notifications [data-front="true"]) .management-editor-dialog[data-pick
   color: hsl(var(--muted-foreground));
   transition: background-color 160ms, color 160ms;
 }
-.management-kind-option:is(:hover,:focus-visible) { color: hsl(var(--foreground)); }
-.management-kind-option[aria-checked="true"] {
+.group-kinds [role="radio"]:is(:hover,:focus-visible) { color: hsl(var(--foreground)); }
+.group-kinds [role="radio"][aria-checked="true"] {
   color: hsl(var(--foreground));
   background: hsl(var(--selected-option));
   font-weight: 600;
@@ -211,7 +211,7 @@ body:has(.notifications [data-front="true"]) .management-editor-dialog[data-pick
   transition: background-color 140ms;
 }
 .candidate-row:focus-visible { outline: none; }
-.management-kind-option:focus-visible {
+.group-kinds [role="radio"]:focus-visible {
   outline: 1px solid hsl(var(--muted-foreground) / .6);
   outline-offset: -1px;
 }
@@ -446,7 +446,7 @@ body:has(.notifications [data-front="true"]) .management-editor-dialog[data-pick
   .management-mastery-dot,
   .management-mastery-slider [data-slot='slider-range'],
   .management-mastery-slider [data-slot='slider-thumb'],
-  .management-kind-option,
+  .group-kinds [role="radio"],
   .management-editor-row,
   .management-grip {
     transition-duration: 0.01ms;

@@ -1,3 +1,4 @@
+import { RadioGroup } from '@/components/ui/RadioGroup'
 import { useMemberOrder } from '@/hooks/useMemberOrder'
 import { clampMasteryLevel } from '@/lib/memorySchedule'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -472,26 +473,18 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
           </div>}
 
           {!singleWorkspace && <section className="group-meta" aria-label="关系组信息">
-            <div className="group-kinds" role="radiogroup" aria-label="关系类型">
-              {RELATION_KINDS.map((kind, index) =>
-                <button key={kind} type="button" role="radio" aria-checked={draft.kind === kind}
-                  tabIndex={draft.kind === kind ? 0 : -1} disabled={sourceMissing}
-                  className="management-kind-option"
-                  onKeyDown={event => {
-                    if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return
-                    event.preventDefault()
-                    const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1
-                    const next = (index + step + RELATION_KINDS.length) % RELATION_KINDS.length
-                    const button = event.currentTarget.parentElement?.querySelectorAll('button')[next]
-                    button?.click()
-                    button?.focus()
-                  }}
-                  onClick={() => {
-                    setDraft(current => ({ ...current, kind }))
-                    setAnnounce(`类型将保存为${RELATION_LABELS[kind]}`)
-                  }}>{RELATION_LABELS[kind]}</button>
-              )}
-            </div>
+            <RadioGroup
+              className="group-kinds"
+              label="关系类型"
+              options={RELATION_KINDS}
+              labels={RELATION_LABELS}
+              value={draft.kind}
+              disabled={sourceMissing}
+              onSelect={kind => {
+                setDraft(current => ({ ...current, kind }))
+                setAnnounce(`类型将保存为${RELATION_LABELS[kind]}`)
+              }}
+            />
             <div className="group-fields">
               <input aria-label="组名" placeholder="组名" value={draft.name} disabled={sourceMissing}
                 onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} />

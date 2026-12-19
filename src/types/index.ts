@@ -74,8 +74,10 @@ export interface DictProviderConfig {
   glossPath?: string
 }
 
+export const SYNONYM_MODES = ['offline', 'verified'] as const
+
 export interface Settings {
-  synonymMode?: 'offline' | 'verified'
+  synonymMode?: (typeof SYNONYM_MODES)[number]
   synonymApiKey?: string
   /** 0.5 – 0.95, similarity required for auto-grouping */
   threshold: number

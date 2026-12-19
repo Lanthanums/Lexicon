@@ -99,6 +99,10 @@
   .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
   .settings-row > :first-child { min-width: 0; flex: 1; }
   .settings-control { width: min(100%, 24rem); flex-shrink: 0; }
+  .synonym-modes { @apply inline-flex shrink-0 rounded-lg bg-muted p-1; }
+  .synonym-modes [role="radio"] { @apply rounded-md px-3 py-2 text-sm transition-colors; }
+  .synonym-modes [aria-checked="true"] { @apply bg-primary/10 font-medium text-primary; }
+  .synonym-modes [aria-checked="false"] { @apply text-muted-foreground hover:text-foreground; }
   .settings-detail { @apply mt-6; }
   @media (max-width: 900px) {
     .settings-row { flex-wrap: wrap; align-items: flex-start; gap: 1rem; }

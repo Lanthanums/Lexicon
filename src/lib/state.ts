@@ -4,7 +4,7 @@ import { isWordNetSource } from './groupNames'
 import { reconcileRelations } from './relations'
 import { SHAPE_THRESHOLD } from './similarity'
 import {
-  hasDefinition, isRecord, RELATION_KINDS,
+  hasDefinition, isRecord, RELATION_KINDS, SYNONYM_MODES,
   type ArchivedRelation, type LibraryState, type Settings, type SynonymSet,
   type Word, type WordGroup, type WordStats,
 } from '../types'
@@ -105,7 +105,7 @@ function readStats(table: unknown, words: LibraryState['words']) {
 function readSettings(value: unknown, defaults: Settings): Settings {
   const settings = isRecord(value) ? value : {}
   const { synonymMode, synonymApiKey, threshold, dictProviders } = settings
-  if (synonymMode !== undefined && synonymMode !== 'offline' && synonymMode !== 'verified') {
+  if (synonymMode !== undefined && !SYNONYM_MODES.some(mode => mode === synonymMode)) {
     throw new Error('近义词模式错误')
   }
   if (synonymApiKey !== undefined && (typeof synonymApiKey !== 'string' || synonymApiKey.length > SYNONYM_KEY_LIMIT)) {

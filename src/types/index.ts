@@ -139,5 +139,3 @@ export interface ArchivedRelation extends SynonymSet {
 }
 
 export type CustomSet = SynonymSet
-
-export type QuizMode = 'zh2en' | 'en2zh' | 'spell' | 'mixed' | 'progressive' | 'synonym'

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
-  finishRound, meaningOf, quizPool, type AnswerRec, type Question, type RoundConfig, type RoundHistory,
+  finishRound, meaningOf, quizPool, type AnswerRec, type Question, type QuizMode, type RoundConfig, type RoundHistory,
 } from '@/lib/quizRound'
 import { useLibrary } from '@/store/libraryContext'
-import type { QuizMode } from '@/types'
+import { SPELL_HINT_LIMIT } from '@/lib/quizRules'
 import ReviewCharts from '@/sections/ReviewCharts'
 import { GlossCompact } from '@/sections/QuizGloss'
 import { Button } from '@/components/ui/button'
@@ -304,10 +304,10 @@ export default function Quiz({
         <p className="mb-3 text-sm font-medium text-muted-foreground">逐题回顾</p>
         <div className="columns-1 gap-4 sm:columns-2 xl:columns-3">
           {answers.map((answer, i) => {
-            const word = answer.q.wordId ? state.words[answer.q.wordId] : undefined
+            const word = answer.q.mode === 'synonym' ? undefined : state.words[answer.q.wordId]
             const title =
               answer.q.mode === 'synonym'
-                ? answer.q.setName || '近义组'
+                ? answer.q.prompt || '近义组'
                 : word?.text ?? answer.q.answer
             const status = answer.skipped
               ? '已跳过'
@@ -373,7 +373,7 @@ export default function Quiz({
                           <span className="font-word text-sm text-foreground">{answer.q.answer}</span>
                         </p>
                         {answer.hintUsed ? (
-                          <p className="text-muted-foreground">本题使用过 {answer.hintUsed}/3 级提示，提示后作答不提升掌握度</p>
+                          <p className="text-muted-foreground">本题使用过 {answer.hintUsed}/{SPELL_HINT_LIMIT} 级提示，提示后作答不提升掌握度</p>
                         ) : null}
                       </div>
                     ) : null}

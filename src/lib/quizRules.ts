@@ -309,12 +309,3 @@ export function mergeExcluded(
   for (const id of missed) if (id) next.add(id)
   return next
 }
-
-/** Ids still eligible for a follow-up round. */
-export function remainingIds(
-  all: readonly string[],
-  excluded: Iterable<string>,
-): string[] {
-  const blocked = new Set(excluded)
-  return all.filter((id) => !blocked.has(id))
-}

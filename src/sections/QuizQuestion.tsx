@@ -46,13 +46,14 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
   const [spellInput, setSpellInput] = useState('')
   const [hint, setHint] = useState(0)
   const [confirmEarly, setConfirmEarly] = useState(false)
-  const [synonymInputs, setSynonymInputs] = useState<string[]>(() => Array(q.members?.length ?? 0).fill(''))
+  const membersForQuestion = q.mode === 'synonym' ? q.members : []
+  const [synonymInputs, setSynonymInputs] = useState<string[]>(() => Array(membersForQuestion.length).fill(''))
   const [pending, setPending] = useState<AnswerRec | null>(null)
 
   const feedback = !pending ? 'idle' : pending.correct ? 'correct' : 'wrong'
   const isStale = !pending && questionIsStale(state, q)
-  const liveWord = q.wordId ? state.words[q.wordId] : undefined
-  const membersForQuestion = q.members ?? []
+  const liveWord = q.mode === 'synonym' ? undefined : state.words[q.wordId]
+  const choices = 'options' in q ? q.options : undefined
   const filled = synonymInputs.filter(value => normalizeAnswer(value))
   const synonymRequired = requiredCorrect(membersForQuestion.length)
   const readyToSubmit = filled.length >= synonymRequired
@@ -74,10 +75,12 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
   }
 
   function answerChoice(label: string) {
+    if (!('options' in q)) return
     score({ q, correct: label === q.answer, given: label })
   }
 
   function answerSpell() {
+    if (q.mode !== 'spell') return
     const given = spellInput.trim()
     if (given) score({ q, correct: checkSpelling(given, q.answer), given, hintUsed: hint })
   }
@@ -101,15 +104,15 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
   }
 
   const choiceKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!q.options || pending || event.defaultPrevented || event.repeat ||
+    if (!choices || pending || isStale || event.defaultPrevented || event.repeat ||
         event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
     const target = event.target as HTMLElement | null
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
     if (!workspaceRef.current?.getClientRects().length || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
     const key = event.key.toLowerCase()
     const position = /^[1-9]$/.test(key) ? Number(key) - 1 : /^[a-z]$/.test(key) ? key.charCodeAt(0) - 97 : -1
-    const option = q.options[position]
-    if (!option || q.options.length > 4) return
+    const option = choices[position]
+    if (!option) return
     event.preventDefault()
     answerChoice(option.label)
   })
@@ -153,11 +156,11 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
   const kindLabel = q.mode === 'spell' ? '主动回忆' : q.mode === 'synonym' ? '按词计分' : '再认练习'
   const last = index + 1 >= total
   const nextLabel = last ? '查看本轮结果' : '下一题（Enter）'
-  const chosenOption = q.options?.find((option) => option.label === pending?.given)
+  const chosenOption = choices?.find((option) => option.label === pending?.given)
   // A wrong pick says what it actually was, which is the useful part for look-alikes.
   const chosenWord = chosenOption ? state.words[chosenOption.id] : undefined
   const chosenNote =
-    feedback === 'wrong' && chosenOption && chosenWord && chosenOption.label !== q.answer
+    feedback === 'wrong' && chosenOption && chosenWord
       ? q.mode === 'zh2en'
         ? { word: chosenOption.label, gloss: meaningOf(chosenWord), meanings: chosenWord.meanings }
         : { word: chosenWord.text, gloss: chosenOption.label, meanings: chosenWord.meanings }
@@ -196,7 +199,7 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
           {q.mode === 'en2zh' ? (
             <div className="quiz-prompt-text quiz-prompt-word">
               <p className="font-word">{q.prompt}</p>
-              {q.sub ? <p className="quiz-prompt-phonetic font-word">{q.sub}</p> : null}
+              {q.phonetic ? <p className="quiz-prompt-phonetic font-word">{q.phonetic}</p> : null}
             </div>
           ) : q.mode === 'synonym' ? (
             <div className="quiz-prompt-text">
@@ -212,8 +215,8 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
             <span className="sr-only">{instruction}</span>
             {q.mode === 'synonym' ? (
               <span className="tabular-nums">已填 {filled.length}/{membersForQuestion.length} · 需写对 {synonymRequired}</span>
-            ) : q.options && q.options.length <= 4 && feedback === 'idle' ? (
-              <span className="sr-only">可按 A–{String.fromCharCode(64 + q.options.length)} 或 1–{q.options.length} 作答</span>
+            ) : choices && feedback === 'idle' ? (
+              <span className="sr-only">可按 A–{String.fromCharCode(64 + choices.length)} 或 1–{choices.length} 作答</span>
             ) : null}
           </div>
 
@@ -366,7 +369,7 @@ export default function QuizQuestion({ q, modeLabel, index, total, correctSoFar,
           ) : (
             <>
               <div className="quiz-options" data-kind={q.mode}>
-                {q.options?.map((option, i) => {
+                {q.options.map((option, i) => {
                   const isAnswer = option.label === q.answer
                   const isChosen = chosenOption === option
                   const optionState = feedback === 'idle' ? 'idle' : isAnswer ? 'answer' : isChosen ? 'chosen' : 'muted'

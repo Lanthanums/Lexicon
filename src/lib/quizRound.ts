@@ -1,31 +1,42 @@
-import type { LibraryState, QuizMode, SynonymSet, Word } from '../types'
+import type { LibraryState, SynonymSet, Word } from '../types'
 import { groupTitle, memberPreview } from './groupNames'
 import { pickScheduled, type ReviewResult } from './memorySchedule'
 import { prepareSpelling, similarityScore } from './similarity'
-import { mergeExcluded, SPELL_HINT_LIMIT, synonymWordResults, type SynonymEvaluation } from './quizRules'
+import { mergeExcluded, SPELL_HINT_LIMIT, synonymWordResults, type SynonymEvaluation, type SynonymMember } from './quizRules'
 
 const DISTRACTORS = 3
 const SCOPE = { shape: 'group:', custom: 'custom:', synonym: 'set:' }
 
-type QMode = 'zh2en' | 'en2zh' | 'spell' | 'synonym'
-type WordMode = 'zh2en' | 'en2zh' | 'spell'
-
-export interface Question {
+interface WordPrompt {
   key: string
-  mode: QMode
-  wordId?: string
-  setId?: string
-  setName?: string
+  wordId: string
   prompt: string
-  sub?: string
-  phonetic?: string
-  options?: Array<{ id: string; label: string }>
   answer: string
-  members?: Array<{ id: string; text: string }>
-  /** 'wrong-only': recognition warm-up in progressive mode — a correct pick
-      proves little, so only a miss touches the mastery stats */
+  phonetic?: string
+}
+
+interface ChoiceQuestion extends WordPrompt {
+  mode: 'zh2en' | 'en2zh'
+  options: Array<{ id: string; label: string }>
+  /** Progressive recognition warm-up only counts misses toward mastery. */
   credit?: 'wrong-only'
 }
+
+interface SpellingQuestion extends WordPrompt {
+  mode: 'spell'
+}
+
+interface SynonymQuestion {
+  key: string
+  mode: 'synonym'
+  setId: string
+  prompt: string
+  members: SynonymMember[]
+}
+
+type WordQuestion = ChoiceQuestion | SpellingQuestion
+export type Question = WordQuestion | SynonymQuestion
+export type QuizMode = Question['mode'] | 'mixed' | 'progressive'
 
 export interface AnswerRec {
   q: Question
@@ -58,32 +69,30 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-
 function membersOf(state: LibraryState, set: SynonymSet) {
   return set.wordIds.map(id => state.words[id]).filter(Boolean)
     .map(({ id, text }) => ({ id, text }))
 }
 
-function synonymQuestion(state: LibraryState, set: SynonymSet): Question | null {
+function synonymQuestion(state: LibraryState, set: SynonymSet): SynonymQuestion | null {
   const members = membersOf(state, set)
   if (members.length < 2) return null
-  const name = groupTitle(state, { kind: 'synonym', id: set.id })
   return {
-    key: `synonym:${set.id}`, mode: 'synonym', setId: set.id, setName: name,
-    prompt: name, answer: members.map(member => member.text).join(' · '), members,
+    key: `synonym:${set.id}`, mode: 'synonym', setId: set.id,
+    prompt: groupTitle(state, { kind: 'synonym', id: set.id }), members,
   }
 }
 
 export function questionIsStale(state: LibraryState, q: Question): boolean {
   if (q.mode !== 'synonym') {
-    const live = q.wordId && state.words[q.wordId]
+    const live = state.words[q.wordId]
     return !live || (q.mode === 'en2zh' ? q.answer : q.prompt) !== meaningOf(live)
   }
-  const set = q.setId && state.synonymSets[q.setId]
+  const set = state.synonymSets[q.setId]
   const current = set && synonymQuestion(state, set)
-  return !current || current.setName !== q.setName ||
-    current.members?.length !== q.members?.length ||
-    !!current.members?.some(({ id, text }, i) => id !== q.members?.[i].id || text !== q.members[i].text)
+  return !current || current.prompt !== q.prompt ||
+    current.members.length !== q.members.length ||
+    current.members.some(({ id, text }, i) => id !== q.members[i].id || text !== q.members[i].text)
 }
 
 export interface RoundHistory {
@@ -139,7 +148,7 @@ export function quizPool(state: LibraryState) {
     return [...out, ...best.map(pick => pick.word)]
   }
 
-  function wordQuestion(word: Word, mode: WordMode): Question {
+  function wordQuestion(word: Word, mode: WordQuestion['mode']): WordQuestion {
     if (mode !== 'spell') {
       const label = mode === 'zh2en' ? (w: Word) => w.text : meaningOf
       const others = distractorsFor(word, label)
@@ -147,7 +156,7 @@ export function quizPool(state: LibraryState) {
         return {
           key: `${mode}:${word.id}`, mode, wordId: word.id,
           prompt: mode === 'zh2en' ? meaningOf(word) : word.text,
-          sub: mode === 'zh2en' ? '选择对应的英文单词' : word.phonetic,
+          phonetic: mode === 'en2zh' ? word.phonetic : undefined,
           options: shuffle([word, ...others].map(w => ({ id: w.id, label: label(w) }))),
           answer: label(word),
         }
@@ -156,7 +165,7 @@ export function quizPool(state: LibraryState) {
     // A short pool falls back to spelling. Phonetics remain behind hints.
     return {
       key: `spell:${word.id}`, mode: 'spell', wordId: word.id,
-      prompt: meaningOf(word), sub: word.meanings[0]?.pos || undefined,
+      prompt: meaningOf(word),
       phonetic: word.phonetic, answer: word.text,
     }
   }
@@ -222,7 +231,7 @@ export function quizPool(state: LibraryState) {
       })
       return [...warmUp, ...shuffle(picked).map(word => wordQuestion(word, 'spell'))]
     }
-    const modes: WordMode[] = mode === 'mixed' ? ['zh2en', 'en2zh', 'spell'] : [mode]
+    const modes: WordQuestion['mode'][] = mode === 'mixed' ? ['zh2en', 'en2zh', 'spell'] : [mode]
     return picked.map((word, i) => wordQuestion(word, modes[i % modes.length]))
   }
 
@@ -230,10 +239,10 @@ export function quizPool(state: LibraryState) {
     const questions: Question[] = []
     for (const { q } of records) {
       if (q.mode === 'synonym') {
-        const set = q.setId && state.synonymSets[q.setId]
+        const set = state.synonymSets[q.setId]
         const next = set && synonymQuestion(state, set)
         if (next) questions.push(next)
-      } else if (q.wordId && state.words[q.wordId]) {
+      } else if (state.words[q.wordId]) {
         questions.push(wordQuestion(state.words[q.wordId], q.mode))
       }
     }
@@ -246,7 +255,7 @@ export function quizPool(state: LibraryState) {
 export function masteryResults({ q, correct, skipped, synonym, hintUsed = 0 }: AnswerRec): ReviewResult[] {
   if (skipped) return []
   if (synonym) return synonymWordResults(synonym)
-  if (!q.wordId || (correct && q.credit === 'wrong-only')) return []
+  if (q.mode === 'synonym' || (correct && q.mode !== 'spell' && q.credit === 'wrong-only')) return []
   if (correct && hintUsed > 0 && hintUsed < SPELL_HINT_LIMIT) return []
   return [{ wordId: q.wordId, correct: correct && hintUsed === 0 }]
 }
@@ -264,8 +273,8 @@ export function finishRound(previous: RoundHistory, records: AnswerRec[]): Round
       continue
     }
     retries.set(q.key, record)
-    if (q.setId) sets.push(q.setId)
-    else if (q.wordId) words.push(q.wordId)
+    if (q.mode === 'synonym') sets.push(q.setId)
+    else words.push(q.wordId)
   }
   return {
     retries: [...retries.values()],

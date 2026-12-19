@@ -16,7 +16,7 @@ import {
 import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import {needsDefinitionRetry} from '@/platform/dictionary'
 import {useDefinitionRetry} from './useDefinitionRetry'
-import {RELATION_LABELS,cardHeading} from '@/lib/groupNames'
+import {RELATION_LABELS} from '@/lib/groupNames'
 import {RelationTag} from './RelationTag'
 import { useManagementDrag } from './useManagementDrag'
 import UnifiedEntry from '@/sections/UnifiedEntry'
@@ -28,7 +28,7 @@ import DropZoneOverlay from '@/sections/DropZoneOverlay'
 import {Button} from '@/components/ui/button'
 import PageControls from './PageControls'
 import LibrarySearch from './LibrarySearch'
-import { readRelation, sameGroup } from '@/lib/relations'
+import { sameGroup } from '@/lib/relations'
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select'
 
@@ -260,7 +260,7 @@ export default function Management({practice,active=true,locateRequest}:{practic
  function renderCard(card:ManagementCard){
   const ref:GroupRef={kind:card.kind,id:card.id}
   const hint=editHint===key(ref),isSource=drag && !drag.wordId && sameGroup(drag.ref, ref)
-  const title = cardHeading(readRelation(state, ref), card.name)
+  const title = card.heading
   return <article key={key(ref)} data-card-id={card.id} data-card-kind={card.kind} draggable={!board || (!board.dragWord && card.id===board.from)}
    {...dragProps({ref})}
    {...dropProps(ref)}

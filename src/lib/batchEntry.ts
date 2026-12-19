@@ -1,4 +1,5 @@
 import type { LibrarySnapshot, LibraryState } from '../types'
+import { memberWords } from './relations'
 import { copyLibrary } from './libraryDefaults'
 import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
 import { createEntryPlanner, isTie, type EntryEvidence, type EntryPlan } from './entryPlan'
@@ -121,7 +122,7 @@ function entryResult(saved: LibrarySnapshot, entries: PlannedEntry[], duplicates
     synonymWords: nearCounts.size, synonymGroups: nearGroups.length,
     single: entries.length === 1 ? {
       text: entries[0].input.text,
-      groups: nearGroups.map(group => titleWithoutKind(groupTitle(saved, { kind: 'synonym', id: group.id }))),
+      groups: nearGroups.map(group => titleWithoutKind(groupTitle('synonym', group, memberWords(saved.words, group.wordIds)))),
     } : undefined,
     target: multiple[0]?.id ?? entries[0]?.id ?? duplicates[0],
   }

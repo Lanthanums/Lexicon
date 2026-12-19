@@ -22,7 +22,7 @@ import {
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { memberCandidates, membershipsOf, type ManagementView } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
-import type { RelationTarget } from '@/lib/relations'
+import { memberWords, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
 import WordFields from './WordFields'
@@ -184,20 +184,22 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const addSearch = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
-  const selectedWords = useMemo(() => draft.ids.map(id => state.words[id]).filter((word): word is WordSnapshot => !!word),
-    [draft.ids, state.words])
+  const selectedWords = useMemo(() => memberWords(state.words, draft.ids), [draft.ids, state.words])
+  const sourceTitle = useMemo(() => sourceGroup && target.kind !== 'isolated'
+    ? groupTitle(target.kind, sourceGroup, memberWords(state.words, sourceGroup.wordIds))
+    : RELATION_LABELS[target.kind], [sourceGroup, state.words, target.kind])
   const groupLabel = target.kind === 'isolated'
     ? `「${anchorWord?.text ?? '该单词'}」`
     : sourceMissing
       ? '该关系组'
       : initial.groupId
-        ? `「${groupTitle(state, { kind: target.kind, id: initial.groupId })}」`
+        ? `「${sourceTitle}」`
         : `「${draft.name.trim() || RELATION_LABELS[draft.kind]}」`
 
   const headerTitle = singleWorkspace ? `管理「${state.words[draft.ids[0]]?.text??'单词'}」` : sourceMissing
     ? '关系已不存在'
     : initial.groupId
-      ? groupTitle(state, { kind: target.kind, id: initial.groupId })
+      ? sourceTitle
       : target.kind === 'isolated'
         ? `管理「${anchorWord?.text ?? '单词'}」`
         : `新建${RELATION_LABELS[draft.kind]}`

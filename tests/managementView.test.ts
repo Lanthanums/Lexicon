@@ -29,6 +29,24 @@ test('valid member counts derive both relationships without relying on legacy ki
   assert.equal(view.cards.length, 3)
 })
 
+test('one ordered set of live members supplies both the heading and the card body', () => {
+  const copy = structuredClone(state)
+  copy.groups.shape.wordIds = ['b', 'removed', 'a']
+  copy.synonymSets.syn.notes = 'private notes'
+  const view = deriveManagementView(copy)
+  const shape = view.cards.find(card => card.kind === 'shape')!
+  const synonym = view.cards.find(card => card.kind === 'synonym')!
+  assert.deepEqual(shape.words.map(word => word.text), ['adopt', 'adapt'])
+  assert.equal(shape.name, '形近组 · adopt / adapt')
+  assert.equal(shape.heading, '')
+  assert.equal(synonym.heading, '改变')
+  assert.equal('notes' in synonym, false)
+  assert.equal(copy.synonymSets.syn.notes, 'private notes')
+  assert.equal(view.cards.find(card => card.kind === 'isolated')?.heading, '')
+  copy.synonymSets.syn.nameSource = 'auto'
+  assert.equal(deriveManagementView(copy).cards.find(card => card.kind === 'synonym')?.heading, '')
+})
+
 test('filters include every selected relationship and never label dual members isolated', () => {
   const view = deriveManagementView(state)
   assert.deepEqual(sortManagementCards(view.cards, 'newest', ['synonym']).map(c => c.id), ['syn'])

@@ -1,5 +1,5 @@
 import type { LibrarySnapshot, WordSnapshot } from '../types'
-import type { RelationData } from './relations'
+import { memberWords, type RelationData } from './relations'
 import { groupTitle, memberPreview } from './groupNames'
 import { pickScheduled, type ReviewResult } from './memorySchedule'
 import { prepareSpelling, similarityScore } from './similarity'
@@ -70,17 +70,13 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-function membersOf(state: RelationData, set: RelationData['synonymSets'][string]) {
-  return set.wordIds.map(id => state.words[id]).filter(Boolean)
-    .map(({ id, text }) => ({ id, text }))
-}
-
 function synonymQuestion(state: RelationData, set: RelationData['synonymSets'][string]): SynonymQuestion | null {
-  const members = membersOf(state, set)
-  if (members.length < 2) return null
+  const words = memberWords(state.words, set.wordIds)
+  if (words.length < 2) return null
   return {
     key: `synonym:${set.id}`, mode: 'synonym', setId: set.id,
-    prompt: groupTitle(state, { kind: 'synonym', id: set.id }), members,
+    prompt: groupTitle('synonym', set, words),
+    members: words.map(({ id, text }) => ({ id, text })),
   }
 }
 
@@ -177,9 +173,9 @@ export function quizPool(state: RelationData) {
       return [
         { value: 'all', label: `全部近义组（${synonymGroups.length}）` },
         ...synonymGroups.map(set => {
-          const title = groupTitle(state, { kind: 'synonym', id: set.id })
-          const size = set.wordIds.filter(id => state.words[id]).length
-          return { value: SCOPE.synonym + set.id, label: `${title}（${size} 词）` }
+          const words = memberWords(state.words, set.wordIds)
+          const title = groupTitle('synonym', set, words)
+          return { value: SCOPE.synonym + set.id, label: `${title}（${words.length} 词）` }
         }),
       ]
     }
@@ -187,22 +183,22 @@ export function quizPool(state: RelationData) {
       .filter(group => group.kind !== 'single' && group.wordIds.length > 1)
       .sort((a, b) => b.wordIds.length - a.wordIds.length)
       .map(group => {
-        const words = group.wordIds.map(id => state.words[id]).filter(Boolean)
+        const words = memberWords(state.words, group.wordIds)
         return { value: SCOPE.shape + group.id, label: `${memberPreview(words)}（${words.length}）` }
       })
     const custom = Object.values(state.customSets ?? {}).map(group => ({
       value: SCOPE.custom + group.id,
-      label: `${groupTitle(state, { kind: 'custom', id: group.id })}（${group.wordIds.length}）`,
+      label: `${groupTitle('custom', group, memberWords(state.words, group.wordIds))}（${group.wordIds.length}）`,
     }))
     return [{ value: 'all', label: `全部单词（${allWords.length}）` }, ...shapes, ...custom]
   }
 
   function wordsInScope(scope: string) {
     if (scope.startsWith(SCOPE.custom)) {
-      return (state.customSets?.[scope.slice(SCOPE.custom.length)]?.wordIds ?? []).map(id => state.words[id]).filter(Boolean)
+      return memberWords(state.words, state.customSets?.[scope.slice(SCOPE.custom.length)]?.wordIds ?? [])
     }
     const group = scope.startsWith(SCOPE.shape) && state.groups[scope.slice(SCOPE.shape.length)]
-    return group ? group.wordIds.map(id => state.words[id]).filter(Boolean) : allWords
+    return group ? memberWords(state.words, group.wordIds) : allWords
   }
 
   function setsInScope(scope: string) {

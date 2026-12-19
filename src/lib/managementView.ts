@@ -1,7 +1,7 @@
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '../types'
-import { relationTable, sameGroup, type RelationData } from './relations'
+import { memberWords, relationTable, sameGroup, type RelationData } from './relations'
 import { prepareSpelling, similarityScore } from './similarity'
-import { groupTitle, RELATION_LABELS, userNotes } from './groupNames'
+import { cardHeading, groupTitle, RELATION_LABELS } from './groupNames'
 
 export type RelationFilter = GroupRef['kind']
 export const RELATION_FILTERS = Object.freeze(Object.keys(RELATION_LABELS) as RelationFilter[])
@@ -45,7 +45,7 @@ export interface ManagementCard {
   id: string
   kind: RelationFilter
   name: string
-  notes?: string
+  heading: string
   words: WordSnapshot[]
   latestAddedAt: number
 }
@@ -66,21 +66,21 @@ export function deriveManagementView(state: RelationData): ManagementView {
   const cards: ManagementCard[] = []
   for (const kind of RELATION_KINDS) {
     for (const group of Object.values(relationTable(state, kind))) {
-      const words = group.wordIds.map(id => state.words[id]).filter(Boolean)
+      const words = memberWords(state.words, group.wordIds)
       if (words.length < 2) continue
       // The first link is the default editor target. Every member shares the same title and identity.
       const { id } = group
-      const link = Object.freeze({ id, kind, name: groupTitle(state, { kind, id }) })
+      const link = Object.freeze({ id, kind, name: groupTitle(kind, group, words) })
       for (const word of words) relations[word.id].push(link)
       cards.push({
         ...link, words, latestAddedAt: latestAddedAt(words),
-        ...(kind === 'shape' ? {} : { notes: userNotes(group.notes ?? '') }),
+        heading: cardHeading(group, link.name),
       })
     }
   }
   for (const word of allWords) {
     if (relations[word.id].length) continue
-    cards.push({ id: word.id, kind: 'isolated', name: word.text, words: [word], latestAddedAt: word.addedAt })
+    cards.push({ id: word.id, kind: 'isolated', name: word.text, heading: '', words: [word], latestAddedAt: word.addedAt })
   }
   return { words: allWords, relations, cards }
 }

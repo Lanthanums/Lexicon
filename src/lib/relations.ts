@@ -9,6 +9,11 @@ export const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id
 
 type Group = RelationData['groups'][string] | RelationData['synonymSets'][string]
 
+/** Resolve an ordered membership against the current library, omitting removed words. */
+export function memberWords(words: RelationData['words'], ids: readonly string[]) {
+  return ids.map(id => words[id]).filter(Boolean)
+}
+
 export function relationTable(state: LibraryState, kind: GroupKind): Record<string, WordGroup | SynonymSet>
 export function relationTable(state: RelationData, kind: GroupKind): Readonly<Record<string, Group>>
 export function relationTable(state: RelationData, kind: GroupKind): Readonly<Record<string, Group>> {

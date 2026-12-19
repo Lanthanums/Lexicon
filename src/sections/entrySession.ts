@@ -1,16 +1,9 @@
 import { createContext, useContext } from 'react'
-import { toast, type ExternalToast } from 'sonner'
-
-type NoticeKind = 'success' | 'info' | 'error'
+import { showNotice, type NoticeKind, type NoticeOptions } from '@/components/ui/actionNotice'
 
 export function createEntrySession() {
   let owner: symbol | undefined
-  let notice: string | number | undefined
-
-  function clearNotice() {
-    if (notice !== undefined) toast.dismiss(notice)
-    notice = undefined
-  }
+  let dismiss: (() => void) | undefined
 
   return {
     claim(candidate: symbol) {
@@ -21,12 +14,12 @@ export function createEntrySession() {
     release(candidate: symbol) {
       if (owner === candidate) owner = undefined
     },
-    notify(kind: NoticeKind, title: string, options?: ExternalToast) {
+    notify(signal: AbortSignal, kind: NoticeKind, title: string, options?: NoticeOptions) {
       // A fresh toast gets its own timer after the previous entry notice is dismissed.
-      clearNotice()
-      notice = toast[kind](title, options)
+      if (signal.aborted) return
+      dismiss?.()
+      dismiss = showNotice(signal, kind, title, options)
     },
-    clearNotice,
   }
 }
 

@@ -166,7 +166,7 @@ function WordRowMenu({
  */
 export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId, practice }: ManagementEditorProps) {
   const guided = !!practice
-  const { state, managementTransaction, deleteManaged } = useLibrary()
+  const { state, managementTransaction, deleteManaged, librarySignal } = useLibrary()
 
   const [draft, setDraft] = useState(() => openManagementDraft(state, target))
   const draftUndo = useDraftUndo(state.words)
@@ -267,7 +267,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
     try {
       const { undo } = managementTransaction(transactionDraft => saveManagementEdits(transactionDraft, draft))
-      notifyManagementChange(singleWorkspace ? '词条已保存' : '更改已保存', undo)
+      notifyManagementChange(librarySignal, singleWorkspace ? '词条已保存' : '更改已保存', undo)
     } catch (error) {
       toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
       return

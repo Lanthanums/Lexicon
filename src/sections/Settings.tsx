@@ -133,7 +133,7 @@ export default function Settings({
   onReplayTour?: () => void
   destination?: SettingsSection | null
 }) {
-  const { state, setThreshold, recluster } = useLibrary()
+  const { state, setThreshold, recluster, librarySignal } = useLibrary()
   useEffect(() => {
     if (!destination) return
     const heading = document.getElementById(destination.id)
@@ -210,7 +210,7 @@ export default function Settings({
                 if (!clusters) return
                 try {
                   const undo = recluster(current)
-                  notifyManagementChange('已按当前阈值重新分组', undo, '手动形近组、近义关系与学习记录保持不变。')
+                  notifyManagementChange(librarySignal, '已按当前阈值重新分组', undo, '手动形近组、近义关系与学习记录保持不变。')
                 }
                 catch (error) { toast.error(error instanceof Error ? error.message : '重新分组未完成') }
               }}>重新分组</AlertDialogAction></AlertDialogFooter>

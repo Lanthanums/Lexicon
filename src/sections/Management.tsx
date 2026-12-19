@@ -62,7 +62,7 @@ function PageControls({page,count,onChange}:{page:number;count:number;onChange:(
 function excerpt(text:string,query:string){const at=text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());return at>80?'…'+text.slice(at-35,at+110):text.slice(0,145)+(text.length>145?'…':'')}
 
 export default function Management({practice,active=true,locateRequest}:{practice?:GuidePractice;active?:boolean;locateRequest?:{id:string}|null}){
- const {state,getCurrentState,managementTransaction}=useLibrary()
+ const {state,getCurrentState,managementTransaction, librarySignal}=useLibrary()
  const guideTask=practice?.id
  const board=practice?.screen==='board'?practice:undefined
  const editHintShown=useRef(false)
@@ -220,8 +220,8 @@ export default function Management({practice,active=true,locateRequest}:{practic
  }, [active, locateRequest, locateWord])
  const notifyUndo=useCallback((title:string,undo:()=>void)=>{
   if(guideTask)return
-  notifyManagementChange(title, () => { undo(); resumeInput() })
- },[guideTask,resumeInput])
+  notifyManagementChange(librarySignal, title, () => { undo(); resumeInput() })
+ },[guideTask,resumeInput,librarySignal])
  useEffect(()=>{
   if(!active || !drag)return
   const source=drag

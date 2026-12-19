@@ -47,7 +47,7 @@ interface UnifiedEntryProps {
 }
 
 export default function UnifiedEntry({onLocateWord,compact=false,knownInput,renderTrigger,inputRef,onResumeInput,visible=true}:UnifiedEntryProps){
-  const {getCurrentState,managementTransaction}=useLibrary()
+  const {getCurrentState,managementTransaction,librarySignal}=useLibrary()
   const session = useEntrySession()
   const [owner]=useState(()=>Symbol('entry'))
   const active=useRef<ActiveEntry | null>(null)
@@ -84,7 +84,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     abortActive()
     resetProgress()
     onResumeInput?.()
-    session.notify('info','已取消入库',{description:'本次查询的单词尚未加入词库。',duration:5000})
+    session.notify(librarySignal, 'info','已取消入库',{description:'本次查询的单词尚未加入词库。',duration:5000})
   }
 
   function ask(task: EntryReviewTask) {
@@ -99,20 +99,20 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
   async function submit(input?:EntryInput){
     if(active.current)return
     if (!session.claim(owner)) {
-      session.notify('info', '请先完成正在进行的入库', { duration: 5000 })
+      session.notify(librarySignal, 'info', '请先完成正在进行的入库', { duration: 5000 })
       return
     }
     const baseline = getCurrentState()
     const request = createEntryLookup(input ?? value, baseline)
     if (request.kind !== 'ready') {
       session.release(owner)
-      if (request.kind === 'invalid') session.notify('error', '无法识别这个单词')
-      else if (request.kind === 'empty') session.notify('info', '请输入英文单词', {
+      if (request.kind === 'invalid') session.notify(librarySignal, 'error', '无法识别这个单词')
+      else if (request.kind === 'empty') session.notify(librarySignal, 'info', '请输入英文单词', {
         duration: 5000, description: `多个单词之间用分号或换行分隔，每批最多查询 ${ENTRY_BATCH_LIMIT} 个。`,
       })
       else {
         const existing = request.word
-        session.notify('info', '「'+existing.text+'」已在词库中', {
+        session.notify(librarySignal, 'info', '「'+existing.text+'」已在词库中', {
           duration: 5000, action: {label:'查看',onClick:()=>onLocateWord(existing.id)},
         })
         setValue('')
@@ -144,13 +144,13 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       })
       if (!result || !alive(controller)) return
       const { added, target } = result
-      session.notify(added ? 'success' : 'info', added ? `已入库 ${added} 个单词` : '没有新增单词', {
+      session.notify(librarySignal, added ? 'success' : 'info', added ? `已入库 ${added} 个单词` : '没有新增单词', {
         description: describeResult(batch, result), duration: 12000,
         action: target ? {label: '查看', onClick: () => onLocateWord(target)} : undefined,
       })
       setValue([...batch.remaining, ...result.missing, ...batch.invalid].join(';'))
     }catch(error){
-      if(alive(controller))session.notify('error','入库未完成',{duration:5000,description:error instanceof Error?error.message:'请重试。'})
+      if(alive(controller))session.notify(librarySignal, 'error','入库未完成',{duration:5000,description:error instanceof Error?error.message:'请重试。'})
     }finally{
       if(alive(controller)){
         active.current=null

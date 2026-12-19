@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './workspace.css'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { initializeAppearance } from '@/platform/preferences'
 
 import { startup } from '@/platform/startup'
@@ -11,25 +12,41 @@ startup('modules')
 const disposeAppearance = initializeAppearance()
 import.meta.hot?.dispose(disposeAppearance)
 
-async function boot() {
-  // Fetch the application while Chromium paints the themed, non-editable shell.
-  // Never mount a writable provider until both recovery sources have been checked.
-  const app = import('./App')
-  const snapshots = import('@/platform/librarySnapshots')
-  // The initial HTML shell is already mounted. Do not wait on rAF here:
-  // Windows may withhold frames until the compositor has initialized.
-  startup('shell')
-  const { librarySnapshots } = await snapshots
+async function restoreLibrary() {
+  const { librarySnapshots } = await import('@/platform/librarySnapshots')
   startup('read')
   const bootstrap = await librarySnapshots.load(() => startup('loaded'))
   startup('decoded')
-  const { default: App } = await app
+  return bootstrap
+}
+
+async function boot() {
+  // Fetch both modules in parallel and observe both failures immediately. Do not wait
+  // for animation frames, which Windows may withhold until the compositor is ready.
+  const ready = Promise.all([import('./App'), restoreLibrary()])
+  startup('shell')
+  const [{ default: App }, bootstrap] = await ready
   startup('app')
-  createRoot(document.getElementById('root')!).render(
+  return (
     <StrictMode>
       <App bootstrap={bootstrap} />
-    </StrictMode>,
+    </StrictMode>
   )
 }
 
-void boot()
+// The failure screen never mounts a writable provider or assumes the library is empty.
+const root = createRoot(document.getElementById('root')!)
+void boot().then(
+  workspace => root.render(workspace),
+  () => root.render(
+    <main className="shell pt-12">
+      <div role="alert" className="mb-5 space-y-2">
+        <h1 className="text-xl font-semibold">无法打开学习空间</h1>
+        <p className="text-sm text-muted-foreground">请重新加载。如果问题仍然存在，请检查应用文件或网络连接。</p>
+      </div>
+      <button type="button" className={buttonVariants()} onClick={() => window.location.reload()}>
+        重新加载
+      </button>
+    </main>,
+  ),
+)

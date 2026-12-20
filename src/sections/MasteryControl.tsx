@@ -2,7 +2,6 @@ import { clampMasteryLevel, MAX_MASTERY_LEVEL } from '@/lib/memorySchedule'
 import { useId, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/components/ui/classNames'
 import './management-editor.css'
 
 interface MasteryControlProps {
@@ -18,7 +17,6 @@ interface MasteryControlProps {
   onChange?: (value: number) => void
   /** Optional visible label, e.g. a word or "熟练度". */
   label?: string
-  className?: string
 }
 
 const LEVEL_NAMES = ['未学习', '刚认识', '有点印象', '基本掌握', '熟练', '牢固掌握'] as const
@@ -43,7 +41,7 @@ function Dots({ level }: { level: number }) {
  * With `onChange` it becomes a popover containing an animated 0–5 slider
  * (never a numeric select), so the management editor can stage the value.
  */
-export default function MasteryControl({ value, onChange, label, className, previewLevel }: MasteryControlProps) {
+export default function MasteryControl({ value, onChange, label, previewLevel }: MasteryControlProps) {
   const preview = previewLevel !== undefined
   const level = clampMasteryLevel(previewLevel ?? value)
   const id = useId()
@@ -53,9 +51,8 @@ export default function MasteryControl({ value, onChange, label, className, prev
 
   if (!editable) {
     return (
-      <span className={cn('management-mastery-readonly', className)} role="img" aria-label={readableLabel} data-hint={readableLabel}>
+      <span className="management-mastery-readonly" role="img" aria-label={readableLabel} data-hint={readableLabel}>
         <Dots level={level} />
-
       </span>
     )
   }
@@ -65,12 +62,11 @@ export default function MasteryControl({ value, onChange, label, className, prev
       <PopoverTrigger asChild>
         <button
           type="button"
-          className={cn('management-mastery-trigger', className)}
+          className="management-mastery-trigger"
           aria-label={label ? `调整 ${label} 的熟练度，当前 ${level}/${MAX_MASTERY_LEVEL}` : `调整熟练度，当前 ${level}/${MAX_MASTERY_LEVEL}`}
           data-hint={readableLabel}
         >
           <Dots level={level} />
-
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" inert={preview} data-preview={preview || undefined}

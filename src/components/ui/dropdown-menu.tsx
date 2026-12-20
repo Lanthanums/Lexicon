@@ -43,22 +43,12 @@ function DropdownMenuContent({
 
 function DropdownMenuItem({
   className,
-  inset,
-  variant = "default",
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
-  inset?: boolean
-  variant?: "default" | "destructive"
-}) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Item>) {
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      data-inset={inset}
-      data-variant={variant}
-      className={cn(
-        "flex items-center gap-3 px-3 py-2 select-none data-[inset]:pl-8",
-        className
-      )}
+      className={cn("flex items-center gap-3 px-3 py-2 select-none", className)}
       {...props}
     />
   )

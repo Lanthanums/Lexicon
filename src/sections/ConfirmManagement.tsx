@@ -7,12 +7,9 @@ interface ConfirmManagementProps {
   children: ReactNode
   title: string
   successMessage: string
-  description: ReactNode
+  description: string
   confirmText?: string
   onConfirm: () => ManagementUndo
-  disabled?: boolean
-  align?: 'start' | 'center' | 'end'
-  className?: string
 }
 
 export default function ConfirmManagement({
@@ -22,25 +19,14 @@ export default function ConfirmManagement({
   description,
   confirmText = '确认',
   onConfirm,
-  disabled = false,
-  align = 'end',
-  className,
 }: ConfirmManagementProps) {
   const [open, setOpen] = useState(false)
   const confirm = useManagementConfirmation(open, () => setOpen(false))
 
-  if (disabled) {
-    return (
-      <span className={className} aria-disabled="true" data-disabled="true">
-        {children}
-      </span>
-    )
-  }
-
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} className={className ? `w-80 max-w-[calc(100vw-2rem)] ${className}` : 'w-80 max-w-[calc(100vw-2rem)]'}>
+      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
         <p className="break-words font-medium">{title}</p>
         <div className="mt-2 text-sm leading-5 text-muted-foreground">{description}</div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">

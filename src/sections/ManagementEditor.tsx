@@ -344,21 +344,18 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
           <DialogFooter>
             <div className="mr-auto min-w-0 empty:hidden">
-              {target.kind !== 'isolated' && target.id && sourceGroup && sourceGroup.wordIds.length>1 ? (
+              {sourceGroup && sourceGroup.wordIds.length > 1 && (
                 <ConfirmManagement
                   title={`解散${groupLabel}？`}
                   description="只解除分组；单词、词条笔记和学习记录保留，分组笔记随本组移除。可在提示中撤销。"
                   successMessage={`已解散${groupLabel}`}
                   confirmText="解散关系组"
-                  disabled={sourceMissing}
                   onConfirm={dissolve}
                 >
                   <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive">
                     <Trash2 />解散关系组
                   </Button>
                 </ConfirmManagement>
-              ) : (
-                null
               )}
             </div>
             <div className="group-actions">

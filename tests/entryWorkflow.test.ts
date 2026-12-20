@@ -5,6 +5,7 @@ import type { EntryOptions } from '../src/lib/batchEntry'
 import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
 import type { EntryBatch } from '../src/lib/entryLookup'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { createEntryEvidence } from '../src/platform/synonyms'
 import { createLibrarySession } from '../src/store/librarySession'
 
 function input(text: string) {
@@ -264,4 +265,26 @@ test('the session cancels outstanding entry decisions on replacement or provider
     assert.ok(!actions.getCurrentState().words['new-fare'])
     assert.equal(options.signal.aborted, false)
   }
+})
+
+test('replanning after a verification key change cannot reuse evidence from the previous service configuration', async () => {
+  const { actions, options } = fixture('calm')
+  actions.setSynonymMode('verified')
+  actions.setSynonymApiKey('synthetic-first')
+  const dictionary = actions.dictionarySignal
+  const calls: boolean[] = []
+  options.evidence = createEntryEvidence(() => actions.getCurrentState().settings, options.signal, async input => {
+    const target = new URL(new URL(String(input), 'https://app.invalid').searchParams.get('url')!)
+    const first = target.searchParams.get('key') === 'synthetic-first'
+    calls.push(first)
+    if (calls.length === 1) actions.setSynonymApiKey('synthetic-next')
+    return Response.json(first ? [{ word: 'calm' }] : [])
+  })
+  options.evidence.lookup = async () => [{ id: 'test', pos: 'a', definition: 'quiet', terms: ['serene', 'calm'] }]
+  const result = await actions.saveEntryBatch(batch('serene'), options)
+  assert.deepEqual(calls, [true, false])
+  assert.equal(result?.added, 1)
+  assert.equal(result?.synonymGroups, 0)
+  assert.deepEqual(actions.getCurrentState().synonymSets, {})
+  assert.equal(actions.dictionarySignal, dictionary)
 })

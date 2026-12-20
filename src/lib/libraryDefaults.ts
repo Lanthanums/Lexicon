@@ -1,4 +1,4 @@
-import type { LibrarySnapshot, LibraryState } from '../types'
+import type { LibrarySnapshot, LibraryState, Settings } from '../types'
 import { defaultDictionaryProviders } from './dictionaryProviders'
 import { SHAPE_THRESHOLD } from './similarity'
 
@@ -12,6 +12,11 @@ export const SYNONYM_KEY_LIMIT = 256
 
 export function isSynonymKey(value: unknown): value is string {
   return typeof value === 'string' && value.length <= SYNONYM_KEY_LIMIT
+}
+
+// Anonymous verification is allowed. Only an absent result means offline.
+export function verificationKey(settings: Pick<Settings, 'synonymMode' | 'synonymApiKey'>) {
+  return settings.synonymMode === 'verified' ? settings.synonymApiKey?.trim() ?? '' : undefined
 }
 
 /** Each profile, guide and reset gets private tables and provider records. */

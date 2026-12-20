@@ -1,4 +1,5 @@
 import type { EntryEvidence } from '../lib/entryPlan'
+import { verificationKey } from '../lib/libraryDefaults'
 import { normalizeLemma, sensesFor, type SynonymSense, type SynonymShard } from '../lib/wordnet'
 import { isRecord } from '../types'
 import { fetchLexical } from './lexicalTransport'
@@ -72,12 +73,8 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   })
 }
 
-/**
- * One verifier serves one entry batch. Requests start as soon as a word is known,
- * run in parallel, and are reused when planning restarts. After the service fails
- * once, the remaining words fail fast instead of each waiting for a timeout.
- */
-export function createEntryEvidence(key: string, batch: AbortSignal, request?: typeof fetch): EntryEvidence {
+// Both a successful result and a service outage belong to the key that produced them.
+function createVerifier(key: string, batch: AbortSignal, request?: typeof fetch) {
   const results = new Map<string, ReturnType<EntryEvidence['verify']>>()
   let failure: Error | undefined
 
@@ -96,6 +93,36 @@ export function createEntryEvidence(key: string, batch: AbortSignal, request?: t
   }
 
   return {
+    key,
+    terms(lemma: string) {
+      let pending = results.get(lemma)
+      if (!pending) {
+        pending = requestTerms(lemma)
+        results.set(lemma, pending)
+      }
+      return pending
+    },
+  }
+}
+
+/** Prefetch and planning share a verifier only while the same configuration is active. */
+export function createEntryEvidence(
+  settings: () => Parameters<typeof verificationKey>[0],
+  batch: AbortSignal,
+  request?: typeof fetch,
+): EntryEvidence {
+  let verifier: ReturnType<typeof createVerifier> | undefined
+  function currentVerifier() {
+    const key = verificationKey(settings())
+    if (key === undefined) {
+      verifier = undefined
+      throw new DOMException('近义词联网校验已关闭', 'AbortError')
+    }
+    if (verifier?.key !== key) verifier = createVerifier(key, batch, request)
+    return verifier
+  }
+
+  return {
     async lookup(word) {
       // The shard is shared by the whole page. Only cancel this batch's wait.
       batch.throwIfAborted()
@@ -105,13 +132,11 @@ export function createEntryEvidence(key: string, batch: AbortSignal, request?: t
       // An individual planning attempt may stop waiting. Only the batch owns the transport.
       const active = signal ? AbortSignal.any([batch, signal]) : batch
       active.throwIfAborted()
-      const lemma = normalizeLemma(word)
-      let pending = results.get(lemma)
-      if (!pending) {
-        pending = requestTerms(lemma)
-        results.set(lemma, pending)
-      }
-      return waitFor(pending, active)
+      const source = currentVerifier()
+      const terms = await waitFor(source.terms(normalizeLemma(word)), active)
+      active.throwIfAborted()
+      if (source !== currentVerifier()) throw new DOMException('近义词校验设置已更改', 'AbortError')
+      return terms
     },
   }
 }

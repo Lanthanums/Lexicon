@@ -11,7 +11,7 @@ import type { LibraryState } from '../src/types/index'
 
 type Planner = ReturnType<typeof createEntryPlanner>
 const planEntry = (input: Parameters<Planner['planEntry']>[0], state: LibraryState, signal: AbortSignal) =>
-  createEntryPlanner(state, signal, createEntryEvidence(state.settings.synonymApiKey ?? '', signal)).planEntry(input)
+  createEntryPlanner(state, signal, createEntryEvidence(() => state.settings, signal)).planEntry(input)
 
 function fixture(): LibraryState {
   const words = Object.fromEntries(['calm', 'serene', 'unagitated', 'tranquill', 'balm'].map((text,i) => [text, {id:text,text,gloss:text,meanings:[],groupId:text,addedAt:i,source:'manual' as const}]))

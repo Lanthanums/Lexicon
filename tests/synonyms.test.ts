@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { createEntryEvidence, hasCachedSynonymEvidence, lookupSynonyms, verifySynonyms } from '../src/platform/synonyms'
 
+const anonymous = () => ({ synonymMode: 'verified' } as const)
+
 function shard(letter: string): SynonymShard {
   return JSON.parse(readFileSync(new URL(`../public/wordnet/${letter}.json`, import.meta.url), 'utf8'))
 }
@@ -83,7 +85,7 @@ test('empty, failed, invalid and cancelled API calls never produce approval', as
 test('a batch verifier shares requests per lemma and fails fast after the service fails', async () => {
   const calls: string[] = []
   const batch = new AbortController()
-  const ok = createEntryEvidence('', batch.signal, (async (url: string) => {
+  const ok = createEntryEvidence(anonymous, batch.signal, (async (url: string) => {
     calls.push(new URL(new URL(url, 'https://app.example').searchParams.get('url')!).searchParams.get('rel_syn')!)
     return new Response(JSON.stringify([{ word: 'calm' }]))
   }) as typeof fetch)
@@ -98,22 +100,58 @@ test('a batch verifier shares requests per lemma and fails fast after the servic
   assert.deepEqual(calls, ['serene'])
 
   let requests = 0
-  const down = createEntryEvidence('', batch.signal, (async () => { requests++; return new Response('', { status: 503 }) }) as typeof fetch)
+  const down = createEntryEvidence(anonymous, batch.signal, (async () => { requests++; return new Response('', { status: 503 }) }) as typeof fetch)
   await assert.rejects(down.verify('serene'), /暂时不可用/)
   await assert.rejects(down.verify('tranquil'), /暂时不可用/)
   assert.equal(requests, 1)
 
-  const waiting = createEntryEvidence('', batch.signal, (() => new Promise(() => {})) as typeof fetch)
+  const waiting = createEntryEvidence(anonymous, batch.signal, (() => new Promise(() => {})) as typeof fetch)
   const caller = new AbortController()
   const pending = waiting.verify('serene', caller.signal)
   caller.abort()
   await assert.rejects(pending)
 })
 
+test('a late failure for a retired key cannot disable a fresh verifier or start a request while offline', async () => {
+  let settings: { synonymMode: 'verified' | 'offline'; synonymApiKey?: string } = {
+    synonymMode: 'verified', synonymApiKey: 'first',
+  }
+  let calls = 0
+  let release!: (response: Response) => void
+  const batch = new AbortController()
+  const evidence = createEntryEvidence(() => settings, batch.signal, async () => {
+    calls++
+    if (calls === 1) return new Promise<Response>(resolve => { release = resolve })
+    return Response.json([{ word: 'calm' }])
+  })
+  const old = evidence.verify('still')
+  settings = { synonymMode: 'verified' }
+  const anonymousResult = await evidence.verify('still')
+  release(new Response('', { status: 403 }))
+  await assert.rejects(old)
+  assert.equal(await evidence.verify('still'), anonymousResult)
+  assert.equal((await evidence.verify('quiet')).has('calm'), true)
+  settings = { synonymMode: 'offline' }
+  await assert.rejects(evidence.verify('still'), { name: 'AbortError' })
+  await assert.rejects(evidence.verify('silent'), { name: 'AbortError' })
+  assert.equal(calls, 3)
+})
+
+test('a removed verification key invalidates an outstanding successful response', async () => {
+  let key = 'first'
+  let release!: (response: Response) => void
+  const evidence = createEntryEvidence(() => ({ synonymMode: 'verified', synonymApiKey: key }),
+    new AbortController().signal, () => new Promise<Response>(resolve => { release = resolve }))
+  const old = evidence.verify('still')
+  key = ''
+  release(Response.json([{ word: 'calm' }]))
+  await assert.rejects(old, { name: 'AbortError' })
+})
+
 test('cancelled verification callers cannot start work or consume a completed batch result', async () => {
   const batch = new AbortController()
   const calls: string[] = []
-  const evidence = createEntryEvidence('', batch.signal, (async (input: string) => {
+  const evidence = createEntryEvidence(anonymous, batch.signal, (async (input: string) => {
     calls.push(input)
     return Response.json([{ word: 'calm' }])
   }) as typeof fetch)
@@ -134,7 +172,7 @@ test('only batch cancellation stops shared verification for the remaining caller
     let reply!: (response: Response) => void
     let transport: AbortSignal | null | undefined
     let calls = 0
-    const evidence = createEntryEvidence('', batch.signal, (_url, init) => {
+    const evidence = createEntryEvidence(anonymous, batch.signal, (_url, init) => {
       transport = init?.signal
       calls++
       return new Promise<Response>(resolve => { reply = resolve })
@@ -193,8 +231,8 @@ test('a failed shard is evicted so the next lookup can recover', async t => {
 
 test('cancelling one batch releases just its waiter on a shared offline shard', { timeout: 2000 }, async t => {
   const first = new AbortController(), second = new AbortController()
-  const cancelled = createEntryEvidence('', first.signal)
-  const active = createEntryEvidence('', second.signal)
+  const cancelled = createEntryEvidence(anonymous, first.signal)
+  const active = createEntryEvidence(anonymous, second.signal)
   let reply!: (response: Response) => void
   let requestSignal: AbortSignal | undefined
   const request = t.mock.method(globalThis, 'fetch', (_path: string, init?: RequestInit) => {

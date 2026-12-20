@@ -137,7 +137,7 @@ export default function UnifiedEntry({
         return
       }
       setBusy(true)
-      const evidence = createEntryEvidence(baseline.settings.synonymApiKey ?? '', signal)
+      const evidence = createEntryEvidence(() => getCurrentState().settings, signal)
       const batch = await request.run({
         signal,
         evidence,

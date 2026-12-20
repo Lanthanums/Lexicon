@@ -183,7 +183,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
 
       draft ??= copyLibrary(baseline)
       planner ??= createEntryPlanner(draft, signal, evidence)
-      const finish = planning(index + 1, item.text, draft.settings.synonymMode === 'verified')
+      const finish = planning(index + 1, item.text, planner.verified)
       const plan = await planner.planEntry(input, excludedShape).finally(finish)
       signal.throwIfAborted()
       let choice = choices.get(id)

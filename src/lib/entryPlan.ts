@@ -1,4 +1,5 @@
 import type { LibrarySnapshot, WordSnapshot } from '../types/index'
+import { verificationKey } from './libraryDefaults'
 import { prepareSpelling, shapeScore } from './similarity'
 import { normalizeLemma, WORDNET_LABEL, type SynonymSense } from './wordnet'
 
@@ -60,6 +61,7 @@ function indexSynonyms(groups: LibrarySnapshot['synonymSets']) {
 export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, evidence: EntryEvidence) {
   const library: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] = []
   const byLemma = new Map<string, string>()
+  const verified = verificationKey(state.settings) !== undefined
 
   let synonyms: ReturnType<typeof indexSynonyms> | undefined
 
@@ -98,7 +100,7 @@ export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, 
       })).filter(candidate => candidate.terms.length)
       // Verification can only remove offline candidates, so skip the network when none exist.
       if (!candidates.length) return plan
-      const supported = state.settings.synonymMode === 'verified'
+      const supported = verified
         ? await evidence.verify(input.text, signal)
         : undefined
       signal.throwIfAborted()
@@ -129,17 +131,16 @@ export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, 
       plan.near = [...existing.values(), ...newGroups.values()]
     } catch(error) {
       if (signal.aborted) throw error
-      const verified = state.settings.synonymMode === 'verified'
       plan.nearIssue = verified ? 'verify' : 'offline'
     }
     return plan
   }
-  return { planEntry, include }
+  return { planEntry, include, verified }
 }
 
 // Snapshot only the membership used to warm the network cache. The final plan always uses the live draft.
 export function createEntryPrefetch(state: LibrarySnapshot, evidence: EntryEvidence, texts: string[], signal: AbortSignal) {
-  const known = state.settings.synonymMode === 'verified'
+  const known = verificationKey(state.settings) !== undefined
     ? new Set([...Object.values(state.words).map(word => normalizeLemma(word.text)), ...texts.map(normalizeLemma)])
     : undefined
   return async (text: string) => {

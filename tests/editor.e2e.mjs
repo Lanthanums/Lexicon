@@ -399,7 +399,10 @@ await withBrowser(async (page, origin) => {
 
   await card.getByRole('button', { name: /^编辑 / }).click()
   await dialog.getByRole('button', { name: /调整 term5 的熟练度/ }).click()
-  await page.getByRole('slider').press('End')
+  const slider = page.getByRole('slider', { name: 'term5 的熟练度', exact: true })
+  assert.equal(await slider.getAttribute('aria-valuetext'), '0 级，未学习')
+  await slider.press('End')
+  assert.equal(await slider.getAttribute('aria-valuetext'), '5 级，牢固掌握')
   await page.keyboard.press('Escape')
   await dialog.getByRole('button', { name: '保存修改', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })

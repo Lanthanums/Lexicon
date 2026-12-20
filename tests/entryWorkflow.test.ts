@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
-import { saveEntryBatch } from '../src/lib/batchEntry'
+import type { EntryOptions } from '../src/lib/batchEntry'
+import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
 import type { EntryBatch } from '../src/lib/entryLookup'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { createLibrarySession } from '../src/store/librarySession'
@@ -22,26 +23,26 @@ function fixture(...texts: string[]) {
     state.words[text] = { ...input(text), id: text, addedAt: 1, groupId: text }
     state.groups[text] = { id: text, wordIds: [text], manual: false, createdAt: 1 }
   }
-  const { actions } = createLibrarySession(state, { undone: mock.fn(), undoFailed: mock.fn(), applied: mock.fn() })
+  const { actions, subscribe } = createLibrarySession(state, { undone: mock.fn(), undoFailed: mock.fn(), applied: mock.fn() })
   const controller = new AbortController()
-  const options: Parameters<typeof saveEntryBatch>[1] = {
-    signal: controller.signal, getCurrentState: actions.getCurrentState,
-    commit: actions.managementTransaction,
+  const options: EntryOptions = {
+    signal: controller.signal,
     evidence: { lookup: async () => [], verify: async () => new Set() },
     planning: () => () => {},
     review: async () => assert.fail('unexpected review'),
   }
-  return { options, actions, controller }
+  const published = mock.fn()
+  subscribe(published)
+  return { options, actions, controller, published }
 }
 
 test('the final report counts same-batch shape joins and overlapping senses once per word', async () => {
-  const { options, actions } = fixture('shore', 'lender')
+  const { options, actions, published } = fixture('shore', 'lender')
   options.evidence.lookup = async text => text !== 'bank' ? [] : ['shore', 'lender'].map(term =>
     ({ id: term, pos: 'noun', definition: term, terms: ['bank', term] }))
   const submitted = batch('effluent', 'affluent', 'bank', 'shore', 'instrument')
-  const commit = mock.fn(options.commit)
-  const result = await saveEntryBatch(submitted, { ...options, commit })
-  assert.equal(commit.mock.callCount(), 1)
+  const result = await actions.saveEntryBatch(submitted, options)
+  assert.equal(published.mock.callCount(), 1)
   assert.deepEqual(result, {
     added: 4, shapes: 2, isolated: 1, multiple: [{ id: 'new-bank', text: 'bank', count: 2 }],
     missing: [], duplicates: 1, nearIssue: undefined, synonymWords: 1, synonymGroups: 2,
@@ -58,7 +59,7 @@ test('committing an entry takes a private copy of its lookup meanings', async ()
   const submitted = batch('able')
   const meanings = [{ pos: 'adj', en: 'capable' }]
   submitted.items[0].input!.meanings = meanings
-  await saveEntryBatch(submitted, options)
+  await actions.saveEntryBatch(submitted, options)
   meanings[0].en = 'outside'
   assert.equal(actions.getCurrentState().words['new-able'].meanings[0].en, 'capable')
 })
@@ -71,13 +72,18 @@ test('a review is reused only while the visible group membership and definitions
     assert.ok(!('draft' in task))
     decisions.push([task.changed, task.options[0].members[0].gloss])
     if (!task.changed) {
-      actions.managementTransaction(draft => { draft.words.dare.gloss = '敢于' })
+      const word = actions.getCurrentState().words.dare
+      actions.replaceDefinition(word, { text: word.text, gloss: '敢于', meanings: [] })
     } else {
-      actions.managementTransaction(draft => { draft.words.care.example = 'Take care.' })
+      const state = actions.getCurrentState()
+      actions.saveDraft({
+        ...openManagementDraft(state, { kind: 'isolated', id: 'care' }),
+        edits: { care: { ...editableWord(state.words.care), example: 'Take care.' } },
+      })
     }
     return { kind: 'group', id: task.changed ? 'care' : 'dare' }
   }
-  const result = await saveEntryBatch(batch('fare'), options)
+  const result = await actions.saveEntryBatch(batch('fare'), options)
   assert.deepEqual(decisions, [[false, '释义'], [true, '敢于']])
   assert.equal(result?.shapes, 1)
   assert.equal(actions.getCurrentState().words['new-fare'].groupId, 'care')
@@ -85,17 +91,17 @@ test('a review is reused only while the visible group membership and definitions
 })
 
 test('a concurrent insertion becomes a duplicate and preserves the other writer’s definition', async () => {
-  const { options, actions } = fixture()
-  const commit = mock.fn(options.commit)
+  const { options, actions, published } = fixture()
+  const otherWriter = { ...options, evidence: { ...options.evidence } }
   options.evidence.lookup = async () => {
-    actions.managementTransaction(draft => {
-      draft.words.old = { ...input('rose'), id: 'old', groupId: 'g', addedAt: 12, gloss: '玫瑰' }
-      draft.groups.g = { id: 'g', wordIds: ['old'], manual: false, createdAt: 12 }
-    })
+    const other = batch('rose')
+    other.items[0].id = 'old'
+    other.items[0].input!.gloss = '玫瑰'
+    await actions.saveEntryBatch(other, otherWriter)
     return []
   }
-  const result = await saveEntryBatch(batch('rose'), { ...options, commit })
-  assert.equal(commit.mock.callCount(), 0)
+  const result = await actions.saveEntryBatch(batch('rose'), options)
+  assert.equal(published.mock.callCount(), 1) // Only the concurrent writer published.
   assert.equal(result?.duplicates, 1)
   assert.equal(result?.target, 'old')
   assert.equal(actions.getCurrentState().words.old.gloss, '玫瑰')
@@ -112,13 +118,13 @@ test('manual glosses and missing words use a private draft and cancellation disc
     controller.abort()
     return { kind: 'group', id: 'care' }
   }
-  await assert.rejects(saveEntryBatch(submitted, options), { name: 'AbortError' })
+  await assert.rejects(actions.saveEntryBatch(submitted, options), { name: 'AbortError' })
   assert.deepEqual(submitted, before)
   assert.deepEqual(Object.keys(actions.getCurrentState().words), ['dare', 'care'])
   const fresh = fixture()
   fresh.options.review = async () => ({ kind: 'gloss', values: { 'new-rose': ' 玫瑰 ' } })
   fresh.options.evidence.lookup = async () => { throw new Error('offline source unavailable') }
-  const result = await saveEntryBatch(submitted, fresh.options)
+  const result = await fresh.actions.saveEntryBatch(submitted, fresh.options)
   assert.equal(result?.nearIssue, 'offline')
   assert.deepEqual(result?.missing, ['skipped'])
   assert.equal(fresh.actions.getCurrentState().words['new-rose'].gloss, '玫瑰')
@@ -131,10 +137,26 @@ test('later entries can find newly indexed lemmas and extend a group created ear
   options.evidence.lookup = async () => [{
     id: 'still', pos: 'adj', definition: 'still', terms: ['calm', 'peaceful', 'tranquil'],
   }]
-  const result = await saveEntryBatch(batch('calm', 'peaceful', 'tranquil'), options)
+  const result = await actions.saveEntryBatch(batch('calm', 'peaceful', 'tranquil'), options)
   assert.equal(result?.synonymGroups, 1)
   assert.equal(result?.synonymWords, 3)
   assert.equal(result?.isolated, 0)
   assert.deepEqual(Object.values(actions.getCurrentState().synonymSets).map(group => group.wordIds),
     [['new-calm', 'new-peaceful', 'new-tranquil']])
+})
+
+test('the session cancels outstanding entry decisions on replacement or provider removal without a UI listener', async () => {
+  for (const reason of ['reset', 'provider']) {
+    const { actions, options, published } = fixture('dare', 'care')
+    const task = mock.fn(async () => {
+      if (reason === 'reset') actions.clearAll()
+      else actions.changeDictionary({ type: 'remove', id: actions.getCurrentState().settings.dictProviders[0].id })
+      return { kind: 'group', id: 'dare' } as const
+    })
+    await assert.rejects(actions.saveEntryBatch(batch('fare'), { ...options, review: task }), { name: 'AbortError' })
+    assert.equal(task.mock.callCount(), 1)
+    assert.equal(published.mock.callCount(), 1)
+    assert.ok(!actions.getCurrentState().words['new-fare'])
+    assert.equal(options.signal.aborted, false)
+  }
 })

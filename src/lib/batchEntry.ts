@@ -20,13 +20,16 @@ export type EntryReviewAnswer =
   | { kind: 'gloss'; values: Record<string, string> }
   | { kind: 'group'; id: string }
 
-interface BatchOptions {
+export interface EntryOptions {
   signal: AbortSignal
   evidence: EntryEvidence
-  getCurrentState: () => LibrarySnapshot
-  commit: (apply: (draft: LibraryState) => void) => void
   review: (task: EntryReviewTask) => Promise<EntryReviewAnswer | undefined>
   planning: (position: number, text: string, verified: boolean) => () => void
+}
+
+interface BatchOptions extends EntryOptions {
+  getCurrentState: () => LibrarySnapshot
+  commit: (apply: (draft: LibraryState) => void) => void
 }
 
 interface PlannedEntry {

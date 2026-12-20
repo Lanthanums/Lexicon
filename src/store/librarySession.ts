@@ -1,12 +1,17 @@
+import { saveEntryBatch, type EntryOptions } from '@/lib/batchEntry'
+import type { EntryBatch } from '@/lib/entryLookup'
 import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
 import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import { saveManagementEdits, type EditorDraft } from '@/lib/managementEdits'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
-import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
+import {
+  applyClusters, deleteManagedItem, editLibrary, replaceDefinition,
+  type ClusterPreview, type DraftEdit, type ManagedKind,
+} from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
 import { decodeLibrary } from '@/lib/state'
-import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, Settings } from '@/types'
+import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, LookupResult, Settings, WordSnapshot } from '@/types'
 
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult =
@@ -183,8 +188,18 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       openDrafts.add(token)
       return () => { openDrafts.delete(token) }
     },
-    managementTransaction<T>(update: DraftEdit<T>) {
-      return commitEdit(editLibrary(current, update))
+    saveEntryBatch(batch: EntryBatch, options: EntryOptions) {
+      // A reset also changes the dictionary scope. Never replay an outstanding
+      // decision against a new library or use evidence from removed providers.
+      return saveEntryBatch(batch, {
+        ...options,
+        signal: AbortSignal.any([options.signal, dictionaryLifetime.signal]),
+        getCurrentState: () => current,
+        commit: apply => publish(editLibrary(current, apply).after),
+      })
+    },
+    replaceDefinition(word: WordSnapshot, result: LookupResult) {
+      return commitEdit(editLibrary(current, draft => replaceDefinition(draft, word, result)))
     },
     mergeGroups(source: DragItem, target: GroupRef, kind: GroupKind) {
       return editGroup(draft => mergeGroups(draft, source, target, kind))

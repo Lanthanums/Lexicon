@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
-import { openManagementDraft } from '../src/lib/managementEdits'
+import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
 import { createLibrarySession, type LibraryApi } from '../src/store/librarySession'
@@ -18,20 +18,41 @@ function feedback() {
   return { undone: mock.fn(), undoFailed: mock.fn(), applied: mock.fn() }
 }
 
+type Actions = ReturnType<typeof createLibrarySession>['actions']
+
+function changeGloss(actions: Actions, gloss: string) {
+  const word = actions.getCurrentState().words.a
+  return actions.replaceDefinition(word, { text: word.text, gloss, meanings: [] })
+}
+
+async function addWords(actions: Actions, count: number) {
+  const start = actions.getCurrentState().learning.addCount
+  const items = Array.from({ length: count }, (_, i) => {
+    const text = 'term' + (start + i)
+    return { id: text, text, input: { text, gloss: '示例', meanings: [], source: 'manual' as const } }
+  })
+  const result = await actions.saveEntryBatch(
+    { items, date: '2026-12-19', startedAt: start, invalid: [], remaining: [], repeated: 0 },
+    {
+      signal: new AbortController().signal,
+      evidence: { lookup: async () => [], verify: async () => new Set() },
+      planning: () => () => {},
+      review: async () => ({ kind: 'group', id: '' }),
+    },
+  )
+  assert.equal(result?.added, count)
+}
+
 test('each provider has one current snapshot, synchronous results, isolated subscriptions and one-shot undo', () => {
   const source = fixture()
   const events = feedback()
   const main = createLibrarySession(source, events)
   const guide = createLibrarySession(source, feedback())
-  const { getCurrentState, managementTransaction, setThreshold } = main.actions
+  const { getCurrentState, setThreshold } = main.actions
   assert.notEqual(getCurrentState().words, source.words)
   let renders = 0
   const unsubscribe = main.subscribe(() => { renders++ })
-  const { undo, value } = managementTransaction(draft => {
-    draft.words.a.gloss = '能'
-    return 42
-  })
-  assert.equal(value, 42)
+  const { undo } = changeGloss(main.actions, '能')
   assert.equal(getCurrentState().words.a.gloss, '能')
   assert.deepEqual(source, guide.actions.getCurrentState())
   setThreshold(.92)
@@ -50,7 +71,7 @@ test('each provider has one current snapshot, synchronous results, isolated subs
 test('published snapshots and references retained by edits cannot change between notifications', () => {
   const source = fixture()
   const { actions, subscribe } = createLibrarySession(source, feedback())
-  const { getCurrentState, managementTransaction, recordAnswers } = actions
+  const { getCurrentState, recordAnswers } = actions
   const onChange = mock.fn()
   subscribe(onChange)
   const original = getCurrentState()
@@ -60,12 +81,12 @@ test('published snapshots and references retained by edits cannot change between
   assert.equal(Reflect.deleteProperty(original.groups.g.wordIds, '0'), false)
   assert.equal(onChange.mock.callCount(), 0)
 
-  const { value, undo } = managementTransaction(draft => {
-    draft.words.a.gloss = '能'
-    draft.words.a.meanings = [{ pos: 'adj', en: 'capable' }]
-    Object.freeze(draft.words.a.meanings)
-    return draft.words.a
-  })
+  const meanings = [{ pos: 'adj', en: 'capable' }]
+  Object.freeze(meanings)
+  const { undo } = actions.replaceDefinition(original.words.a, { text: 'able', gloss: '能', meanings })
+  const value = getCurrentState().words.a
+  meanings[0].en = 'outside'
+  assert.equal(value.meanings[0].en, 'capable')
   assert.equal(Reflect.set(value, 'gloss', 'outside'), false)
   assert.equal(Reflect.set(value.meanings[0], 'en', 'outside'), false)
   assert.equal(getCurrentState().words.a.gloss, '能')
@@ -81,6 +102,8 @@ test('published snapshots and references retained by edits cannot change between
 test('session and React readers expose readonly words, memberships and settings at compile time and runtime', () => {
   const { actions } = createLibrarySession(fixture(), feedback())
   const api: LibraryApi = { ...actions, state: actions.getCurrentState() }
+  // @ts-expect-error Components cannot request arbitrary writes to the live library.
+  assert.equal(api.managementTransaction, undefined)
   assert.throws(() => {
     // @ts-expect-error Direct writes bypass transaction validation.
     api.state.words.a.gloss = 'outside'
@@ -93,7 +116,7 @@ test('session and React readers expose readonly words, memberships and settings 
     // @ts-expect-error Changing a dictionary requires a session action.
     api.state.settings.dictProviders[0].enabled = false
   }, TypeError)
-  actions.managementTransaction(draft => { draft.words.a.gloss = 'updated' })
+  changeGloss(actions, 'updated')
   assert.equal(api.state.words.a.gloss, '能够')
   assert.equal(api.getCurrentState().words.a.gloss, 'updated')
 })
@@ -127,10 +150,12 @@ test('invalid edits and undo conflicts cannot publish partial state', () => {
   const events = feedback()
   const { actions } = createLibrarySession(fixture(), events)
   const initial = actions.getCurrentState()
-  assert.throws(() => actions.managementTransaction(draft => { draft.words.a.text = '' }))
+  const draft = openManagementDraft(initial, { kind: 'isolated', id: 'a' })
+  const invalid = { ...editableWord(initial.words.a), gloss: '' }
+  assert.throws(() => actions.saveDraft({ ...draft, edits: { a: invalid } }), /释义不能为空/)
   assert.equal(actions.getCurrentState(), initial)
-  const { undo } = actions.managementTransaction(draft => { draft.words.a.gloss = '能' })
-  actions.managementTransaction(draft => { draft.words.a.gloss = '已改' })
+  const { undo } = changeGloss(actions, '能')
+  changeGloss(actions, '已改')
   const edited = actions.getCurrentState()
   assert.equal(undo(), 'unchanged')
   assert.equal(events.undoFailed.mock.callCount(), 1)
@@ -141,18 +166,17 @@ test('invalid edits and undo conflicts cannot publish partial state', () => {
   assert.equal(actions.getCurrentState().words.a.gloss, '已改')
 })
 
-test('learning suggestions are count-bound and applying a trace publishes settings and acknowledgement together', () => {
+test('learning suggestions are count-bound and applying a trace publishes settings and acknowledgement together', async () => {
   const events = feedback()
   const session = createLibrarySession(fixture(), events)
   const { getCurrentState, applyTrace, ackTrace, removeTrace, clearTraces } = session.actions
   const suggestion = { suggested: .93, f1: .8, positivePairs: 3 }
-  const add = (n: number) => session.actions.managementTransaction(draft => { draft.learning.addCount += n })
-  add(49)
+  await addWords(session.actions, 49)
   assert.equal(session.prepareSuggestion(), undefined)
-  add(1)
+  await addWords(session.actions, 1)
   const first = session.prepareSuggestion()!
   assert.equal(first.request.words[0].text, 'able')
-  add(1)
+  await addWords(session.actions, 1)
   first.complete(suggestion)
   assert.equal(getCurrentState().learning.traces.length, 0)
   const latest = session.prepareSuggestion()!
@@ -170,7 +194,7 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   assert.deepEqual(events.applied.mock.calls.map(c => c.arguments), [[.93]])
   removeTrace(id)
   assert.equal(getCurrentState().learning.traces.length, 0)
-  add(49)
+  await addWords(session.actions, 49)
   session.prepareSuggestion()!.complete(null)
   assert.equal(getCurrentState().learning.traces.length, 1)
   clearTraces()
@@ -240,7 +264,8 @@ test('the editor can distinguish independent recovery from restoring membership'
   const events = feedback()
   const { actions } = createLibrarySession(state, events)
   const undo = actions.deleteManaged('word', 'a')
-  actions.managementTransaction(draft => { draft.groups.g.notes = 'later edit' })
+  const draft = openManagementDraft(actions.getCurrentState(), { kind: 'shape', id: 'g' })
+  actions.saveDraft({ ...draft, notes: 'later edit' })
   assert.equal(undo(), 'independent')
   assert.equal(undo(), 'unchanged')
   const saved = actions.getCurrentState()
@@ -281,7 +306,7 @@ test('undo belongs to the library where the operation committed, even with reuse
   }
 
   const { actions } = createLibrarySession(fixture(), feedback(), recovery)
-  const { undo } = actions.managementTransaction(draft => { draft.words.a.gloss = '新释义' })
+  const { undo } = changeGloss(actions, '新释义')
   const text = JSON.stringify(actions.getCurrentState())
   assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'imported')
   assert.equal(undo(), 'unchanged')
@@ -319,28 +344,27 @@ test('imports rebase learning cadence and late replies cannot consume a new libr
     saveBeforeImport: async () => 'saved' as const,
     importFits: () => true,
   })
-  const { getCurrentState, managementTransaction, replaceLibrary, clearAll } = session.actions
-  const add = (n: number) => managementTransaction(draft => { draft.learning.addCount += n })
-  add(100)
+  const { getCurrentState, replaceLibrary, clearAll } = session.actions
+  await addWords(session.actions, 100)
   const stale = session.prepareSuggestion()!
   assert.equal(await replaceLibrary({ operation: 'restore' }), 'imported')
   assert.equal(session.prepareSuggestion(), undefined)
-  add(1)
+  await addWords(session.actions, 1)
   const live = session.prepareSuggestion()!
   stale.complete(null)
   assert.deepEqual(getCurrentState().learning.traces, [])
   live.complete(null)
   assert.equal(getCurrentState().learning.traces.length, 1)
   clearAll()
-  add(50)
+  await addWords(session.actions, 50)
   const failed = session.prepareSuggestion()!
   assert.equal(failed.fail(), true)
   assert.equal(failed.fail(), false)
   failed.complete(null)
   assert.deepEqual(getCurrentState().learning.traces, [])
-  add(1)
+  await addWords(session.actions, 1)
   assert.equal(session.prepareSuggestion(), undefined)
-  add(49)
+  await addWords(session.actions, 49)
   const disabled = session.prepareSuggestion()!
   session.actions.setLearningEnabled(false)
   session.actions.setLearningEnabled(true)
@@ -377,7 +401,7 @@ test('an open draft blocks replacement even before publishing, independently of 
 test('dictionary changes end only obsolete requests, identical edits keep the same scope', () => {
   const { actions } = createLibrarySession(fixture(), feedback())
   const { librarySignal, dictionarySignal } = actions
-  const { undo } = actions.managementTransaction(draft => { draft.words.a.gloss = 'edited' })
+  const { undo } = changeGloss(actions, 'edited')
   actions.setThreshold(.8)
   actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: true })
   assert.equal(actions.dictionarySignal, dictionarySignal)

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
 import { createEntryEvidence } from '@/platform/synonyms'
-import { saveEntryBatch, type EntryResult, type EntryReviewTask, type EntryReviewAnswer } from '@/lib/batchEntry'
+import type { EntryResult, EntryReviewTask, EntryReviewAnswer } from '@/lib/batchEntry'
 import { createEntryLookup, ENTRY_BATCH_LIMIT, type EntryBatch, type EntryInput } from '@/lib/entryLookup'
 import { Plus } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
@@ -46,7 +46,7 @@ interface UnifiedEntryProps {
 }
 
 export default function UnifiedEntry({onLocateWord,compact=false,knownInput,renderTrigger,inputRef,onResumeInput,visible=true}:UnifiedEntryProps){
-  const { getCurrentState, managementTransaction, librarySignal, dictionarySignal, lookupWord } = useLibrary()
+  const { getCurrentState, saveEntryBatch, librarySignal, dictionarySignal, lookupWord } = useLibrary()
   const session = useEntrySession()
   const [owner]=useState(()=>Symbol('entry'))
   const active=useRef<ActiveEntry | null>(null)
@@ -143,7 +143,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
       })
       if (!alive(controller)) return
       const result = await saveEntryBatch(batch, {
-        signal: controller.signal, evidence, getCurrentState, commit: managementTransaction, review: ask,
+        signal: controller.signal, evidence, review: ask,
         planning(position, text, verified) {
           const label = `${position}/${batch.items.length}：${text}`
           setProgress(`正在归组 ${label}`)

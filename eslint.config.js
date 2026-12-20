@@ -43,9 +43,10 @@ const operations = [
 const owners = new Set(operations.flatMap(([, , files]) => files))
 
 // Match renderer aliases and relative paths, never a package with a coincidentally
-// identical name. esquery uses / as its regex delimiter.
+// identical name. Bundler resolution maps a .js specifier to the same .ts file.
+// esquery uses / as its regex delimiter.
 function localModule(names) {
-  return String.raw`^(@|[.]{1,2})\x2f(.*\x2f)?(${names})([.]ts)?$`
+  return String.raw`^(@|[.]{1,2})\x2f(.*\x2f)?(${names})([.][jt]s)?$`
 }
 
 function importRules(file) {

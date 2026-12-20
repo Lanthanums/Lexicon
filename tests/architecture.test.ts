@@ -256,6 +256,13 @@ test('only session transactions may publish library changes or call mutable draf
   const cases: [owner: string | null, source: string][] = [
     [provider, "import { createLibrarySession } from '@/store/librarySession'"],
     [session, "import { editLibrary as mutate } from '@/lib/libraryEdits'"],
+    [session, "import { editLibrary as write } from '@/lib/libraryEdits.js'"],
+    [session, "import { recordSuggestion as append } from '../lib/learn.js'"],
+    [null, "export { saveEntryBatch } from '../lib/batchEntry.js'"],
+    [null, "const transaction = import('@/lib/grouping.js')"],
+    [null, 'const directLoad = require(`../lib/relations.js`)'],
+    ['*', "import { matchesPreview as preview } from '@/lib/libraryEdits.js'"],
+    ['*', "import * as independent from '@external/learn.js'"],
     [session, "import { finalizeLibraryDraft as publish } from '@/lib/libraryEdits'"],
     [session, "import { applyClusters, replaceDefinition } from '../lib/libraryEdits.ts'"],
     [session, "import { saveEntryBatch } from '@/lib/batchEntry'"],

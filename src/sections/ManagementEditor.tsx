@@ -20,6 +20,7 @@ import { createMemberSearch, type ManagementView } from '@/lib/managementView'
 import { memberWords, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
+import EditorText from './EditorText'
 import WordFields from './WordFields'
 import { memberRemoval, useManagementConfirmation, useDraftUndo, type ManagementUndo } from './managementFeedback'
 import {
@@ -306,15 +307,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
               }}
             />
             <div className="group-fields">
-              <input aria-label="组名" placeholder="组名" value={draft.name} disabled={sourceMissing}
-                onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} />
-              {draft.initial.notes.includes('\n') ? (
-                <textarea rows={1} aria-label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
-                  onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} />
-              ) : (
-                <input aria-label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
-                  onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} />
-              )}
+              <EditorText layout="group" label="组名" placeholder="组名" value={draft.name} disabled={sourceMissing}
+                onChange={name => setDraft(current => ({ ...current, name }))} />
+              <EditorText layout="group" label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
+                onChange={notes => setDraft(current => ({ ...current, notes }))} />
             </div>
           </section>}
 

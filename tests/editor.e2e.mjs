@@ -39,8 +39,8 @@ async function removeFirstMeaning(page, dialog) {
   await popover.waitFor({ state: 'detached' })
 }
 
-async function openMemberEditor(page, origin, size = 3) {
-  await page.addInitScript(size => {
+async function openMemberEditor(page, origin, size = 3, { word, group } = {}) {
+  await page.addInitScript(({ size, word, group }) => {
     const ids = ['adapt', 'adept', 'adopt']
     while (ids.length < size) ids.push('term' + ids.length)
     const words = Object.fromEntries([...ids, 'adage'].map((id, index) => [id, {
@@ -52,14 +52,40 @@ async function openMemberEditor(page, origin, size = 3) {
       g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 },
       other: { id: 'other', wordIds: ['adage'], manual: false, createdAt: 1 },
     }
+    Object.assign(words.adapt, word)
+    Object.assign(groups.g, group)
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
-  }, size)
+  }, { size, word, group })
   page.setDefaultTimeout(6000)
   await page.goto(origin)
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
   return page.getByRole('dialog')
 }
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin, 3, {
+    group: { name: '甲\r\n乙', notes: '先\r后' },
+    word: { phonetic: 'first\nsecond', meanings: [{ pos: 'n.\rv.', en: 'first\r\nsecond' }] },
+  })
+  const field = name => dialog.getByLabel(name, { exact: true })
+  await dialog.locator('[data-editor-row-id="adapt"]').getByRole('button', { name: '编辑词条' }).click()
+  const notes = field('笔记')
+  await notes.fill('先后')
+  assert.ok(await notes.evaluate(node => node === document.activeElement && node.tagName === 'TEXTAREA'))
+  await notes.fill('先\n后')
+  for (const label of ['组名', '笔记', '编辑 adapt 的音标', 'adapt 第 1 条词性']) {
+    await field(label).press('Control+End')
+    await field(label).press('x')
+  }
+  const save = dialog.getByRole('button', { name: '保存修改' })
+  const result = await editAndWaitForMirror(page, () => save.click())
+  assert.equal(result.groups.g.name, '甲\n乙x')
+  assert.equal(result.groups.g.notes, '先\n后x')
+  assert.equal(result.words.adapt.phonetic, 'first\nsecondx')
+  assert.deepEqual(result.words.adapt.meanings, [{ pos: 'n.\nv.x', en: 'first\r\nsecond' }])
+})
+console.log('Editing short fields from backups keeps line breaks, the caret and untouched definitions.')
 
 async function memberOperation(page, dialog, text, title) {
   await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
@@ -132,6 +158,7 @@ await withBrowser(async (page, origin) => {
   const members = async () =>
     dialog.locator('[data-editor-row-id]').evaluateAll((rows) => rows.map((row) => row.dataset.editorRowId))
   const grip = dialog.getByRole('button', { name: /拖动「adapt」排序/ })
+  for (const field of [name, notes]) assert.equal(await field.evaluate(node => node.tagName), 'INPUT')
   await name.fill('临时组名')
   await notes.fill('临时笔记')
   await grip.press('ArrowDown')

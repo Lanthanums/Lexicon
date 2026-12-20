@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Plus } from '@/components/ui/icons'
-import { Input } from '@/components/ui/input'
+import EditorText from './EditorText'
 import { Textarea } from '@/components/ui/textarea'
 import type { WordChange, WordEdit } from '@/lib/managementEdits'
 import type { Word, WordMeaning } from '@/types'
@@ -51,8 +51,8 @@ export default function WordFields({ word, edit, glossField, detached, draftUndo
       </label>
       <label className="grid min-w-0 gap-2 text-xs font-medium">
         音标
-        <Input aria-label={`编辑 ${word.text} 的音标`} value={edit.phonetic}
-          onChange={event => change({ phonetic: event.target.value })} />
+        <EditorText layout="word" label={`编辑 ${word.text} 的音标`} value={edit.phonetic}
+          onChange={phonetic => change({ phonetic })} />
       </label>
       <label className="grid min-w-0 gap-2 text-xs font-medium">
         用法笔记
@@ -65,8 +65,8 @@ export default function WordFields({ word, edit, glossField, detached, draftUndo
           const label = `${word.text} 第 ${index + 1} 条`
           return (
             <div key={slot} className="grid min-w-0 gap-2 py-3 sm:grid-cols-[5rem_minmax(0,1fr)]">
-              <Input aria-label={`${label}词性`} placeholder="词性" value={meaning.pos}
-                onChange={event => setMeaning(slot, { ...meaning, pos: event.target.value })} />
+              <EditorText layout="word" label={`${label}词性`} placeholder="词性" value={meaning.pos}
+                onChange={pos => setMeaning(slot, { ...meaning, pos })} />
               <Textarea aria-label={`${label}英文释义`} placeholder="英文释义" rows={2} value={meaning.en}
                 onChange={event => setMeaning(slot, { ...meaning, en: event.target.value })} />
               <Textarea className="sm:col-span-2" aria-label={`${label}中文释义`} placeholder="中文释义" rows={2}

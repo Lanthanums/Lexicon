@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LayoutGrid, List, Pencil, Plus, Refresh, Search, LibraryBig, Unlink } from '@/components/ui/icons'
 import { toast } from 'sonner'
@@ -19,6 +19,7 @@ import {
   sortManagementCards,
   type ManagementCard,
   type ManagementFilters,
+  type ManagementView,
   type ManagementSort,
   type RelationFilter,
 } from '@/lib/managementView'
@@ -51,7 +52,61 @@ const sortLabels: Record<ManagementSort, string> = {
   az: 'A → Z',
   za: 'Z → A',
 }
-const key = (ref: GroupRef) => ref.kind + ':' + ref.id
+const groupKey = (ref: GroupRef) => ref.kind + ':' + ref.id
+
+// Drag feedback changes on every zone crossing. Definitions and mastery only
+// depend on the displayed word, its level and any links shown in list view.
+const WordSummary = memo(function WordSummary({
+  word,
+  level,
+  links,
+  locateWord,
+}: {
+  word: WordSnapshot
+  level: number
+  links?: ManagementView['relations'][string]
+  locateWord: (id: string, group: GroupRef) => void
+}) {
+  return (
+    <>
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl">
+            <span className="word-headword">{word.text}</span>
+          </span>
+          {word.phonetic && (
+            <span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">
+              {word.phonetic}
+            </span>
+          )}
+          {links && (
+            <span className="flex flex-wrap gap-1">
+              {membershipsOf(links).map((kind) => (
+                <RelationTag key={kind} kind={kind} />
+              ))}
+            </span>
+          )}
+        </div>
+        <MasteryControl value={level} />
+      </div>
+      <CollapsibleGloss text={word.gloss} className="mt-2" />
+      {links && links.length > 0 && (
+        <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+          {links.map((group) => (
+            <button
+              key={groupKey(group)}
+              type="button"
+              onClick={() => locateWord(word.id, group)}
+              className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline"
+            >
+              {group.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+})
 
 export default function Management({
   practice,
@@ -301,7 +356,6 @@ export default function Management({
   function wordBody(word: WordSnapshot, card?: ManagementCard) {
     const ref: GroupRef = card ? { kind: card.kind, id: card.id } : { kind: 'isolated', id: word.id }
     const item: DragItem = { ref, wordId: word.id }
-    const relation = model.relations[word.id]
     return (
       <div
         {...locationProps(word.id, card)}
@@ -311,41 +365,12 @@ export default function Management({
         {...dragProps(item)}
         className={'management-word min-w-0 px-2 py-3 ' + (drag?.wordId === word.id ? 'is-dragging' : '')}
       >
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl">
-              <span className="word-headword">{word.text}</span>
-            </span>
-            {word.phonetic && (
-              <span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">
-                {word.phonetic}
-              </span>
-            )}
-            {!card && (
-              <span className="flex flex-wrap gap-1">
-                {membershipsOf(relation).map((kind) => (
-                  <RelationTag key={kind} kind={kind} />
-                ))}
-              </span>
-            )}
-          </div>
-          <MasteryControl value={state.stats[word.id]?.level ?? 0} />
-        </div>
-        <CollapsibleGloss text={word.gloss} className="mt-2" />
-        {!card && relation.length > 0 && (
-          <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-            {relation.map((group) => (
-              <button
-                key={key(group)}
-                type="button"
-                onClick={() => locateWord(word.id, group)}
-                className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline"
-              >
-                {group.name}
-              </button>
-            ))}
-          </div>
-        )}
+        <WordSummary
+          word={word}
+          level={state.stats[word.id]?.level ?? 0}
+          links={card ? undefined : model.relations[word.id]}
+          locateWord={locateWord}
+        />
       </div>
     )
   }
@@ -356,7 +381,7 @@ export default function Management({
     const title = card.heading
     return (
       <article
-        key={key(ref)}
+        key={groupKey(ref)}
         data-card-id={card.id}
         data-card-kind={card.kind}
         draggable={!board || (!board.dragWord && card.id === board.from)}

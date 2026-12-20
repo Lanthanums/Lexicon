@@ -265,6 +265,30 @@ async function dragTo(source, selector, fraction, leaveBeforeDrop = false) {
   }, { selector, fraction, leaveBeforeDrop })
 }
 
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin, 8)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  const card = page.locator('[data-card-id=g]')
+  const summary = card.locator('[data-management-word=term5]')
+  const expanded = summary.getByRole('button', { name: '收起释义' })
+  await summary.getByRole('button', { name: '展开释义' }).click()
+  await expanded.waitFor()
+  assert.equal(await dragTo(card.locator('[data-drag-word=adapt]'), '[data-card-id=adage]', .6, true), true)
+  await expanded.waitFor()
+  await summary.getByRole('img', { name: /熟练度 0\/5/ }).waitFor()
+
+  await card.getByRole('button', { name: /^编辑 / }).click()
+  await dialog.getByRole('button', { name: /调整 term5 的熟练度/ }).click()
+  await page.getByRole('slider').press('End')
+  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: '保存修改', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await summary.getByRole('img', { name: /熟练度 5\/5/ }).waitFor()
+  await expanded.waitFor()
+})
+console.log('A drag preview preserves expanded definitions and a mastery edit updates the visible member.')
+
 async function checkImmediateDrag(page, source) {
   // Dragenter can arrive before the next paint. A drop with no matching preview
   // may restore focus, but it must never apply a plan for another target.

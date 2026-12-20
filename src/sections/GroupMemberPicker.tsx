@@ -1,15 +1,14 @@
 import { isComposing } from '@/components/ui/keyboard'
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Plus, Search } from '@/components/ui/icons'
 import { RELATION_LABELS } from '@/lib/groupNames'
-import type { GroupKind, WordSnapshot } from '@/types'
+import { membershipsOf, type ManagementView } from '@/lib/managementView'
+import type { WordSnapshot } from '@/types'
 
 interface PickerProps {
   input: RefObject<HTMLInputElement | null>
-  query: string
-  onQuery: (value: string) => void
-  candidates: WordSnapshot[]
-  memberships: (id: string) => GroupKind[]
+  search: ((query: string) => WordSnapshot[]) | null
+  relations: ManagementView['relations']
   onAdd: (word: WordSnapshot) => void
 }
 
@@ -47,11 +46,15 @@ export function SelectedMembers({ words, render, onExpand }: {
   )
 }
 
-export default function GroupMemberPicker({ input, query, onQuery, candidates, memberships, onAdd }: PickerProps) {
+/** The query survives a visit to the member editor. Only a visible picker owns a ranking and viewport. */
+export default function GroupMemberPicker({ input, search, relations, onAdd }: PickerProps) {
+  const [query, setQuery] = useState('')
+  const candidates = useMemo(() => search?.(query) ?? [], [search, query])
+  const visible = search !== null
   const viewport = useRef<HTMLDivElement>(null)
-  const [keyboard, setKeyboard] = useState(false)
 
   useLayoutEffect(() => {
+    if (!visible) return
     const list = viewport.current
     if (!list) return
     let timer: number | undefined
@@ -84,7 +87,7 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
       list.removeEventListener('scroll', scroll)
       clearTimeout(timer)
     }
-  }, [])
+  }, [visible])
 
   useLayoutEffect(() => {
     const list = viewport.current
@@ -92,6 +95,8 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
     list.scrollTop = 0
     list.toggleAttribute('data-more', list.scrollHeight > list.clientHeight + 1)
   }, [candidates])
+
+  if (!visible) return null
 
   function add(word: WordSnapshot) {
     onAdd(word)
@@ -111,7 +116,7 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
     if (!candidates.length) return
     const down = event.key === 'ArrowDown'
     const next = index < 0 ? (down ? 0 : candidates.length - 1) : index + (down ? 1 : -1)
-    setKeyboard(true)
+    viewport.current?.setAttribute('data-keyboard', 'true')
     if (next < 0) {
       input.current?.focus({ preventScroll: true })
       return
@@ -125,13 +130,13 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
     <div className="member-search">
       <Search />
       <input ref={input} type="text" value={query}
-        onChange={event => onQuery(event.target.value)}
+        onChange={event => setQuery(event.target.value)}
         onKeyDown={event => navigate(event, -1)}
         placeholder="搜索单词、音标或释义" aria-label="搜索可添加的单词" autoComplete="off" />
     </div>
     <div className="candidate-space">
       <div ref={viewport} className="member-candidates" role="group" aria-label="候选词"
-        data-keyboard={keyboard || undefined} onPointerMove={() => { if (keyboard) setKeyboard(false) }}>
+        onPointerMove={event => event.currentTarget.removeAttribute('data-keyboard')}>
         {!candidates.length && <p className="py-6 text-center text-sm text-muted-foreground">
           {query.trim() ? '没有匹配的单词' : '没有可添加的单词'}
         </p>}
@@ -142,7 +147,7 @@ export default function GroupMemberPicker({ input, query, onQuery, candidates, m
               <span className="candidate-heading">
                 <span className="font-word truncate text-base">{word.text}</span>
                 {word.phonetic && <span className="font-word truncate">{word.phonetic}</span>}
-                <span className="truncate empty:hidden">{memberships(word.id).map(kind => RELATION_LABELS[kind]).join(' · ')}</span>
+                <span className="truncate empty:hidden">{membershipsOf(relations[word.id]).map(kind => RELATION_LABELS[kind]).join(' · ')}</span>
               </span>
               <span className="font-word mt-1 block truncate" data-hint-overflow="" data-hint={word.gloss}>{word.gloss || '（暂无释义）'}</span>
             </span>

@@ -81,7 +81,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     inspectManagementDraft(state, draft)
   const anchorWord = target.kind === 'isolated' ? state.words[target.id] : undefined
   const [previousWords, setPreviousWords] = useState(state.words)
-  const [query, setQuery] = useState('')
   const [picking, setPicking] = useState(() => !target.id)
   const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? (target.kind==='isolated'?target.id:null))
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -109,10 +108,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
         ? `管理「${anchorWord?.text ?? '单词'}」`
         : `新建${RELATION_LABELS[draft.kind]}`
 
-  const searchMembers = useMemo(() => picking
+  const selecting = picking && !sourceMissing
+  const searchMembers = useMemo(() => selecting
     ? createMemberSearch(state.words, selectedWords, draft.kind, state.settings.threshold)
-    : null, [picking, state.words, selectedWords, draft.kind, state.settings.threshold])
-  const candidates = useMemo(() => searchMembers?.(query) ?? [], [searchMembers, query])
+    : null, [selecting, state.words, selectedWords, draft.kind, state.settings.threshold])
 
   // Live deletions and external edits: never leave a ghost row in the draft.
   if (state.words !== previousWords) {
@@ -358,7 +357,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     <p className="sr-only" role="status">{announce}</p>
   </section>
 
-  const selecting = picking && !sourceMissing
   const memberCount = selectedWords.length
   const memberTitle = <h3>成员 · {memberCount}{memberCount < 2 && !singleWorkspace ? ' / 2' : ''}</h3>
 
@@ -407,28 +405,23 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             </div>
           </section>}
 
-          {selecting ? (
-            <section className="group-picker" aria-label="搜索选词">
-              <div className="member-heading">
-                {memberTitle}
-                {(target.id || memberCount > 0) && <button type="button" className="inspect-members"
-                  aria-label="管理成员" data-hint="管理成员" onClick={() => inspectMember()}><Pencil /></button>}
-              </div>
-              {memberCount > 0 && <SelectedMembers words={selectedWords} render={chip} onExpand={() => inspectMember()} />}
-              <GroupMemberPicker input={addSearch} candidates={candidates} query={query} onQuery={setQuery}
-                memberships={id => membershipsOf(relations[id])} onAdd={addMember} />
-            </section>
-          ) : (
-            <section className="management-editor-section" aria-label="成员与排序">
-              <div className="member-heading">
-                {memberTitle}
+          <section className={selecting ? 'group-picker' : 'management-editor-section'}
+            aria-label={selecting ? '搜索选词' : '成员与排序'}>
+            <div className="member-heading">
+              {memberTitle}
+              {selecting ? (
+                (target.id || memberCount > 0) && <button type="button" className="inspect-members"
+                  aria-label="管理成员" data-hint="管理成员" onClick={() => inspectMember()}><Pencil /></button>
+              ) : (
                 <Button type="button" size="sm" variant="ghost" onClick={showPicker} disabled={sourceMissing}>
                   <Plus />{target.id ? '添加成员' : '返回选词'}
                 </Button>
-              </div>
-              {renderMembers()}
-            </section>
-          )}
+              )}
+            </div>
+            {selecting && memberCount > 0 && <SelectedMembers words={selectedWords} render={chip} onExpand={() => inspectMember()} />}
+            <GroupMemberPicker input={addSearch} search={searchMembers} relations={relations} onAdd={addMember} />
+            {!selecting && renderMembers()}
+          </section>
           <p className="sr-only" role="status" aria-live="polite">{announce}</p>
 
           <DialogFooter>

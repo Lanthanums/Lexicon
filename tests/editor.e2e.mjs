@@ -9,20 +9,56 @@ async function removeFirstMeaning(page, dialog) {
   await popover.waitFor({ state: 'detached' })
 }
 
-await withBrowser(async (page, origin) => {
+async function openMemberEditor(page, origin) {
   await page.addInitScript(() => {
     const ids = ['adapt', 'adept', 'adopt']
-    const words = Object.fromEntries(ids.map(id => [id, {
-      id, text: id, gloss: '例词', meanings: [{ pos: 'v.', en: 'example' }], source: 'manual', groupId: 'g', addedAt: 1,
+    const words = Object.fromEntries([...ids, 'adage'].map(id => [id, {
+      id, text: id, gloss: '例词', meanings: [{ pos: 'v.', en: 'example' }], source: 'manual',
+      groupId: id === 'adage' ? 'other' : 'g', addedAt: 1,
     }]))
-    const groups = { g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 } }
+    const groups = {
+      g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 },
+      other: { id: 'other', wordIds: ['adage'], manual: false, createdAt: 1 },
+    }
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
   })
   page.setDefaultTimeout(6000)
   await page.goto(origin)
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
-  const dialog = page.getByRole('dialog')
+  return page.getByRole('dialog')
+}
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
+  const button = name => dialog.getByRole('button', { name, exact: true })
+  const search = dialog.getByRole('textbox', { name: '搜索可添加的单词' })
+  const option = button('添加 adage')
+  await button('添加成员').click()
+  await search.fill('dag')
+  await search.press('ArrowDown')
+  assert.equal(await dialog.locator('.member-candidates[data-keyboard]').count(), 1)
+  assert.equal(await option.evaluate(node => node === document.activeElement), true)
+  await option.press('ArrowUp')
+  await button('管理成员').click()
+  assert.equal(await search.count(), 0)
+  await button('添加成员').click()
+  await dialog.locator('.member-search input:focus').waitFor()
+  assert.equal(await search.inputValue(), 'dag')
+  assert.equal(await option.count(), 1)
+  assert.equal(await dialog.locator('.member-candidates[data-keyboard]').count(), 0)
+  await search.press('Enter')
+  await button('移出「adage」').waitFor()
+  assert.equal(await option.count(), 0)
+  await button('移出「adage」').click()
+  await option.waitFor()
+  assert.equal(await search.inputValue(), 'dag')
+  assert.equal(await search.evaluate(node => node === document.activeElement), true)
+})
+console.log('The picker retains its query across inspection and updates results after additions and removals.')
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
   const rows = () => dialog.locator('[data-editor-row-id]').evaluateAll(items => items.map(item => item.dataset.editorRowId))
   const grip = dialog.locator('[data-editor-row-id="adapt"] .management-grip')
   const over = dialog.locator('[data-editor-row-id="adept"]')

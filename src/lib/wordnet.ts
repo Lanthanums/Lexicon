@@ -7,16 +7,16 @@ export function normalizeLemma(word: string) {
 }
 
 export interface SynonymSense {
-  id: string
-  pos: string
-  definition: string
-  terms: string[]
-  related?: true
+  readonly id: string
+  readonly pos: string
+  readonly definition: string
+  readonly terms: readonly string[]
+  readonly related?: true
 }
 
 export interface SynonymShard {
-  lookup: Record<string, string[]>
-  senses: Record<string, SynonymSense>
+  readonly lookup: Readonly<Record<string, readonly string[]>>
+  readonly senses: Readonly<Record<string, SynonymSense>>
 }
 
 export function sensesFor(word: string, shard: SynonymShard): SynonymSense[] {

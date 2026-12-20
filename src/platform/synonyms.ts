@@ -42,7 +42,13 @@ export async function lookupSynonyms(word: string): Promise<SynonymSense[]> {
     })
     shards.set(first, shard)
   }
-  return sensesFor(word, await shard)
+  // Results have their own array but share the page's sense records. Protect only the records we expose.
+  const senses = sensesFor(word, await shard)
+  for (const sense of senses) {
+    Object.freeze(sense.terms)
+    Object.freeze(sense)
+  }
+  return senses
 }
 
 /** The API corroborates a lemma relation, not the selected sense or interchangeability. */

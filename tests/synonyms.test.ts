@@ -162,7 +162,12 @@ test('offline evidence shares pending shards and drag checks only consult comple
   assert.equal(hasCachedSynonymEvidence(['still', 'silent']), false)
   assert.equal(request.mock.callCount(), 1)
   respond(Response.json({ lookup: { still: ['s', 'l'], silent: ['s'], serene: ['l'] }, senses: { s: sense, l: linked } }))
-  assert.deepEqual(await first, [sense, linked])
+  const visible = await first
+  assert.deepEqual(visible, [sense, linked])
+  // The page cache serves future batches and drag suggestions, including queries for other lemmas.
+  assert.equal(Reflect.set(visible[0], 'definition', 'changed'), false)
+  assert.equal(Reflect.set(visible[0].terms, 1, 'changed'), false)
+  assert.equal(Reflect.set(visible[1], 'related', false), false)
   assert.deepEqual(await second, [sense])
   assert.equal(hasCachedSynonymEvidence(['still', 'SILENT']), true)
   assert.equal(hasCachedSynonymEvidence(['still', 'serene']), false)

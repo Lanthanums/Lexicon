@@ -53,29 +53,34 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
 export default function DataTransfer() {
   const { state, librarySignal, replaceLibrary, clearAll } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
-  const selection = useRef(0)
+  const selection = useRef<symbol | null>(null)
   const [pending, setPending] = useState<{ name: string; text: string } | null>(null)
   const [available, setAvailable] = useState(false)
 
-  // Recheck after library replacement. Changing preferences never changes the recovery copy.
+  // Mounted once per library. Changing preferences leaves the recovery copy alone.
   useEffect(() => {
     let current = true
     void librarySnapshots.hasBeforeImport().then(found => {
       if (current) setAvailable(found)
     })
-    return () => { current = false }
-  }, [librarySignal])
+    return () => {
+      current = false
+      selection.current = null
+    }
+  }, [])
 
   async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    const request = ++selection.current
+    const request = Symbol()
+    selection.current = request
+    const active = () => !librarySignal.aborted && selection.current === request
     try {
       const text = await file.text()
-      if (request === selection.current) setPending({ name: file.name, text })
+      if (active()) setPending({ name: file.name, text })
     } catch {
-      if (request === selection.current) toast.error('无法读取备份文件，请重新选择')
+      if (active()) toast.error('无法读取备份文件，请重新选择')
     }
   }
 

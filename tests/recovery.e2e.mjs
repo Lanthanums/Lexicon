@@ -181,6 +181,55 @@ console.log('Importing past milestones never synthesizes new learning history.')
 
 await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('设置与备份').click()
+  const dialog = page.getByRole('dialog')
+  const open = () => button('+ 自定义 API').click()
+  async function cancel() {
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await dialog.waitFor({ state: 'detached' })
+  }
+  const fields = ['名称', '接口地址模板', 'App ID（可选）', '密钥（可选）', '释义字段路径（可选）']
+  const values = ['示例', 'https://example.invalid/{word}', 'demo', 'synthetic', 'response.key']
+  const field = name => dialog.getByLabel(name, { exact: true })
+  const read = () => Promise.all(fields.map(name => field(name).inputValue()))
+  await open()
+  for (const [i, name] of fields.entries()) await field(name).fill(values[i])
+  await cancel()
+  await open()
+  assert.deepEqual(await read(), values)
+  await cancel()
+  await importAndWaitForMirror(page, 'replace.json', {
+    words: {}, groups: {}, stats: {}, learning: { enabled: true, addCount: 50, traces: [] },
+  })
+  await open()
+  assert.deepEqual(await read(), fields.map(() => ''))
+  await cancel()
+
+  // A slow file selection belongs to the library that opened the file picker.
+  await page.evaluate(() => {
+    File.prototype.text = () => new Promise(resolve => {
+      window.finishRead = () => resolve('{"words":{},"groups":{},"stats":{}}')
+    })
+  })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'slow-before-reset.json', mimeType: 'application/json', buffer: Buffer.from('{}'),
+  })
+  await page.waitForFunction(() => window.finishRead)
+  await button('清空全部数据').click()
+  await button('全部清空').click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.addCount === 0)
+  await page.evaluate(async () => {
+    window.finishRead()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  assert.equal(await page.getByRole('alertdialog').count(), 0)
+})
+console.log('Unsubmitted dictionary drafts and slow backup selections stay in the library that opened them.')
+
+await withBrowser(async (page, origin) => {
+  page.setDefaultTimeout(6000)
   await page.clock.install()
   const snapshot = suggested => ({
     words: {}, groups: {}, stats: {},

@@ -12,11 +12,10 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 
 export default function SynonymSettings() {
-  const { state, librarySignal, setSynonymMode, setSynonymApiKey } = useLibrary()
+  const { state, setSynonymMode, setSynonymApiKey } = useLibrary()
   const mode = state.settings.synonymMode ?? DEFAULT_SYNONYM_MODE
-  const [draft, setDraft] = useState<{ owner: AbortSignal; key: string }>()
-  if (draft && draft.owner !== librarySignal) setDraft(undefined)
-  const key = draft?.key ?? state.settings.synonymApiKey ?? ''
+  const [draft, setDraft] = useState<string>()
+  const key = draft ?? state.settings.synonymApiKey ?? ''
 
   function saveKey() {
     setSynonymApiKey(key)
@@ -57,7 +56,7 @@ export default function SynonymSettings() {
                 autoComplete="off"
                 className="min-w-0 flex-1 basis-48"
                 value={key}
-                onChange={(event) => setDraft({ owner: librarySignal, key: event.target.value })}
+                onChange={(event) => setDraft(event.target.value)}
               />
               <Button variant="outline" onClick={saveKey}>
                 保存密钥

@@ -134,7 +134,12 @@ export default function Settings({
   onReplayTour: () => void
   destination?: SettingsSection
 }) {
-  const { state, setThreshold, recluster, librarySignal } = useLibrary()
+  const { librarySignal } = useLibrary()
+  // The settings page stays open after a replacement. Scope every library form
+  // to the same identity so drafts, dialogs and previews are released together.
+  const [forms, setForms] = useState({ owner: librarySignal, key: 0 })
+  if (forms.owner !== librarySignal) setForms({ owner: librarySignal, key: forms.key + 1 })
+
   useEffect(() => {
     if (!destination) return
     const heading = document.getElementById(destination.id)
@@ -144,6 +149,23 @@ export default function Settings({
       heading.scrollIntoView({block:'center'})
     }
   }, [destination])
+
+  return (
+    <div className="settings-layout">
+      <Appearance />
+      <LibrarySettings key={forms.key} />
+      <section className="settings-card settings-help" aria-labelledby="help-title">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div><h3 id="help-title" className="settings-title"><HelpCircle />帮助与关于</h3><p className="settings-description" data-app-version={APP_VERSION}>Lexicon {APP_VERSION_LABEL}</p></div>
+          <Button variant="outline" onClick={onReplayTour}>互动使用教学</Button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function LibrarySettings() {
+  const { state, setThreshold, recluster, librarySignal } = useLibrary()
   const t = state.settings.threshold
   const [draft, setDraft] = useState<number | null>(null)
   const shown = draft ?? t
@@ -181,8 +203,7 @@ export default function Settings({
   }
 
   return (
-    <div className="settings-layout">
-      <Appearance />
+    <>
       <section className="settings-card" aria-labelledby={SETTINGS.shape.id}>
         <div className="settings-row">
           <div><h3 id={SETTINGS.shape.id} className="settings-title"><LibraryBig />{SETTINGS.shape.label}</h3>
@@ -215,12 +236,6 @@ export default function Settings({
       <SynonymSettings />
       <DictionarySettings />
       <DataTransfer />
-      <section className="settings-card settings-help" aria-labelledby="help-title">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div><h3 id="help-title" className="settings-title"><HelpCircle />帮助与关于</h3><p className="settings-description" data-app-version={APP_VERSION}>Lexicon {APP_VERSION_LABEL}</p></div>
-          <Button variant="outline" onClick={onReplayTour}>互动使用教学</Button>
-        </div>
-      </section>
-    </div>
+    </>
   )
 }

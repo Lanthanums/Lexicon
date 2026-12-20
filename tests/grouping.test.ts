@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {RELATION_KINDS,type DragItem,type GroupRef,type LibraryState} from '../src/types/index'
+import {RELATION_KINDS,type DragItem,type GroupRef,type LibrarySnapshot,type LibraryState} from '../src/types/index'
 import {dropKindAt,mergeGroups,removeGroupMember,saveGroup} from '../src/lib/grouping'
 import {repairRelations} from '../src/lib/relations'
 import {editLibrary} from '../src/lib/libraryEdits'
@@ -14,6 +14,16 @@ function fixture():LibraryState {
  return {words,groups:Object.fromEntries(Object.keys(words).map(id=>[id,{id,wordIds:[id],manual:false,kind:'single' as const,createdAt:1}])),synonymSets:{},customSets:{},stats:{a:{correct:8,wrong:1,level:3}},settings:{threshold:.7,dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]},activity:{}}
 }
 function grouped(){const s=fixture();saveGroup(s,{kind:'shape'},{name:'形近',notes:'字形笔记',wordIds:['a','b','c']});saveGroup(s,{kind:'synonym'},{name:'意思',notes:'语义笔记',wordIds:['d','e']});return repairRelations(s)}
+
+test('group operations can use a read-only word table without ratings or session data', () => {
+  const words: LibrarySnapshot['words'] = fixture().words
+  const groups: Parameters<typeof saveGroup>[0] = { words, groups: {}, synonymSets: {} }
+  const created = saveGroup(groups, { kind: 'shape' }, { name: '', notes: '', wordIds: ['a', 'b', 'c'] })
+  removeGroupMember(groups, created, 'a')
+  assert.deepEqual(groups.groups[created.id].wordIds, ['b', 'c'])
+  assert.equal(words.a.groupId, 'a')
+  assert.equal(words.b.groupId, 'b')
+})
 
 test('removing the first member cannot overwrite the group that grew from its singleton', () => {
  const before = fixture()

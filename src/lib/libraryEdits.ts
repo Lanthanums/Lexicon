@@ -8,12 +8,13 @@ import type {
   WordSnapshot,
   WordGroup,
 } from '../types'
-import { archiveDissolvedRelations, availableSingletonId, relationTable, repairRelations } from './relations'
+import { archiveDissolvedRelations, availableSingletonId, relationTable, repairRelations, type RelationData } from './relations'
 import type { ReclusterRequest } from './similarity'
 import { normalizeState, validateLibraryTables } from './state'
 
-// Only reconciliation appends to the archive. Individual commands edit live tables.
-export type DraftEdit<T> = (draft: Omit<LibraryState, 'relationArchive'>) =>
+// Only the five tables restored by undo are writable by synchronous commands.
+export type ManagedTables = Pick<LibraryState, keyof RelationData | 'stats'>
+export type DraftEdit<T> = (draft: ManagedTables) =>
   T & (T extends PromiseLike<unknown> ? never : unknown)
 export type ManagedKind = GroupKind | 'word'
 
@@ -135,7 +136,7 @@ function restoreDeletedWord(before: LibrarySnapshot, current: LibrarySnapshot, i
   })
 }
 
-export function deleteManagedItem(draft: LibraryState, kind: ManagedKind, id: string) {
+export function deleteManagedItem(draft: ManagedTables, kind: ManagedKind, id: string) {
   if (kind === 'word') {
     delete draft.words[id]
     delete draft.stats[id]
@@ -151,7 +152,7 @@ export class StaleDefinition extends Error {
 }
 
 /** A late retry may update the definition, never later edits or the identity of the word. */
-export function replaceDefinition(state: LibraryState, original: WordSnapshot, result: LookupResult) {
+export function replaceDefinition(state: Pick<LibraryState, 'words'>, original: WordSnapshot, result: LookupResult) {
   const word = state.words[original.id]
   if (
     !word ||

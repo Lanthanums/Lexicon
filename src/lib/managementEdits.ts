@@ -1,8 +1,9 @@
-import type { GroupKind, LibrarySnapshot, LibraryState, WordSnapshot, WordMeaning } from '../types'
+import type { GroupKind, LibraryState, WordSnapshot, WordMeaning } from '../types'
 import { editableName, userNotes } from './groupNames'
 import { saveGroup } from './grouping'
 import { rateMastery } from './memorySchedule'
-import { readRelation, type RelationTarget } from './relations'
+import type { ManagedTables } from './libraryEdits'
+import { readRelation, type RelationData, type RelationTarget } from './relations'
 
 const TEXT_FIELDS = ['gloss', 'phonetic', 'usageNote', 'example'] as const
 
@@ -55,7 +56,7 @@ function sameMembers(ids: readonly string[], baseline: readonly string[]) {
   return ids === baseline || (ids.length === baseline.length && ids.every((id, i) => id === baseline[i]))
 }
 
-export function openManagementDraft(state: LibrarySnapshot, target: RelationTarget): EditorDraft {
+export function openManagementDraft(state: RelationData, target: RelationTarget): EditorDraft {
   const group = readRelation(state, target)
   const fields: GroupFields = {
     ...groupText(group),
@@ -69,7 +70,7 @@ export function openManagementDraft(state: LibrarySnapshot, target: RelationTarg
 }
 
 /** A newly created relation requires two members. An existing workspace can fall back to editing its last word. */
-export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraft) {
+export function inspectManagementDraft(state: RelationData, draft: EditorDraft) {
   const { target, initial, ids, baselineIds, ownMembershipChange } = draft
   const sourceGroup = readRelation(state, target)
   const sourceMissing = target.kind === 'isolated'
@@ -106,7 +107,7 @@ function discardWordFields(draft: EditorDraft, removed: string[]) {
 // Undo can restore the group behind an open editor. Follow fields the user has
 // not edited, keeping the ordered membership as one field. The editor's own
 // detach/restore operations maintain their baseline separately.
-function followGroup(state: LibrarySnapshot, draft: EditorDraft): EditorDraft {
+function followGroup(state: RelationData, draft: EditorDraft): EditorDraft {
   const group = readRelation(state, draft.target)
   if (!group) return draft
   const { initial, baselineIds } = draft
@@ -124,7 +125,7 @@ function followGroup(state: LibrarySnapshot, draft: EditorDraft): EditorDraft {
   }
 }
 
-export function refreshManagementDraft(state: LibrarySnapshot, previous: EditorDraft): EditorDraft {
+export function refreshManagementDraft(state: RelationData, previous: EditorDraft): EditorDraft {
   const draft = followGroup(state, previous)
   const missing = previous.ids.filter(id => !state.words[id])
   if (!missing.length) return draft
@@ -164,7 +165,7 @@ export function restoreDraftMember(draft: EditorDraft, id: string, index: number
 }
 
 /** Recheck against the live transaction draft. Word edits and membership are published together. */
-export function saveManagementEdits(state: LibraryState, pending: EditorDraft, now = Date.now()): void {
+export function saveManagementEdits(state: ManagedTables, pending: EditorDraft, now = Date.now()): void {
   const draft = followGroup(state, pending)
   const { target, kind } = draft
   const { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged } = inspectManagementDraft(state, draft)

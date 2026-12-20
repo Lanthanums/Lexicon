@@ -87,7 +87,7 @@ export function firstCoreGloss(words: WordSnapshot[]): string {
 
 /** Writes historically strip fewer prefixes than display. Keep user text in stored records. */
 export function storedGroupName(
-  state: LibrarySnapshot,
+  state: Pick<LibrarySnapshot, 'words'>,
   kind: GroupKind,
   ids: string[],
   source: NamedGroup,

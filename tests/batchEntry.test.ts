@@ -9,7 +9,10 @@ test('batch parser accepts semicolons, normalizes and deduplicates, and keeps in
   assert.deepEqual(parseEntries(' Effluent;affluent；effulgent;EFFLUENT;;\nnot123; ice cream '),{words:['effluent','affluent','effulgent','ice cream'],invalid:['not123'],repeated:['effluent']})
 })
 test('staged batch entries can group with an earlier word from the same batch and commit exact counts',()=>{
-  const s=blank(),plan={shape:[],near:[]}
+  const s: Parameters<typeof insertPlanned>[0] = {
+    words: {}, groups: {}, synonymSets: {}, activity: {}, learning: { enabled: true, addCount: 49 },
+  }
+  const plan = { shape: [], near: [] }
   insertPlanned(s, { input: {text:'effluent',gloss:'流出的',meanings:[],source:'manual'}, plan, shapeId: '', id: 'a', now: 100, date: '2026-10-29' })
   insertPlanned(s, { input: {text:'affluent',gloss:'富裕的',meanings:[],source:'manual'}, plan, shapeId: 'single-a', id: 'b', now: 101, date: '2026-10-29' })
   assert.deepEqual(s.groups['single-a'].wordIds,['a','b'])

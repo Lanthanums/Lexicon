@@ -1,7 +1,9 @@
 import { RELATION_KINDS, type ArchivedRelation, type GroupKind, type GroupRef,
   type LibrarySnapshot, type LibraryState, type SynonymSet, type WordGroup } from '../types'
 
-export type RelationData = Pick<LibrarySnapshot, 'words' | 'groups' | 'synonymSets' | 'customSets'>
+// Commands change group membership. Reconciliation owns the reverse links on words.
+export type GroupDraft = Pick<LibraryState, 'groups' | 'synonymSets' | 'customSets'> & Pick<LibrarySnapshot, 'words'>
+export type RelationData = Pick<LibrarySnapshot, keyof GroupDraft>
 export type RelationTarget = GroupRef | { kind: GroupKind; id?: undefined }
 
 export const sameGroup = (a: GroupRef, b: GroupRef) => a.kind === b.kind && a.id === b.id
@@ -13,7 +15,7 @@ export function memberWords(words: RelationData['words'], ids: readonly string[]
   return ids.map(id => words[id]).filter(Boolean)
 }
 
-export function relationTable(state: LibraryState, kind: GroupKind): Record<string, WordGroup | SynonymSet>
+export function relationTable(state: GroupDraft, kind: GroupKind): Record<string, WordGroup | SynonymSet>
 export function relationTable(state: RelationData, kind: GroupKind): Readonly<Record<string, Group>>
 export function relationTable(state: RelationData, kind: GroupKind): Readonly<Record<string, Group>> {
   switch (kind) {

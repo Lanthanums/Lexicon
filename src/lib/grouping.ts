@@ -1,8 +1,8 @@
-import type { DragItem, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
+import type { DragItem, GroupKind, GroupRef, SynonymSet, WordGroup } from '../types/index'
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { prepareSpelling, shapeScore } from './similarity'
-import { readRelation, relationTable, sameGroup, type RelationData, type RelationTarget } from './relations'
+import { readRelation, relationTable, sameGroup, type GroupDraft, type RelationData, type RelationTarget } from './relations'
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
   // Use the settled widths. An active zone keeps a wider hit area as the
@@ -14,7 +14,7 @@ export function dropKindAt(position: number, active: GroupKind | null): GroupKin
 
 const uid = () => crypto.randomUUID()
 
-function requireGroup(state: LibraryState, ref: GroupRef) {
+function requireGroup(state: GroupDraft, ref: GroupRef) {
   if (ref.kind === 'isolated') throw new Error('请选择一个关系组')
   const group = relationTable(state, ref.kind)[ref.id]
   if (!group) throw new Error('这个分组已发生变化，请重试')
@@ -27,25 +27,25 @@ function members(state: RelationData, ref: GroupRef) {
   if (ids && ids.length >= 2 && ids.every(id => state.words[id])) return ids
 }
 
-function detach(state: LibraryState, kind: GroupKind, selected: ReadonlySet<string>, except?: string) {
+function detach(state: GroupDraft, kind: GroupKind, selected: ReadonlySet<string>, except?: string) {
   if (kind === 'synonym') return
   for (const group of Object.values(relationTable(state, kind))) {
     if (group.id !== except) group.wordIds = group.wordIds.filter(id => !selected.has(id))
   }
 }
 
-function consume(state: LibraryState, ref: GroupRef) {
+function consume(state: GroupDraft, ref: GroupRef) {
   if (ref.kind !== 'isolated') delete relationTable(state, ref.kind)[ref.id]
 }
 
-export function removeGroupMember(state: LibraryState, ref: GroupRef, wordId: string): void {
+export function removeGroupMember(state: GroupDraft, ref: GroupRef, wordId: string): void {
   const group = requireGroup(state, ref)
   if (!state.words[wordId] || !group.wordIds.includes(wordId)) throw new Error('这个单词已不在本组中')
   group.wordIds = group.wordIds.filter(id => id !== wordId)
 }
 
 function write(
-  state: LibraryState, kind: GroupKind, id: string, selected: ReadonlySet<string>,
+  state: GroupDraft, kind: GroupKind, id: string, selected: ReadonlySet<string>,
   source: Partial<SynonymSet & WordGroup>,
 ) {
   const wordIds = [...selected]
@@ -152,7 +152,7 @@ function planDrop(
 }
 
 /** Recheck the preview against the private draft. The transaction reconciles memberships once. */
-export function mergeGroups(state: LibraryState, source: DragItem, target: GroupRef, kind: GroupKind): GroupRef {
+export function mergeGroups(state: GroupDraft, source: DragItem, target: GroupRef, kind: GroupKind): GroupRef {
   const plan = planDrop(state, selectDrop(state, source, target), kind)
   if (!plan.allowed) throw new Error(plan.reason)
   const groups = [...plan.consumed].reverse().map(ref => requireGroup(state, ref))
@@ -219,7 +219,7 @@ interface GroupInput {
 }
 
 /** Write the edited relation. Only the transaction reconciles final memberships. */
-export function saveGroup(state: LibraryState, ref: RelationTarget, input: GroupInput): GroupRef {
+export function saveGroup(state: GroupDraft, ref: RelationTarget, input: GroupInput): GroupRef {
   const ids = new Set(input.wordIds)
   for (const id of ids) if (!state.words[id]) throw new Error('有单词已被删除，请重新选择')
   if (ids.size < 2) throw new Error('关系组至少需要两个单词')

@@ -76,6 +76,12 @@ test('archive undo locates its own rows by content even if other undos changed t
   const edit = editLibrary(before, draft => {
     // @ts-expect-error An individual edit cannot replace or append to the archive.
     void draft.relationArchive
+    // @ts-expect-error Settings belong to session actions.
+    void draft.settings
+    // @ts-expect-error An undoable edit cannot change a learning cycle.
+    void draft.learning
+    // @ts-expect-error Only entry and grading write daily activity.
+    void draft.activity
     delete draft.synonymSets.s
   })
   const created = edit.after.relationArchive![1]
@@ -230,13 +236,11 @@ test('repair prioritizes multi-member shape groups and keeps the first surviving
 test('undo preserves later review data, settings and activity, and appends reinserted keys in original order', () => {
   const before = repairRelations(fixture())
   before.stats.b = { level: 1, correct: 0, wrong: 1 }
-  const { after, undo } = editLibrary(before, draft => {
-    deleteManagedItem(draft, 'word', 'a')
-    draft.learning.addCount++
-    draft.activity.today = { added: 1, reviewed: 0 }
-  })
+  const { after, undo } = editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'))
   const current = {
     ...after,
+    learning: { ...after.learning, addCount: after.learning.addCount + 1 },
+    activity: { ...after.activity, today: { added: 1, reviewed: 0 } },
     settings: { ...after.settings, threshold: .8 },
     stats: { b: { level: 2, correct: 1, wrong: 1 } },
   }
@@ -254,7 +258,8 @@ test('undo preserves later review data, settings and activity, and appends reins
   assert.equal(before.words.a.gloss, '平静')
   assert.deepEqual(before.groups.g.wordIds, ['a', 'b'])
   assert.equal(current.stats.b.level, 2)
-  assert.equal(after.activity.today.added, 1)
+  assert.equal(current.activity.today.added, 1)
+  assert.equal(after.activity.today, undefined)
 })
 
 test('immediate undo restores definitions without changing shared membership', () => {

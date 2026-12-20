@@ -30,7 +30,7 @@ export function findEntryWord(words: readonly WordSnapshot[], text: string) {
   return words.find(word => normalizeEntryText(word.text) === key)
 }
 
-export function indexEntryWords(state: LibrarySnapshot): Map<string, WordSnapshot> {
+export function indexEntryWords(state: Pick<LibrarySnapshot, 'words'>): Map<string, WordSnapshot> {
   const index = new Map<string, WordSnapshot>()
   for (const word of Object.values(state.words)) {
     const text = normalizeEntryText(word.text)

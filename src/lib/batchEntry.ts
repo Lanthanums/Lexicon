@@ -42,8 +42,13 @@ interface PlannedEntry {
   date: string
 }
 
+type EntryData = Pick<LibrarySnapshot, 'words' | 'groups' | 'synonymSets'>
+type EntryDraft = Pick<LibraryState, keyof EntryData | 'activity'> & {
+  readonly learning: Pick<LibrarySnapshot['learning'], 'enabled'> & Pick<LibraryState['learning'], 'addCount'>
+}
+
 // Validate every destination before writing a single word or membership.
-function checkEntryTargets(draft: LibrarySnapshot, { id, shapeId, plan }: PlannedEntry) {
+function checkEntryTargets(draft: EntryData, { id, shapeId, plan }: PlannedEntry) {
   if (Object.hasOwn(draft.words, id) || (shapeId && !Object.hasOwn(draft.groups, shapeId))) {
     throw new Error('词库已发生变化，请重新确认归组')
   }
@@ -57,7 +62,7 @@ function checkEntryTargets(draft: LibrarySnapshot, { id, shapeId, plan }: Planne
 }
 
 /** Preview and commit must apply exactly the same edits, including group IDs, order and activity. */
-export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = indexEntryWords(draft)) {
+export function insertPlanned(draft: EntryDraft, entry: PlannedEntry, words = indexEntryWords(draft)) {
   const { id, input, plan, shapeId, now, date } = entry
   const text = normalizeEntryText(input.text)
   const existing = words.get(text)
@@ -104,7 +109,7 @@ interface ShapeChoice {
 // Ask once for a tie. A prior decision needs confirmation whenever the visible options
 // change, even if the remaining candidates are no longer tied.
 function selectShape(
-  plan: EntryPlan, draft: LibrarySnapshot, previous?: ShapeChoice,
+  plan: EntryPlan, draft: EntryData, previous?: ShapeChoice,
 ): ShapeChoice | { id: string } | { options: Candidate[]; signature: string; changed: boolean } {
   if (!previous && !isTie(plan.shape)) return { id: plan.shape[0]?.id ?? '' }
   const options = plan.shape.map(({ id }) => {
@@ -121,7 +126,7 @@ function selectShape(
 }
 
 /** Summarize final membership. Later words in the same batch can group with a previously isolated entry. */
-function entryResult(saved: LibrarySnapshot, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
+function entryResult(saved: EntryData, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
   const ids = new Set(entries.map(entry => entry.id))
   const nearCounts = new Map<string, number>()
   const nearGroups = entries.length ? Object.values(saved.synonymSets).filter(group => {

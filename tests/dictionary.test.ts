@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isUsableBackup, needsDefinitionRetry } from '../src/lib/definitionQuality'
 import { createDictionary, WordLookupNetworkError, WordNotFoundError } from '../src/platform/dictionary'
+import { UnverifiedYoudaoEntry, youdaoLookup } from '../src/platform/dictionary/youdao'
 import type { DictProviderConfig, Word } from '../src/types'
 
 function dictionary(providers: DictProviderConfig[]) {
@@ -64,6 +65,28 @@ test('parses a matching Youdao array entry and keeps its phonetic and part of sp
   const result = await dictionary(youdaoOnly).lookupWord('pneumatic')
   assert.equal(result.phonetic, '/njuːˈmætɪk/')
   assert.deepEqual(result.meanings, [{ pos: 'adj.', en: '', zh: '气动的；充气的' }])
+})
+
+test('Youdao distinguishes a missing definition from an unverified response before falling back', async t => {
+  const anonymous = { trs: [{ tran: '河岸', pos: 'n.' }] }
+  const ec = { word: anonymous }
+  const bank = { word: { 'return-phrase': 'Bank' } }
+  const other = { word: { 'return-phrase': 'bark' } }
+  const web = { 'web-translation': [{}] }
+  let body: object
+  t.mock.method(globalThis, 'fetch', async () => Response.json(body))
+  for (body of [{ ec, input: 'bank' }, { ec, simple: bank }, { ec, simple: bank, web_trans: web }]) {
+    assert.equal((await youdaoLookup('bank'))?.gloss, '河岸')
+  }
+  for (body of [{}, { simple: bank }, { ec: bank }, { ec: { word: youdaoEntry('bank', '姓氏') } }]) {
+    assert.equal(await youdaoLookup('bank'), null)
+  }
+  for (body of [
+    { ec }, { simple: other }, { ec, input: 'bank', simple: other }, { ec: bank, web_trans: web },
+    { ec: { word: youdaoEntry('bank', '银行') }, input: 'bank', meta: { input: 'bark' } },
+  ]) {
+    await assert.rejects(youdaoLookup('bank'), UnverifiedYoudaoEntry)
+  }
 })
 
 test('uses a lemma entry when Youdao explicitly lists the queried inflection', async t => {

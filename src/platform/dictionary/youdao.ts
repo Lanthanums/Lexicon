@@ -48,16 +48,7 @@ function youdaoMeanings(translation: YoudaoTranslation): WordMeaning[] {
   })
 }
 
-export async function youdaoLookup(
-  word: string,
-  signal?: AbortSignal,
-): Promise<LookupResult | null> {
-  const res = await fetchLexical(
-    `/youdao/jsonapi_s?doctype=json&jsonversion=4&q=${encodeURIComponent(word)}`,
-    { route: 'direct', signal },
-  )
-  if (!res.ok) throw new Error(`Youdao request failed (${res.status})`)
-  const data = (await res.json()) as YoudaoResponse
+function verifiedEntry(data: YoudaoResponse, word: string): YoudaoEntry | undefined {
   const requested = normalizeHeadword(word)
   const echoes = [data.input, data.meta?.input].map(normalizeHeadword).filter(Boolean)
   // HTTP 200 can contain a complete dictionary entry for an unrelated query.
@@ -69,13 +60,27 @@ export async function youdaoLookup(
   const entry = entries.find(candidate =>
     matchesYoudaoEntry(candidate, requested) ||
     (!candidate['return-phrase'] && (simpleMatches || (!simple.length && echoes.length > 0))))
+  if (!entry && (entries.length || (simple.length && !simpleMatches))) throw new UnverifiedYoudaoEntry()
+  return entry
+}
+
+export async function youdaoLookup(
+  word: string,
+  signal?: AbortSignal,
+): Promise<LookupResult | null> {
+  const res = await fetchLexical(
+    `/youdao/jsonapi_s?doctype=json&jsonversion=4&q=${encodeURIComponent(word)}`,
+    { route: 'direct', signal },
+  )
+  if (!res.ok) throw new Error(`Youdao request failed (${res.status})`)
+  const data = (await res.json()) as YoudaoResponse
+  const entry = verifiedEntry(data, word)
   const meanings = (entry?.trs ?? []).flatMap(youdaoMeanings)
     .filter(meaning => meaning.zh && !/人名|译作|姓氏|地名/.test(meaning.zh))
     .slice(0, 4)
   if (!meanings.length) {
     // Web translations alone lack a verified dictionary entry.
-    if ((!entry && (entries.length || (simple.length && !simpleMatches))) ||
-        data.web_trans?.['web-translation']?.length) throw new UnverifiedYoudaoEntry()
+    if (data.web_trans?.['web-translation']?.length) throw new UnverifiedYoudaoEntry()
     return null
   }
   const phone = entry?.ukphone?.trim() || entry?.usphone?.trim()

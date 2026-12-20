@@ -143,6 +143,7 @@ test('a review is reused only while the visible group membership and definitions
   options.review = async task => {
     assert.ok(task.kind === 'shape')
     assert.ok(!('draft' in task))
+    assert.ok(decisions.length < 2, 'an unchanged choice must not trigger another edit and replan')
     decisions.push([task.changed, task.options[0].members[0].gloss])
     if (!task.changed) {
       const word = actions.getCurrentState().words.dare
@@ -194,6 +195,24 @@ test('a changed candidate list must be confirmed even when only one group remain
   assert.deepEqual(decisions, [[false, ['dare', 'care']], [true, ['care']]])
   assert.equal(result?.isolated, 1)
   assert.deepEqual(actions.getCurrentState().groups.care.wordIds, ['care'])
+})
+
+test('the final shape decision and publication finish in the same turn', async () => {
+  const { options, actions, published } = fixture('dare', 'care')
+  const events: string[] = []
+  options.review = task => {
+    assert.equal(task.kind, 'shape')
+    const answer = Promise.resolve({ kind: 'group', id: 'care' } as const)
+    void answer.then(() => {
+      events.push('decided')
+      queueMicrotask(() => events.push(published.mock.callCount() ? 'published' : 'pending'))
+    })
+    return answer
+  }
+  const result = await actions.saveEntryBatch(batch('fare'), options)
+  assert.deepEqual(events, ['decided', 'published'])
+  assert.equal(result?.shapes, 1)
+  assert.equal(actions.getCurrentState().words['new-fare'].groupId, 'care')
 })
 
 test('a concurrent insertion becomes a duplicate and preserves the other writer’s definition', async () => {

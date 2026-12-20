@@ -88,10 +88,17 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
   return { id, duplicate: false as const, nearGroupIds }
 }
 
+interface ShapeChoice {
+  id: string
+  signature: string
+}
+
 // Ask once for a tie. A prior decision needs confirmation whenever the visible options
 // change, even if the remaining candidates are no longer tied.
-function shapePrompt(plan: EntryPlan, draft: LibrarySnapshot, previous?: string) {
-  if (previous === undefined && !isTie(plan.shape)) return
+function selectShape(
+  plan: EntryPlan, draft: LibrarySnapshot, previous?: ShapeChoice,
+): ShapeChoice | { id: string } | { options: Candidate[]; signature: string; changed: boolean } {
+  if (!previous && !isTie(plan.shape)) return { id: plan.shape[0]?.id ?? '' }
   const options = plan.shape.map(({ id }) => {
     const group = draft.groups[id]
     const members = group.wordIds.map(wid => {
@@ -101,7 +108,8 @@ function shapePrompt(plan: EntryPlan, draft: LibrarySnapshot, previous?: string)
     return { id, name: group.name, members }
   })
   const signature = JSON.stringify(options)
-  if (signature !== previous) return { options, signature }
+  if (signature === previous?.signature) return previous
+  return { options, signature, changed: !!previous }
 }
 
 /** Summarize final membership. Later words in the same batch can group with a previously isolated entry. */
@@ -140,9 +148,39 @@ function entryResult(saved: LibrarySnapshot, entries: PlannedEntry[], duplicates
 }
 export type EntryResult = ReturnType<typeof entryResult>
 
+function applyGlosses(items: EntryBatch['items'], answer?: EntryReviewAnswer) {
+  if (answer?.kind !== 'gloss') return false
+  for (const item of items) {
+    const gloss = answer.values[item.id]?.trim()
+    if (gloss) item.input = { text: item.text, gloss, meanings: [{ pos: '', en: '', zh: gloss }], source: 'manual' }
+  }
+  return true
+}
+
+// Replan after a change to the grouping inputs. Other changes can be preserved by replaying the same edits.
+function commitIfCurrent(
+  { getCurrentState, commit }: BatchOptions,
+  baseline: LibrarySnapshot,
+  entries: PlannedEntry[],
+  draft?: LibraryState,
+) {
+  const live = getCurrentState()
+  if (live.words !== baseline.words || live.groups !== baseline.groups ||
+      live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) return false
+  if (draft && entries.length) {
+    if (live !== baseline) {
+      draft = copyLibrary(live)
+      const liveWords = indexEntryWords(draft)
+      for (const entry of entries) insertPlanned(draft, entry, liveWords)
+    }
+    commit(draft)
+  }
+  return true
+}
+
 /** One private draft per attempt, one synchronous commit after the last user or network wait. */
 export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): Promise<EntryResult | undefined> {
-  const { signal, evidence, getCurrentState, commit, review, planning } = options
+  const { signal, evidence, getCurrentState, review, planning } = options
   signal.throwIfAborted()
   const items = batch.items.map(item => ({ ...item }))
   let baseline = getCurrentState()
@@ -151,14 +189,10 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
   if (missingGlosses.length) {
     const answer = await review({ kind: 'gloss', words: missingGlosses })
     signal.throwIfAborted()
-    if (answer?.kind !== 'gloss') return
-    for (const item of missingGlosses) {
-      const gloss = answer.values[item.id]?.trim()
-      if (gloss) item.input = { text: item.text, gloss, meanings: [{ pos: '', en: '', zh: gloss }], source: 'manual' }
-    }
+    if (!applyGlosses(missingGlosses, answer)) return
   }
 
-  const choices = new Map<string, { id: string; signature: string }>()
+  const choices = new Map<string, ShapeChoice>()
   while (!signal.aborted) {
     // This index also tracks staged words. Discard it on every replan, even if
     // only settings changed and the published words are still the same object.
@@ -186,20 +220,17 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
       const finish = planning(index + 1, item.text, planner.verified)
       const plan = await planner.planEntry(input, excludedShape).finally(finish)
       signal.throwIfAborted()
-      let choice = choices.get(id)
-      const prompt = shapePrompt(plan, draft, choice?.signature)
-      if (prompt) {
-        const answer = await review({ kind: 'shape', input, options: prompt.options, changed: !!choice })
+      let choice = selectShape(plan, draft, choices.get(id))
+      if ('options' in choice) {
+        const answer = await review({ kind: 'shape', input, options: choice.options, changed: choice.changed })
         signal.throwIfAborted()
         if (answer?.kind !== 'group') return
-        choice = { id: answer.id, signature: prompt.signature }
+        choice = { id: answer.id, signature: choice.signature }
         choices.set(id, choice)
       }
-      // An explicit standalone answer excludes this word from later automatic matches.
-      // A word that just had no match yet can still pair with a later entry.
-      if (choice?.id === '') excludedShape.add(id)
-      const shapeId = choice?.id ?? plan.shape[0]?.id ?? ''
-      const entry = { id, input, plan, shapeId, now: batch.startedAt + index, date: batch.date }
+      // Exclude explicit standalone decisions only. An automatic singleton can still pair with later words.
+      if ('signature' in choice && choice.id === '') excludedShape.add(id)
+      const entry = { id, input, plan, shapeId: choice.id, now: batch.startedAt + index, date: batch.date }
       const added = insertPlanned(draft, entry, words)
       if (added.duplicate) {
         duplicates.push(added.id)
@@ -209,18 +240,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
       entries.push(entry)
     }
 
-    const live = getCurrentState()
-    if (live.words !== baseline.words || live.groups !== baseline.groups ||
-        live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) continue
-    if (draft && entries.length) {
-      if (live !== baseline) {
-        // Replay over concurrent activity or learning updates without repeating a review.
-        draft = copyLibrary(live)
-        const liveWords = indexEntryWords(draft)
-        for (const entry of entries) insertPlanned(draft, entry, liveWords)
-      }
-      commit(draft)
-    }
+    if (!commitIfCurrent(options, baseline, entries, draft)) continue
     return entryResult(getCurrentState(), entries, duplicates, missing)
   }
 }

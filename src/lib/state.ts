@@ -2,7 +2,7 @@ import { DIFFICULTY, MAX_MASTERY_LEVEL, STABILITY_DAYS } from './memorySchedule'
 import { copyLibrary, emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
 import { repairRelations } from './relations'
-import { SHAPE_THRESHOLD } from './similarity'
+import { isShapeThreshold } from './similarity'
 import {
   hasDefinition, isRecord, RELATION_KINDS, SYNONYM_MODES,
   type ArchivedRelation, type LibraryState, type Settings, type SynonymSet,
@@ -115,7 +115,7 @@ function readSettings(value: unknown, defaults: Settings): Settings {
   if (synonymApiKey !== undefined && (typeof synonymApiKey !== 'string' || synonymApiKey.length > SYNONYM_KEY_LIMIT)) {
     throw new Error('近义词 API 配置错误')
   }
-  if (threshold !== undefined && (!finite(threshold) || threshold < SHAPE_THRESHOLD.min || threshold > SHAPE_THRESHOLD.max)) {
+  if (threshold !== undefined && !isShapeThreshold(threshold)) {
     throw new Error('阈值格式错误')
   }
   if (dictProviders !== undefined && (!Array.isArray(dictProviders) || !dictProviders.every(p =>

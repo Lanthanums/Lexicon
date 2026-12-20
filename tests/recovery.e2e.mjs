@@ -349,6 +349,33 @@ await withBrowser(async (page, origin) => {
 console.log('Learning notices retain their full lifetime after importing a trace with the same ID.')
 
 await withBrowser(async (page, origin) => {
+  await page.goto(origin)
+  const settings = page.getByRole('button', { name: '设置与备份', exact: true })
+  await settings.click()
+  const trace = { at: 100, previous: 0.7, f1: 0.8, wordCount: 50, groupCount: 25, applied: false }
+  const legacy = { ...trace, id: 'old', suggested: 0.99 }
+  await importAndWaitForMirror(page, 'history.json', {
+    words: {}, groups: {}, stats: {},
+    learning: { enabled: true, addCount: 50, traces: [legacy, { ...trace, id: 'valid', suggested: 0.81 }] },
+  })
+  const notice = page.locator('.learning-notice')
+  assert.match(await notice.innerText(), /0\.81/)
+  await editAndWaitForMirror(page, () => notice.getByRole('button', { name: '采用' }).click())
+  await page.reload()
+  await settings.click()
+  await page.getByText('建议记录（2）', { exact: true }).click()
+  const historical = page.getByRole('listitem').filter({ hasText: '0.99' })
+  assert.match(await historical.innerText(), /超出范围/)
+  assert.equal(await historical.getByRole('button', { name: '采用' }).count(), 0)
+  const saved = await readMirror(page)
+  assert.equal(saved.settings.threshold, 0.81)
+  assert.deepEqual(saved.learning.traces[0], legacy)
+  await historical.getByRole('button', { name: '删除此痕迹' }).click()
+  await page.getByText('建议记录（1）', { exact: true }).waitFor()
+})
+console.log('Unsupported historical suggestions stay inspectable without making the next startup unreadable.')
+
+await withBrowser(async (page, origin) => {
   const source = {
     words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '原词库', source: 'manual', meanings: [], addedAt: 1 } },
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},

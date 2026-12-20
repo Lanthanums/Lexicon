@@ -10,6 +10,7 @@ import {
   type ClusterPreview, type DraftEdit, type ManagedKind,
 } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
+import { isShapeThreshold } from '@/lib/similarity'
 import { decodeLibrary } from '@/lib/state'
 import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, LookupResult, Settings, WordSnapshot } from '@/types'
 
@@ -233,13 +234,15 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       changeSettings({ dictProviders })
       return true
     },
-    setThreshold: (threshold: number) => changeSettings({ threshold }),
+    setThreshold(threshold: number) {
+      if (isShapeThreshold(threshold)) changeSettings({ threshold })
+    },
     setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSettings({ synonymMode }),
     setSynonymApiKey: (key: string) => changeSettings({ synonymApiKey: key.trim() }),
     setLearningEnabled: (enabled: boolean) => changeLearning({ enabled }),
     applyTrace(id: string) {
       const trace = current.learning.traces.find(t => t.id === id)
-      if (!trace) return
+      if (!trace || !isShapeThreshold(trace.suggested)) return
       publish({
         ...current,
         settings: { ...current.settings, threshold: trace.suggested },

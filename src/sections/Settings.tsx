@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { notifyManagementChange } from './managementFeedback'
 import { useLibrary } from '@/store/libraryContext'
 import DictionarySettings from './DictionarySettings'
-import { SHAPE_THRESHOLD } from '@/lib/similarity'
+import { isShapeThreshold, SHAPE_THRESHOLD } from '@/lib/similarity'
 import { previewClusters } from '@/platform/libraryWorkers'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -103,6 +103,8 @@ const LearningCard = memo(function LearningCard() {
                   </div>
                   {tr.applied ? (
                     <span className="shrink-0 text-xs text-primary">已采用</span>
+                  ) : !isShapeThreshold(tr.suggested) ? (
+                    <span className="shrink-0 text-xs text-muted-foreground">超出范围</span>
                   ) : (
                     <button
                       className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"

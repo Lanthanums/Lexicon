@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
 import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { decodeLibrary } from '../src/lib/state'
 import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
 import { createLibrarySession, type LibraryApi } from '../src/store/librarySession'
 
@@ -165,6 +166,27 @@ test('invalid edits and undo conflicts cannot publish partial state', () => {
   assert.equal(actions.getCurrentState().words.a, undefined)
   assert.equal(restore(), 'restored')
   assert.equal(actions.getCurrentState().words.a.gloss, '已改')
+})
+
+test('a historical suggestion can be retained even if it cannot become a readable setting', () => {
+  const input = fixture()
+  input.learning.traces = [0.49, 0.99, 0.5, 0.745, 0.95].map((suggested, i) => ({
+    id: String(i), at: i, suggested, previous: 0.7, f1: 0.8, wordCount: 2, groupCount: 1, applied: false,
+  }))
+  const events = feedback()
+  const { actions } = createLibrarySession(decodeLibrary(JSON.stringify(input)).state, events)
+  const original = actions.getCurrentState()
+  for (const id of ['0', '1']) actions.applyTrace(id)
+  for (const value of [0.499, 0.951, NaN, -Infinity]) actions.setThreshold(value)
+  assert.equal(actions.getCurrentState(), original)
+  assert.equal(events.applied.mock.callCount(), 0)
+  for (const trace of input.learning.traces.slice(2)) {
+    actions.applyTrace(trace.id)
+    const reopened = decodeLibrary(JSON.stringify(actions.getCurrentState())).state
+    assert.equal(reopened.settings.threshold, trace.suggested)
+    assert.deepEqual(reopened.learning.traces.slice(0, 2), input.learning.traces.slice(0, 2))
+  }
+  assert.equal(events.applied.mock.callCount(), 3)
 })
 
 test('learning suggestions are count-bound and applying a trace publishes settings and acknowledgement together', async () => {

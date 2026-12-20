@@ -6,6 +6,11 @@
 
 export const SHAPE_THRESHOLD = { min: .5, max: .95, step: .01, initial: .7 } as const
 
+// Historical traces can contain other values. Only current settings use these bounds.
+export function isShapeThreshold(value: unknown): value is number {
+  return typeof value === 'number' && value >= SHAPE_THRESHOLD.min && value <= SHAPE_THRESHOLD.max
+}
+
 /** Damerau–Levenshtein distance (optimal string alignment). */
 export function editDistance(a: string, b: string): number {
   const m = a.length

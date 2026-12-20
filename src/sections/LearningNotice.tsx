@@ -1,5 +1,6 @@
 import { Lightbulb, X } from '@/components/ui/icons'
 import { useEffect, useState } from 'react'
+import { isShapeThreshold } from '@/lib/similarity'
 import { useLibrary } from '@/store/libraryContext'
 
 const AUTO_DISMISS_MS = 15_000
@@ -12,7 +13,7 @@ export default function LearningNotice({
   onOpenSettings: () => void
 }) {
   const { state, librarySignal, applyTrace, ackTrace } = useLibrary()
-  const trace = state.learning.traces.find((t) => !t.applied && !t.ack)
+  const trace = state.learning.traces.find((t) => !t.applied && !t.ack && isShapeThreshold(t.suggested))
   const [leavingTrace, setLeavingTrace] = useState<{ id: string; owner: AbortSignal }>()
   const id = trace?.id
   const closingId = leavingTrace?.owner === librarySignal ? leavingTrace.id : undefined

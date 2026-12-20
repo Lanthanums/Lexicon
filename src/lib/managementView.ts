@@ -243,11 +243,21 @@ export function createManagementSearch(view: ManagementView) {
   return (query: string) => {
     const needle = query.trim().toLocaleLowerCase()
     const words: WordSnapshot[] = []
-    if (!needle) return { needle, words }
     const matches = new Set<GroupLink>()
+    const related = (group: GroupLink) => matches.has(group)
+    // Resolve only the visible page. The first matching membership determines the jump,
+    // while a direct headword or gloss match takes priority for highlighting.
+    function describe(word: WordSnapshot) {
+      const groups = view.relations[word.id]
+      const target = groups.find(related)
+      const highlightGroup = !!target &&
+        !word.text.toLocaleLowerCase().includes(needle) && !word.gloss.toLocaleLowerCase().includes(needle)
+      return { target, highlightGroup, groupText: groups.map(group => group.name).join(' · ') }
+    }
+    const result = { needle, words, describe }
+    if (!needle) return result
     for (const [group, title] of titles) if (title.includes(needle)) matches.add(group)
     const mayCross = starts.some(start => needle.includes(start))
-    const related = (group: GroupLink) => matches.has(group)
     for (const { word, text, groups } of rows) {
       if (
         text.includes(needle) || groups.some(related) ||
@@ -255,6 +265,6 @@ export function createManagementSearch(view: ManagementView) {
       ) words.push(word)
     }
     words.sort((a, b) => a.text.localeCompare(b.text))
-    return { needle, words }
+    return result
   }
 }

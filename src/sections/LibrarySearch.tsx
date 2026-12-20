@@ -67,11 +67,8 @@ export default function LibrarySearch({
   const pending = settled !== query
   const hasQuery = (open || !exited) && !!settled.trim()
   const search = useMemo(() => (hasQuery ? createManagementSearch(model) : null), [model, hasQuery])
-  const { needle, words: results } = useMemo(
-    () => (search && !pending ? search(settled) : { needle: '', words: [] }),
-    [search, settled, pending],
-  )
-  const matches = managementPage(results, resultPage)
+  const result = useMemo(() => (search && !pending ? search(settled) : null), [search, settled, pending])
+  const matches = managementPage(result?.words ?? [], resultPage)
   // A closed dialog releases its index. Only a completed search can invalidate a saved page.
   if (hasQuery && !pending && matches.page !== resultPage) setResultPage(matches.page)
   function searchKeys(event: ReactKeyboardEvent) {
@@ -133,30 +130,26 @@ export default function LibrarySearch({
             setResultPage(0)
           }}
         />
-        {results.length > 0 && (
+        {result && result.words.length > 0 && (
           <p className="text-sm text-muted-foreground" role="status">
-            找到 {results.length} 个单词
+            找到 {result.words.length} 个单词
           </p>
         )}
-        {needle && (
+        {result?.needle && (
           <div ref={searchList} className="search-results" onKeyDown={searchKeys}>
-            {!results.length ? (
+            {!result.words.length ? (
               <p className="py-8 text-center text-sm text-muted-foreground">没有找到匹配单词。</p>
             ) : (
               <ul className="space-y-1">
                 {matches.items.map((word) => {
-                  const groups = model.relations[word.id]
-                  const matching = groups.find((group) => group.name.toLocaleLowerCase().includes(needle))
-                  const groupText = groups.map((group) => group.name).join(' · ')
-                  const groupOnly =
-                    matching &&
-                    ![word.text, word.gloss].some((value) => value.toLocaleLowerCase().includes(needle))
+                  const { needle } = result
+                  const { target, groupText, highlightGroup } = result.describe(word)
                   return (
                     <li key={word.id}>
                       <button
                         data-search-result
                         className="w-full min-w-0 text-left"
-                        onClick={() => locateWord(word.id, matching)}
+                        onClick={() => locateWord(word.id, target)}
                       >
                         <span className="font-word text-lg">
                           <Highlight text={word.text} needle={needle} />
@@ -164,9 +157,9 @@ export default function LibrarySearch({
                         <span className="mt-1 block break-words font-word text-sm text-muted-foreground">
                           <Highlight text={searchExcerpt(word.gloss, needle)} needle={needle} />
                         </span>
-                        {groups.length > 0 && (
+                        {groupText && (
                           <span className="mt-1 block break-words text-sm text-muted-foreground">
-                            {groupOnly ? <Highlight text={groupText} needle={needle} /> : groupText}
+                            {highlightGroup ? <Highlight text={groupText} needle={needle} /> : groupText}
                           </span>
                         )}
                       </button>

@@ -118,9 +118,29 @@ test('search matches group name, English and Chinese gloss', () => {
   assert.deepEqual(search('改变').words.map(w => w.id), ['a', 'b'])
   assert.deepEqual(search('ADO').words.map(w => w.id), ['a', 'b'])
   assert.deepEqual(search('独自').words.map(w => w.id), ['c'])
-  assert.deepEqual(search(' '), { needle: '', words: [] })
-  assert.deepEqual(search('  AdO  '), search('ado'))
+  assert.equal(search(' ').needle, '')
+  assert.deepEqual(search(' ').words, [])
+  assert.deepEqual(search('  AdO  ').words, search('ado').words)
   assert.equal(search('  AdO  ').needle, 'ado')
+})
+
+test('the first matching link owns navigation even if the word also matches', () => {
+  const data = structuredClone(state)
+  data.synonymSets.second = { ...data.synonymSets.syn, id: 'second', name: '改变 adapt 示例' }
+  data.customSets = { group: { ...data.synonymSets.syn, id: 'group', name: '示例' } }
+  const view = deriveManagementView(data)
+  const search = createManagementSearch(view)
+  const a = data.words.a
+  const result = search('示例')
+  assert.equal(result.describe(a).target, view.relations.a[2])
+  assert.equal(result.describe(a).highlightGroup, true)
+  assert.equal(search('改变').describe(a).target?.id, 'syn')
+  assert.equal(search('adapt').describe(a).target?.id, 'shape')
+  assert.equal(search('adapt').describe(a).highlightGroup, false)
+  assert.equal(search('采用').describe(data.words.b).target, undefined)
+  assert.equal(search('独自').describe(data.words.c).groupText, '')
+  // Repeating a search must not replace the original result's links.
+  assert.equal(result.describe(a).target?.id, 'second')
 })
 
 test('search normalizes a shared title once and preserves phrases across multiple field boundaries', () => {

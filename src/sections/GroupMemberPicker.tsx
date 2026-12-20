@@ -20,27 +20,34 @@ export function SelectedMembers({ words, render, onExpand }: {
   onExpand: () => void
 }) {
   const tray = useRef<HTMLDivElement>(null)
+  // Measure a prefix and grow it only when every rendered chip fits. A large
+  // group should not mount a confirmation popover for each folded member.
+  const [capacity, setCapacity] = useState(16)
   const [hidden, setHidden] = useState(0)
   useLayoutEffect(() => {
     const node = tray.current
     if (!node) return
     function measure() {
-      if (!node) return
+      if (!node?.clientWidth) return
       const chips = Array.from(node.querySelectorAll<HTMLElement>('.member-chip'))
       const limit = node.clientHeight
       const firstHidden = chips.findIndex(chip => chip.offsetTop + chip.offsetHeight > limit)
-      const count = firstHidden < 0 ? 0 : chips.length - firstHidden
-      chips.forEach((chip, index) => { chip.inert = index >= chips.length - count })
-      setHidden(count)
+      if (firstHidden < 0 && chips.length < words.length) {
+        setCapacity(chips.length * 2)
+        return
+      }
+      const visible = firstHidden < 0 ? chips.length : firstHidden
+      chips.forEach((chip, index) => { chip.inert = index >= visible })
+      setHidden(words.length - visible)
     }
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     measure()
     return () => observer.disconnect()
-  }, [words])
+  }, [words, capacity])
   return (
     <div className="member-selection">
-      <div ref={tray} className="member-chips">{words.map(render)}</div>
+      <div ref={tray} className="member-chips">{words.slice(0, capacity).map(render)}</div>
       {hidden > 0 && <button type="button" className="member-more" aria-label="查看全部成员" onClick={onExpand}>+{hidden}</button>}
     </div>
   )

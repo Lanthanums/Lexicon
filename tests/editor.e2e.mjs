@@ -229,8 +229,27 @@ await withBrowser(async (page, origin) => {
   assert.ok(Math.abs(bounds.bottom) <= 1, 'scrolling to the end must reach the last member in one step')
   assert.ok(bounds.gap >= 7, 'wide ordinals must preserve the gap before the word')
   assert.equal(bounds.indent, 0, 'short and long ordinals share a column')
+
+  await dialog.getByRole('button', { name: '添加成员' }).click()
+  const expand = dialog.getByRole('button', { name: '查看全部成员' })
+  await expand.waitFor()
+  for (const viewport of [{ width: 390, height: 900 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(viewport)
+    await page.waitForFunction(total => {
+      const tray = document.querySelector('.member-chips')
+      const chips = [...tray.children]
+      const visible = chips.filter(chip => chip.offsetTop + chip.offsetHeight <= tray.clientHeight)
+      const count = Number(document.querySelector('.member-more')?.textContent)
+      return visible.length > 0 && visible.length + count === total &&
+        chips.every((chip, index) => chip.inert === (index >= visible.length))
+    }, 1002)
+    assert.ok(await dialog.locator('.member-chip').count() < 1002, 'offscreen words need no menu in the preview')
+  }
+  await expand.click()
+  await list.locator('[data-editor-row-id="term1001"]').waitFor()
+  assert.equal(await list.locator('[data-editor-row-id]').count(), 1002)
 }, { pageOptions: { viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' } })
-console.log('Four-digit ordinals remain aligned and the last variable-height member is reachable.')
+console.log('The picker counts folded words and restores all rows with aligned four-digit ordinals.')
 
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin)

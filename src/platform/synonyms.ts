@@ -57,8 +57,7 @@ export async function verifySynonyms(word: string, key: string, signal: AbortSig
   return new Set(data.map(row => normalizeLemma(row.word)))
 }
 
-function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise
+function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
     if (signal.aborted) abort()
@@ -81,7 +80,10 @@ export function createEntryEvidence(key: string, batch: AbortSignal, request?: t
       batch.throwIfAborted()
       return waitFor(lookupSynonyms(word), batch)
     },
-    verify(word, signal) {
+    async verify(word, signal) {
+      // An individual planning attempt may stop waiting. Only the batch owns the transport.
+      const active = signal ? AbortSignal.any([batch, signal]) : batch
+      active.throwIfAborted()
       const lemma = normalizeLemma(word)
       let pending = results.get(lemma)
       if (!pending) {
@@ -90,10 +92,9 @@ export function createEntryEvidence(key: string, batch: AbortSignal, request?: t
             ? error : new Error('联网校验超时，本批其余单词已跳过校验。')
           throw failure ?? error
         })
-        pending.catch(() => {})
         results.set(lemma, pending)
       }
-      return waitFor(pending, signal)
+      return waitFor(pending, active)
     },
   }
 }

@@ -105,6 +105,50 @@ test('a batch verifier shares requests per lemma and fails fast after the servic
   await assert.rejects(pending)
 })
 
+test('cancelled verification callers cannot start work or consume a completed batch result', async () => {
+  const batch = new AbortController()
+  const calls: string[] = []
+  const evidence = createEntryEvidence('', batch.signal, (async (input: string) => {
+    calls.push(input)
+    return Response.json([{ word: 'calm' }])
+  }) as typeof fetch)
+  await assert.rejects(evidence.verify('still', AbortSignal.abort()), { name: 'AbortError' })
+  assert.equal(calls.length, 0)
+  const result = await evidence.verify('serene')
+  assert.equal(result.has('calm'), true)
+  batch.abort()
+  await assert.rejects(evidence.verify('serene'), { name: 'AbortError' })
+  await assert.rejects(evidence.verify('quiet'), { name: 'AbortError' })
+  assert.equal(calls.length, 1)
+})
+
+test('only batch cancellation stops shared verification for the remaining callers', async () => {
+  for (const cancelBatch of [false, true]) {
+    const batch = new AbortController()
+    const caller = new AbortController()
+    let reply!: (response: Response) => void
+    let transport: AbortSignal | null | undefined
+    let calls = 0
+    const evidence = createEntryEvidence('', batch.signal, (_url, init) => {
+      transport = init?.signal
+      calls++
+      return new Promise<Response>(resolve => { reply = resolve })
+    })
+    const leaving = evidence.verify('still', caller.signal)
+    const staying = evidence.verify('STILL')
+    caller.abort()
+    await assert.rejects(leaving, { name: 'AbortError' })
+    assert.equal(transport?.aborted, false)
+    if (cancelBatch) batch.abort()
+    assert.equal(transport?.aborted, cancelBatch)
+    // A service may still return a valid response after cancellation.
+    reply(Response.json([{ word: 'quiet' }]))
+    if (cancelBatch) await assert.rejects(staying, { name: 'AbortError' })
+    else assert.equal((await staying).has('quiet'), true)
+    assert.equal(calls, 1)
+  }
+})
+
 test('offline evidence shares pending shards and drag checks only consult completed data', async t => {
   const sense = { id: 's', pos: 'a', definition: 'quiet', terms: ['still', 'silent'] }
   const linked = { ...sense, id: 'l', related: true, terms: ['still', 'serene'] }

@@ -1,5 +1,6 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const {
+  frontNotice,
   checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, skipGuide, waitForDiskSnapshot,
 } = require('./pageFixture.cjs')
 const { report, run, launchDesktop, profile } = desktopFixture('backup')
@@ -16,7 +17,7 @@ run(async () => {
   assert.equal(await page.getByRole('button',{name:'从旧版浏览器迁移',exact:true}).count(),0)
   assert.equal(await page.evaluate(()=>typeof window.lexicon.migrateLegacy),'undefined')
   await importAndWaitForMirror(page, 'v1-backup.json', legacy)
-  await page.getByText('备份已导入', { exact: true }).last().waitFor()
+  await frontNotice(page).getByText('备份已导入', { exact: true }).waitFor()
   const migrated = await readMirror(page)
   assert.deepEqual(migrated.words,legacy.words);assert.deepEqual(migrated.stats,legacy.stats)
   assert.deepEqual(migrated.synonymSets,{})
@@ -34,7 +35,7 @@ run(async () => {
   await checkMirrorUnchanged(page, migrated)
   report.checks.push('Cancel import leaves library intact')
   await importAndWaitForMirror(page, 'worker-fixture.json', next)
-  await page.getByText('备份已导入', { exact: true }).last().waitFor()
+  await frontNotice(page).getByText('备份已导入', { exact: true }).waitFor()
   await page.evaluate(() => {
     const local = window.fetch.bind(window)
     window.fetch = async (input, options) => {
@@ -58,7 +59,7 @@ run(async () => {
   const restored = await editAndWaitForMirror(page, () =>
     page.getByRole('alertdialog').getByRole('button', { name: '确认恢复', exact: true }).click(),
   )
-  await page.getByText('词库已恢复', { exact: true }).waitFor()
+  await frontNotice(page).getByText('词库已恢复', { exact: true }).waitFor()
   assert.deepEqual(restored.words, legacy.words)
   assert.deepEqual(restored.stats, legacy.stats)
   report.checks.push('Restore import snapshot replaces library only after confirmation')

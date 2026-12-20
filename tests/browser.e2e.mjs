@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
+import { frontNotice, checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
 async function checkRadioKeys(group, names) {
@@ -268,7 +268,7 @@ await withBrowser(async (page, origin) => {
   assert.equal(group.notes, '测试笔记')
   assert.equal(group.name, '新组')
 
-  const front = page.locator('[data-sonner-toast][data-front=true][data-removed=false]')
+  const front = frontNotice(page)
   const undo = front.getByRole('button', { name: '撤销', exact: true })
   await undo.waitFor()
   assert.deepEqual(await front.evaluate(n => {

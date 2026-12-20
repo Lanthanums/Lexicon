@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
+import { frontNotice, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function downloadJson(page, button, expectedName) {
@@ -45,7 +45,7 @@ await withBrowser(async (page, origin) => {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.learning.enabled === false)
   assert.equal(await page.evaluate(() => window.recoveryChecks), checks)
   await page.evaluate(() => window.finishRead(JSON.stringify({ words: {}, groups: {}, stats: {} })))
-  const outcome = page.getByText(/^(词库已恢复|备份期间词库发生变化，请重新恢复)$/).last()
+  const outcome = frontNotice(page).getByText(/^(词库已恢复|备份期间词库发生变化，请重新恢复)$/)
   await outcome.waitFor({ timeout: 5000 })
   assert.equal(await outcome.innerText(), '备份期间词库发生变化，请重新恢复')
   assert.equal(await toggle.isChecked(), false)
@@ -184,7 +184,7 @@ await withBrowser(async (page, origin) => {
   assert.equal(await busy.isDisabled(), true)
   await page.evaluate(() => window.finishRetry())
   await card.getByText('模拟词典的释义', { exact: true }).waitFor()
-  await page.locator('[data-sonner-toast][data-front=true]').filter({ hasText: '「bank」的释义已更新' })
+  await frontNotice(page).filter({ hasText: '「bank」的释义已更新' })
     .getByRole('button', { name: '撤销' }).click()
   await button('重试 bank 的释义').waitFor()
   await card.getByText('银行', { exact: true }).waitFor()

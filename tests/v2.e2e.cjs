@@ -1,5 +1,6 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const {
+  frontNotice,
   checkMirrorUnchanged,
   dragMemberAfter,
   editAndWaitForMirror,
@@ -41,7 +42,7 @@ async function closeEditor() {
   await d.waitFor({ state: 'hidden' })
 }
 async function undo(text) {
-  const front = page.locator('[data-sonner-toast][data-front=true]')
+  const front = frontNotice(page)
   await front.hover()
   const target = page.locator('[data-sonner-toast]').filter({ hasText: text })
   return editAndWaitForMirror(page, () =>

@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { skipGuide, waitForDiskSnapshot } = require('./pageFixture.cjs')
+const { frontNotice, skipGuide, waitForDiskSnapshot } = require('./pageFixture.cjs')
 const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
@@ -49,7 +49,7 @@ async function importFixture(data) {
     name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
   })
   await page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true }).click()
-  await page.getByText('备份已导入', { exact: true }).last().waitFor({ timeout: 30000 })
+  await frontNotice(page).getByText('备份已导入', { exact: true }).waitFor({ timeout: 30000 })
 }
 
 function persisted(count, accept = () => true) {
@@ -114,7 +114,7 @@ run(async () => {
   await persisted(2)
   await page.getByRole('button', { name: '恢复导入前副本' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '确认恢复' }).click()
-  await page.getByText('词库已恢复', { exact: true }).waitFor()
+  await frontNotice(page).getByText('词库已恢复', { exact: true }).waitFor()
   assert.deepEqual((await persisted(10000)).words, large.words)
   report.checks.push('Large desktop-only snapshot survives relaunch, subsequent replacement and restoring the previous copy')
 

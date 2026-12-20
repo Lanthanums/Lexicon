@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
+import { frontNotice, checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function removeFirstMeaning(page, dialog) {
@@ -201,7 +201,7 @@ await withBrowser(async (page, origin) => {
   await meaningUndo.waitFor({ state: 'detached', timeout: 2500 })
   await operation('adept', '移出本组')
   // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.
-  await page.locator('[data-sonner-toast][data-front=true]').filter({ hasText: '移出「adept」' }).hover()
+  await frontNotice(page).filter({ hasText: '移出「adept」' }).hover()
   await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' })
     .getByRole('button', { name: '撤销' }).click()
   await page.getByText('已恢复为独立单词', { exact: true }).waitFor()
@@ -253,7 +253,7 @@ await withBrowser(async (page, origin) => {
   await dialog.getByRole('button', { name: '保存词条' }).click()
   await dialog.waitFor({ state: 'detached' })
   await removed.waitFor({ state: 'detached', timeout: 2500 })
-  const saved = page.locator('[data-sonner-toast][data-front=true][data-removed=false]').filter({ hasText: '词条已保存' })
+  const saved = frontNotice(page).filter({ hasText: '词条已保存' })
   await saved.getByRole('button', { name: '撤销' }).click()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings.length === 3)
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings)

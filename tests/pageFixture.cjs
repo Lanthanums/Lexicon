@@ -46,6 +46,12 @@ async function checkComposition(locator, key = 'Enter') {
   }
 }
 
+// Sonner prepends new notices and keeps collapsed or exiting entries in the DOM.
+// Only the front, live notice should satisfy an assertion about the latest action.
+function frontNotice(page) {
+  return page.locator('[data-sonner-toast][data-front=true][data-removed=false]')
+}
+
 function readMirror(page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')))
 }
@@ -111,7 +117,7 @@ async function dragMemberAfter(page, grip, target) {
 }
 
 module.exports = {
-  dragMemberAfter,
+  dragMemberAfter, frontNotice,
   checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
   readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForDiskSnapshot,
 }

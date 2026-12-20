@@ -27,7 +27,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     main: 'electron/main.cjs',
     scripts: { check: 'node scripts/check-architecture.mjs', build: 'node scripts/data.cjs' },
     devDependencies: {
-      'reicon-react': '1', postcss: '1', typescript: '1', tsx: '1',
+      'reicon-react': '1', postcss: '1', typescript: '1', tsx: '1', 'js-md5': '1',
       '@radix-ui/react-dialog': '1', clsx: '1', 'tailwind-merge': '1',
     },
   }
@@ -47,7 +47,10 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/base.css', "@import url('theme.css'); @import './index.css';")
   put('src/index.css', ':root { --primary: #fff } :root.dark { --primary: rgb(15 20 24) }')
   put('src/theme.css', 'body { color: var(--primary); background: hsl(var(--primary) / .3) }')
-  put('src/pages/Home.tsx', "export * from '../lib/words'; import '../platform/libraryWorkers'")
+  put('src/pages/Home.tsx', "export * from '../lib/words'; import '../platform/libraryWorkers'; import '../store/library'")
+  put('src/store/library.tsx', "import '../platform/dictionary'")
+  put('src/platform/dictionary.ts', "import './dictionary/translation'")
+  put('src/platform/dictionary/translation.ts', "import { md5 } from 'js-md5'")
   put('src/platform/libraryWorkers.ts', "new Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('src/platform/tool.worker.ts', "type T = import('../types').T")
   put('src/lib/words.ts', "export type { T } from '../types'")
@@ -59,7 +62,10 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   const good = check()
   assert.equal(good.status, 0, good.stderr || good.stdout)
   const graph = JSON.parse(good.stdout)
-  assert.deepEqual(graph.dependencies['src/pages/Home.tsx'], ['src/lib/words.ts', 'src/platform/libraryWorkers.ts'])
+  assert.deepEqual(graph.dependencies['src/pages/Home.tsx'], [
+    'src/lib/words.ts', 'src/platform/libraryWorkers.ts', 'src/store/library.tsx',
+  ])
+  assert.deepEqual(graph.packageImports['js-md5'], ['src/platform/dictionary/translation.ts'])
   assert.deepEqual(graph.dependencies['src/platform/libraryWorkers.ts'], ['src/platform/tool.worker.ts'])
   assert.deepEqual(graph.dependencies['src/platform/tool.worker.ts'], ['src/types/index.ts'])
   assert.deepEqual(graph.dependencies['src/base.css'], ['src/index.css', 'src/theme.css'])
@@ -75,7 +81,10 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(graph.packageImports.clsx, ['src/components/ui/classNames.ts'])
   assert.ok(!graph.external.includes('tsx'))
   put('package.json', JSON.stringify({ ...manifest, dependencies: { '@radix-ui/react-slot': '1' } }))
-  put('tests/probe.test.ts', "import '../src/lib/dead'")
+  put('tests/probe.test.ts', "import '../src/lib/dead'; import '@radix-ui/react-slot'")
+  put('src/lib/bundler.ts', "import type { Node } from 'typescript'")
+  put('src/platform/wrong.ts', "import 'js-md5'")
+  put('src/sections/Extra.tsx', "import('tsx/cjs/api')")
   put('src/lib/dead.ts', "export const dead = 42")
   put('src/lib/missed.js', "export const bypass = true")
   put('src/sections/testAccess.ts', "import '../../tests/fixture.cjs'")
@@ -88,7 +97,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
   put('src/platform/storage.ts', "export interface Storage {}; new Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('src/store/librarySession.ts', "import 'reicon-react'; import type { Storage } from '../platform/storage'")
-  put('src/platform/dictionary.ts', "import './dictionary/example'")
+  put('src/platform/dictionary.ts', "import './dictionary/example'; import './wrong'")
   put('src/platform/dictionary/example.ts', 'export {}')
   put('src/sections/Card.tsx', "import Check from 'reicon-react/icons/Check'; import '@/platform/dictionary'")
   put('src/sections/InlineModal.tsx', "export * from '@radix-ui/react-dialog'; import('tailwind-merge')")
@@ -111,9 +120,14 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(rejected.packageImports['@radix-ui/react-dialog'], [
     'src/components/ui/dialog.tsx', 'src/sections/InlineModal.tsx',
   ])
+  assert.deepEqual(rejected.packageImports['@radix-ui/react-slot'], ['tests/probe.test.ts'])
+  assert.deepEqual(rejected.packageImports['js-md5'], ['src/platform/dictionary/translation.ts', 'src/platform/wrong.ts'])
   const failures = rejected.failures.join('\n')
   for (const message of [
-    'Unused UI dependency: @radix-ui/react-slot',
+    'Unused UI dependency: @radix-ui/react-slot', 'Unused adapter dependency: js-md5',
+    'src/lib/bundler.ts cannot import typescript in lib',
+    'src/sections/Extra.tsx cannot import tsx/cjs/api in sections',
+    'src/platform/wrong.ts cannot import js-md5 in platform (use src/platform/dictionary/translation.ts)',
     'Unreachable module: src/lib/dead.ts', 'src/lib/missed.js is outside tsconfig.app.json',
     'Unreachable module: tests/orphan.cjs', 'Dependency cycle: scripts/extra.ts',
     'scripts/more.ts may not depend on tests/fixture.cjs', 'scripts/extra.ts cannot import undeclared',

@@ -79,6 +79,10 @@ function layerOf(file) {
 const session = 'src/store/librarySession.ts'
 const uiPackage = /^(?:@radix-ui\/|react(?:-|$)|sonner$|recharts$|reicon-react$|lucide-react$|clsx$|tailwind-merge$|class-variance-authority$|@fontsource)/
 
+// devDependencies lists both build tools and bundled packages. Each non-UI
+// renderer dependency needs a runtime owner.
+const adapterPackages = new Map([['js-md5', 'src/platform/dictionary/translation.ts']])
+
 function checkPackage(file, specifier) {
   const pkg = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
   if (!importers.has(pkg)) importers.set(pkg, new Set())
@@ -102,8 +106,13 @@ function checkPackage(file, specifier) {
 
 function checkRendererPackage(file, layer, pkg, specifier) {
   const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === session
-  if (outsideUI && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
+  const ui = uiPackage.test(pkg)
+  const owner = adapterPackages.get(pkg)
+  if (outsideUI && (ui || specifier.endsWith('.css'))) {
     failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
+  } else if (!ui && owner !== file) {
+    const reason = owner ? 'use ' + owner : 'no renderer owner'
+    failures.push(`${file} cannot import ${specifier} in ${layer} (${reason})`)
   } else if (pkg.startsWith('@radix-ui/') && !file.startsWith('src/components/ui/')) {
     failures.push(file + ' must use shared controls in components/ui for ' + pkg)
   } else if (['clsx', 'tailwind-merge'].includes(pkg) && file !== 'src/components/ui/classNames.ts') {
@@ -254,10 +263,16 @@ function checkRoots(roots, sources) {
   }
 }
 checkRoots(entries, application)
-checkRoots(developmentEntries, development)
 for (const pkg of packages) {
-  if (uiPackage.test(pkg) && !importers.has(pkg)) failures.push(`Unused UI dependency: ${pkg}`)
+  const owner = adapterPackages.get(pkg)
+  if (!owner && !uiPackage.test(pkg)) continue
+  const consumers = [...(importers.get(pkg) ?? [])]
+  if (!consumers.some(name => visited.has(name) && (owner ? name === owner : name.startsWith('src/')))) {
+    const kind = owner ? 'adapter' : 'UI'
+    failures.push(`Unused ${kind} dependency: ${pkg}`)
+  }
 }
+checkRoots(developmentEntries, development)
 for (const file of unreachable) failures.push(`Unreachable module: ${file}`)
 for (const file of graph.keys()) walk(file) // Also detect cycles isolated from the entries.
 

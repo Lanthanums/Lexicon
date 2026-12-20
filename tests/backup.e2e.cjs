@@ -3,10 +3,19 @@ const {
   frontNotice,
   checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, skipGuide, waitForDiskSnapshot,
 } = require('./pageFixture.cjs')
-const { report, run, launchDesktop, profile } = desktopFixture('backup')
+const { report, run, launchDesktop, closeDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
 const legacy = { words: { old: { id: 'old', text: 'accept', gloss: '接受', phonetic: '/əkˈsept/', meanings: [{ pos: 'v.', en: 'to receive willingly', zh: '接受' }], source: 'manual', groupId: 'g', addedAt: 1 } }, groups: { g: { id: 'g', wordIds: ['old'], manual: false, createdAt: 1 } }, stats: { old: { correct: 4, wrong: 2, level: 2 } } }
+
+async function resaveUnchangedWord(page) {
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('录入与管理词汇').click()
+  await button('编辑 accept').click()
+  await button('保存词条').click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+}
 
 let app, page
 run(async () => {
@@ -147,12 +156,14 @@ run(async () => {
   }, latest)
   await page.reload()
   await page.getByText('未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。', { exact: true }).waitFor()
-  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await resaveUnchangedWord(page)
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), mirror)
   assert.equal(await fs.readFile(latest, 'utf8'), protectedDisk)
-  await page.reload()
+  await closeDesktop()
+  ;({ page } = await launchDesktop())
+  await page.locator('nav[aria-label=主导航]').waitFor()
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.old.gloss === '较新的磁盘副本')
-  report.checks.push('A locked desktop snapshot survives startup and wins on the next successful read')
+  report.checks.push('A locked desktop snapshot survives an unchanged edit and wins on restart')
 
   // Reverse the fault. A newer browser copy must also survive an inaccessible first read.
   const disk = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
@@ -177,10 +188,12 @@ run(async () => {
   })
   await page.reload()
   await page.getByText('未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。', { exact: true }).waitFor()
-  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await resaveUnchangedWord(page)
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), protectedMirror)
   assert.equal(await fs.readFile(latest, 'utf8'), disk)
-  await page.reload()
+  await closeDesktop()
+  ;({ page } = await launchDesktop())
+  await page.locator('nav[aria-label=主导航]').waitFor()
   await waitForDiskSnapshot(page, state => state.words.old.gloss === '较新的浏览器副本')
-  report.checks.push('A blocked browser mirror is reported, remains intact and wins on a later read')
+  report.checks.push('A blocked browser mirror survives an unchanged edit and wins on restart')
 })

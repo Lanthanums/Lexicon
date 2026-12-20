@@ -52,7 +52,7 @@ export function LibraryProvider(props: LibraryProviderProps) {
 
   useEffect(() => {
     if (!bootstrap) return
-    return watchLibrarySaves(bootstrap, session.actions.getCurrentState, session.subscribe, failure => {
+    return watchLibrarySaves(bootstrap, session.actions, session.subscribe, failure => {
       if (failure === 'backup-failed') toast.error('自动备份失败，请手动导出词库', { id: 'backup-error' })
       else toast.error('词库未能保存，请立即导出备份', { id: 'storage-error' })
     })

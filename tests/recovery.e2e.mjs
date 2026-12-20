@@ -738,8 +738,9 @@ await withBrowser(async (page, origin) => {
 }, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
 console.log('A delayed daily request shows the current local fallback and never replaces a later day.')
 
-await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => {
+async function openAfterReadFailure(page, origin, mirror) {
+  await page.addInitScript(copy => {
+    if (copy !== undefined) localStorage.setItem('lexicon-state-v1', copy)
     window.writes = []
     window.lexicon = {
       setTheme: async () => {},
@@ -747,11 +748,16 @@ await withBrowser(async (page, origin) => {
       saveSnapshot: async raw => { window.writes.push(JSON.parse(raw)) },
       hasBeforeImport: async () => false,
     }
-  })
+  }, mirror)
   page.setDefaultTimeout(5000)
   await page.goto(origin)
-  await page.getByText('未能读取词库，请在设置中检查备份。', { exact: true }).waitFor()
+  const warning = mirror ? /未能读取桌面备份/ : '未能读取词库，请在设置中检查备份。'
+  await page.getByText(warning, { exact: true }).waitFor()
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+}
+
+await withBrowser(async (page, origin) => {
+  await openAfterReadFailure(page, origin)
   const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
   await toggle.waitFor()
   assert.deepEqual(await page.evaluate(() => {
@@ -768,34 +774,47 @@ console.log('A failed desktop read does not write a fresh library until the user
 
 await withBrowser(async (page, origin) => {
   const mirror = JSON.stringify({
-    words: {}, groups: {}, settings: { synonymMode: 'verified', synonymApiKey: 'synthetic' }, snapshotAt: 10,
+    words: { bank: { id: 'bank', text: 'bank', groupId: 'g', gloss: '银行', source: 'manual', meanings: [], addedAt: 42 } },
+    groups: { g: { id: 'g', wordIds: ['bank'], manual: false, createdAt: 1 } },
+    settings: { synonymMode: 'verified', synonymApiKey: 'synthetic' }, snapshotAt: 10,
   })
-  await page.addInitScript(raw => {
-    localStorage.setItem('lexicon-state-v1', raw)
-    window.writes = 0
-    window.lexicon = {
-      setTheme: async () => {},
-      loadSnapshot: async () => { throw Error('Synthetic read failure') },
-      saveSnapshot: async () => { window.writes++ },
-      hasBeforeImport: async () => false,
-    }
-  }, mirror)
+  await openAfterReadFailure(page, origin, mirror)
   const button = name => page.getByRole('button', { name, exact: true })
   const flush = () => page.evaluate(raw => {
     window.dispatchEvent(new Event('pagehide'))
-    return [window.writes, localStorage.getItem('lexicon-state-v1') === raw]
+    return [window.writes.length, localStorage.getItem('lexicon-state-v1') === raw]
   }, mirror)
-  await page.goto(origin)
-  await page.getByText(/未能读取桌面备份/).waitFor()
-  await button('设置与备份').click()
   await button('保存密钥').click()
   await page.getByText('近义词 API 设置已保存', { exact: true }).waitFor()
   assert.deepEqual(await flush(), [0, true])
+  await button('录入与管理词汇').click()
+  for (const revert of [false, true]) {
+    await button('编辑 bank').click()
+    if (revert) {
+      const gloss = page.getByLabel('编辑 bank 的中文释义', { exact: true })
+      await gloss.fill('河岸')
+      await gloss.fill('银行')
+    }
+    await button('保存词条').click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    assert.deepEqual(await flush(), [0, true])
+  }
+  await button('设置与备份').click()
   await page.locator('#synonym-api-key').fill('synthetic-change')
   await button('保存密钥').click()
   assert.deepEqual(await flush(), [1, false])
 })
-console.log('Resaving the same setting after a failed read preserves both copies until an actual change.')
+console.log('Resaving unchanged settings and word drafts after a failed read preserves both copies until an actual change.')
+
+await withBrowser(async (page, origin) => {
+  await openAfterReadFailure(page, origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('清空全部数据').click()
+  await button('全部清空').click()
+  await page.waitForFunction(() => window.writes.length === 1)
+  assert.deepEqual(await page.evaluate(() => window.writes[0].words), {})
+})
+console.log('An explicit reset replaces even an empty unreadable fallback.')
 
 await withBrowser(async (page, origin) => {
   const start = new Date('2025-04-25T09:00:00Z')

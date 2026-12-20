@@ -141,12 +141,16 @@ export const libraryRecovery = Object.freeze({ importFits, prepareBeforeImport, 
 /** One subscription per personal workspace, including both browser exit events. */
 export function watchLibrarySaves(
   bootstrap: LibraryBootstrap,
-  current: () => LibrarySnapshot,
+  { getCurrentState: current, librarySignal: initialLibrary }: {
+    getCurrentState(): LibrarySnapshot
+    readonly librarySignal: AbortSignal
+  },
   subscribe: (changed: () => void) => () => void,
   report: (failure: SaveFailure) => void,
 ) {
   let latestAt = bootstrap.snapshotAt
-  let last = bootstrap.readIssue ? current() : undefined
+  let fallback = bootstrap.readIssue ? current() : undefined
+  let last = fallback
   let timer: number
   let stopped = false
 
@@ -154,6 +158,12 @@ export function watchLibrarySaves(
     const snapshot = current()
     if (last === snapshot) return
     last = snapshot
+    // Saving a draft can publish an identical copy. Compare only while recovering
+    // from a read failure. Import, restore and reset explicitly replace the library.
+    if (fallback) {
+      if (!initialLibrary.aborted && JSON.stringify(snapshot) === JSON.stringify(fallback)) return
+      fallback = undefined
+    }
     latestAt = Math.max(Date.now(), latestAt + 1)
     const result = await save(snapshot, latestAt)
     if (stopped || last !== snapshot || result === 'saved') return

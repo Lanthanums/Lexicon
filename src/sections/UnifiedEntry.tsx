@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState,type ReactNode,type Ref} from 'react'
+import {useCallback,useLayoutEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {useLibrary} from '@/store/libraryContext'
 import { createEntryEvidence } from '@/platform/synonyms'
 import type { EntryResult, EntryReviewTask, EntryReviewAnswer } from '@/lib/batchEntry'
@@ -67,27 +67,21 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
     setProgress('')
   }, [])
 
-  useEffect(() => {
-    function onReplace() {
-      if (active.current) {
-        abortActive()
-        resetProgress()
-      }
-    }
-    dictionarySignal.addEventListener('abort', onReplace)
-    return () => {
-      dictionarySignal.removeEventListener('abort', onReplace)
-      abortActive()
-    }
-  }, [abortActive, resetProgress, dictionarySignal])
-  useEffect(() => {
-    if (visible || !active.current) return
-    const timer = window.setTimeout(() => {
+  // Release the batch in the commit that hides this entry. A resolved response
+  // can otherwise finish planning and write to the library before the next timer.
+  useLayoutEffect(() => {
+    if (!visible) return
+    function stop() {
+      if (!active.current) return
       abortActive()
       resetProgress()
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [abortActive, resetProgress, visible])
+    }
+    dictionarySignal.addEventListener('abort', stop)
+    return () => {
+      dictionarySignal.removeEventListener('abort', stop)
+      stop()
+    }
+  }, [abortActive, dictionarySignal, resetProgress, visible])
 
   const alive=(controller:AbortController)=>active.current?.controller===controller && !controller.signal.aborted
 
@@ -108,7 +102,7 @@ export default function UnifiedEntry({onLocateWord,compact=false,knownInput,rend
   }
 
   async function submit(input?:EntryInput){
-    if(active.current || dictionarySignal.aborted)return
+    if(!visible || active.current || dictionarySignal.aborted)return
     if (!session.claim(owner)) {
       session.notify(librarySignal, 'info', '请先完成正在进行的入库', { duration: 5000 })
       return

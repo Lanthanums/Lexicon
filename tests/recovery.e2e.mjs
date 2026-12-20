@@ -354,8 +354,15 @@ await withBrowser(async (page, origin) => {
       const raw = new URL(String(input), location.href)
       const url = raw.pathname === '/fwd' ? new URL(raw.searchParams.get('url')) : raw
       if (url.hostname === 'example.invalid') {
-        window.attempts++
-        return Promise.resolve(Response.json({ translation: '模拟词义' + window.attempts }))
+        const translation = '模拟词义' + ++window.attempts
+        const response = Response.json({ translation })
+        if (window.attempts === 1) {
+          // Let a parsed body arrive in the same task as the tab switch.
+          response.json = () => new Promise(resolve => {
+            window.waiting = { signal: init.signal, finish: () => resolve({ translation }) }
+          })
+        }
+        return Promise.resolve(response)
       }
       return native(input, init)
     }
@@ -363,21 +370,38 @@ await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(6000)
   await page.goto(origin)
   const button = name => page.getByRole('button', { name, exact: true })
+  const input = page.getByRole('textbox', { name: '录入英文单词' })
+  await button('录入与管理词汇').click()
+  await input.fill('flux')
+  await input.press('Enter')
+  await page.waitForFunction(() => window.waiting)
+  const cancelled = await button('今日学习').evaluate(async node => {
+    node.click()
+    await Promise.resolve()
+    const { signal, finish } = window.waiting
+    finish()
+    return signal.aborted
+  })
+  assert.equal(cancelled, true, 'leaving the tab cancels the batch before a late reply can be used')
+  await button('录入与管理词汇').click()
+  assert.equal(await input.inputValue(), 'flux')
+  assert.ok(await input.isEditable())
+  assert.equal(await page.locator('[data-management-word]').count(), 0)
+
   async function enter() {
-    await button('录入与管理词汇').click()
-    const input = page.getByRole('textbox', { name: '录入英文单词' })
-    await input.fill('flux')
     await input.press('Enter')
     await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).length === 1)
     return page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words)[0].gloss)
   }
-  assert.equal(await enter(), '模拟词义1')
+  assert.equal(await enter(), '模拟词义2')
   await button('设置与备份').click()
   await importAndWaitForMirror(page, 'same-settings.json', fixture)
-  assert.equal(await enter(), '模拟词义2')
-  assert.equal(await page.evaluate(() => window.attempts), 2)
+  await button('录入与管理词汇').click()
+  await input.fill('flux')
+  assert.equal(await enter(), '模拟词义3')
+  assert.equal(await page.evaluate(() => window.attempts), 3)
 })
-console.log('A fresh library re-queries the same word even with identical dictionary settings.')
+console.log('Leaving the entry tab cancels late results. Resubmission and a fresh library each request a new definition.')
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {

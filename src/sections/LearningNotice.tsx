@@ -11,29 +11,30 @@ export default function LearningNotice({
 }: {
   onOpenSettings: () => void
 }) {
-  const { state, applyTrace, ackTrace } = useLibrary()
+  const { state, librarySignal, applyTrace, ackTrace } = useLibrary()
   const trace = state.learning.traces.find((t) => !t.applied && !t.ack)
-  const [leavingTrace, setLeavingTrace] = useState<string | null>(null)
+  const [leavingTrace, setLeavingTrace] = useState<{ id: string; owner: AbortSignal }>()
   const id = trace?.id
+  const closingId = leavingTrace?.owner === librarySignal ? leavingTrace.id : undefined
 
   useEffect(() => {
-    if (!id) return
-    const timer = setTimeout(() => setLeavingTrace(id), AUTO_DISMISS_MS)
+    if (id === undefined) return
+    const timer = setTimeout(() => setLeavingTrace({ id, owner: librarySignal }), AUTO_DISMISS_MS)
     return () => clearTimeout(timer)
-  }, [id])
+  }, [id, librarySignal])
 
   useEffect(() => {
-    if (!leavingTrace) return
+    if (closingId === undefined) return
     // Keep the notice mounted during the exit transition.
-    const timer = setTimeout(() => ackTrace(leavingTrace), 240)
+    const timer = setTimeout(() => ackTrace(closingId, librarySignal), 240)
     return () => clearTimeout(timer)
-  }, [ackTrace, leavingTrace])
+  }, [ackTrace, closingId, librarySignal])
 
   if (!trace) return null
 
   return (
     <div className="shell suggestion-slot">
-      <div role="status" className="learning-notice" data-leaving={leavingTrace === trace.id || undefined}>
+      <div role="status" className="learning-notice" data-leaving={closingId === trace.id || undefined}>
         <p className="flex items-center gap-2">
           <Lightbulb />
           建议形近词阈值
@@ -46,7 +47,7 @@ export default function LearningNotice({
           <button
             className="rounded-lg px-2 py-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
             onClick={() => {
-              ackTrace(trace.id)
+              ackTrace(trace.id, librarySignal)
               onOpenSettings()
             }}
           >
@@ -55,7 +56,7 @@ export default function LearningNotice({
           <button
             aria-label="关闭通知"
             className="rounded-lg p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
-            onClick={() => setLeavingTrace(trace.id)}
+            onClick={() => setLeavingTrace({ id: trace.id, owner: librarySignal })}
           >
             <X />
           </button>

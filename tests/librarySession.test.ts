@@ -185,7 +185,7 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   assert.equal(session.prepareSuggestion(), undefined)
   assert.equal(getCurrentState().learning.traces.length, 1)
   const id = getCurrentState().learning.traces[0].id
-  ackTrace(id)
+  ackTrace(id, session.actions.librarySignal)
   assert.equal(getCurrentState().learning.traces[0].ack, true)
   applyTrace('missing')
   applyTrace(id)
@@ -483,4 +483,29 @@ test('retry results require the dictionary that started the request even when wo
   actions.replaceDefinition(restored.words.a, result, owner)
   assert.equal(actions.getCurrentState().words.a.gloss, '能')
   assert.equal(actions.getCurrentState().stats.a.correct, 1)
+})
+
+test('a delayed dismissal cannot acknowledge an imported suggestion with the same ID', async () => {
+  const initial = fixture()
+  initial.learning.traces = [{
+    id: 'same', previous: 0.7, suggested: 0.8, applied: false, ack: false,
+    at: 1, f1: 1, wordCount: 50, groupCount: 20,
+  }]
+  const { actions, subscribe } = createLibrarySession(initial, feedback(), {
+    loadBeforeImport: async () => JSON.stringify(initial),
+    saveBeforeImport: async () => 'saved',
+    importFits: () => true,
+  })
+  const oldOwner = actions.librarySignal
+  assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'imported')
+  const changed = mock.fn()
+  subscribe(changed)
+  actions.ackTrace('same', oldOwner)
+  actions.ackTrace('removed', actions.librarySignal)
+  assert.equal(changed.mock.callCount(), 0)
+  assert.equal(actions.getCurrentState().learning.traces[0].ack, false)
+  actions.ackTrace('same', actions.librarySignal)
+  actions.ackTrace('same', actions.librarySignal)
+  assert.equal(changed.mock.callCount(), 1)
+  assert.equal(actions.getCurrentState().learning.traces[0].ack, true)
 })

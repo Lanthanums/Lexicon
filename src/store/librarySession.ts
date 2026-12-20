@@ -239,8 +239,10 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       })
       feedback.applied(trace.suggested)
     },
-    ackTrace(id: string) {
-      changeLearning({ traces: current.learning.traces.map(t => t.id === id ? { ...t, ack: true } : t) })
+    ackTrace(id: string, owner: AbortSignal) {
+      const { traces } = current.learning
+      if (owner !== lifetime.signal || !traces.some(t => t.id === id && !t.ack)) return
+      changeLearning({ traces: traces.map(t => t.id === id ? { ...t, ack: true } : t) })
     },
     removeTrace(id: string) {
       changeLearning({ traces: current.learning.traces.filter(t => t.id !== id) })

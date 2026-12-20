@@ -180,6 +180,38 @@ await withBrowser(async (page, origin) => {
 console.log('Importing past milestones never synthesizes new learning history.')
 
 await withBrowser(async (page, origin) => {
+  page.setDefaultTimeout(6000)
+  await page.clock.install()
+  const snapshot = suggested => ({
+    words: {}, groups: {}, stats: {},
+    learning: {
+      enabled: true, addCount: 50,
+      traces: [{
+        id: 'same', suggested, previous: 0.7, at: 100, f1: 0.75, wordCount: 50, groupCount: 25,
+        applied: false, ack: false,
+      }],
+    },
+  })
+  await page.addInitScript(state => localStorage.setItem('lexicon-state-v1', JSON.stringify(state)), snapshot(0.75))
+  await page.goto(origin)
+  const notice = page.locator('.learning-notice')
+  await notice.filter({ hasText: '0.75' }).waitFor()
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  await page.clock.fastForward(8000)
+  await importAndWaitForMirror(page, 'replacement.json', snapshot(0.93))
+  await notice.filter({ hasText: '0.93' }).waitFor()
+  // Cross the original expiry and its closing transition. The new notice is still young.
+  await page.clock.fastForward(8000)
+  await page.clock.fastForward(500)
+  assert.ok(await notice.isVisible())
+  assert.equal(await notice.getAttribute('data-leaving'), null)
+  await page.clock.fastForward(7500)
+  await notice.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces[0].ack)
+})
+console.log('Learning notices retain their full lifetime after importing a trace with the same ID.')
+
+await withBrowser(async (page, origin) => {
   const source = {
     words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '原词库', source: 'manual', meanings: [], addedAt: 1 } },
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},

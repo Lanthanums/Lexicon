@@ -133,8 +133,12 @@ test('all three choices apply the same rules across the nine card pairs and six 
       saveGroup(state,{kind:targetKind},{name:'目标',notes:'目标笔记',wordIds:['d','e']})
     repairRelations(state)
     const source: DragItem = singleMember ? {ref:from,wordId:'a'} : {ref:from}
-    const plan = deriveManagementView(state).previewDrop(source, target, state.settings.threshold).plans[chosen]
-    assert.ok(plan.allowed)
+    const choice = deriveManagementView(state).previewDrop(source, target, state.settings.threshold).choices[chosen]
+    const single = singleMember || fromKind === 'isolated'
+    const action = single ? (targetKind === chosen ? 'join' : 'create') :
+      targetKind === 'isolated' && fromKind === chosen ? 'join' : 'merge'
+    const effect = singleMember && (fromKind !== chosen || chosen === 'synonym') ? 'copy' : 'move'
+    assert.deepEqual(choice, { allowed: true, action, effect })
     const {value:result, after} = editLibrary(state, draft=> mergeGroups(draft,source,target,chosen))
     const view = deriveManagementView(after)
     const find = (ref:GroupRef) => view.cards.find(card => card.kind === ref.kind && card.id === ref.id)
@@ -176,9 +180,10 @@ test('exclusive memberships in uninvolved groups block only the affected drop ch
  const otherCustom = saveGroup(state,{kind:'custom'},{name:'别组',notes:'自定义笔记',wordIds:['a','x']})
  repairRelations(state)
  const before = structuredClone(state)
- const { plans } = deriveManagementView(state).previewDrop(source, target, state.settings.threshold)
- assert.match(plans.shape.preview,/其他形近组/)
- assert.match(plans.custom.preview,/其他自定义组/)
+ const { choices } = deriveManagementView(state).previewDrop(source, target, state.settings.threshold)
+ assert.ok(!choices.shape.allowed && !choices.custom.allowed)
+ assert.match(choices.shape.reason,/其他形近组/)
+ assert.match(choices.custom.reason,/其他自定义组/)
  assert.throws(()=>mergeGroups(state,source,target,'shape'),/其他形近组/)
  assert.deepEqual(state,before)
  mergeGroups(state,source,target,'synonym')
@@ -191,11 +196,11 @@ test('self drops and duplicate memberships are invalid while an added relationsh
  const shape: GroupRef={kind:'shape',id:state.words.a.groupId}
  const synonym=saveGroup(state,{kind:'synonym'},{name:'现有近义',notes:'',wordIds:['a','f']})
  const { previewDrop } = deriveManagementView(state)
- const plans = (target: GroupRef) => previewDrop({ref:shape,wordId:'a'}, target, state.settings.threshold).plans
- assert.ok(RELATION_KINDS.every(kind=>!plans(shape)[kind].allowed))
- assert.equal(plans(synonym).synonym.preview,'已在当前组')
- assert.equal(plans({kind:'isolated',id:'f'}).synonym.preview,'已有相同分组')
- assert.equal(plans(synonym).custom.allowed,true)
+ const choices = (target: GroupRef) => previewDrop({ref:shape,wordId:'a'}, target, state.settings.threshold).choices
+ assert.ok(RELATION_KINDS.every(kind=>!choices(shape)[kind].allowed))
+ assert.deepEqual(choices(synonym).synonym,{allowed:false,reason:'已在当前组'})
+ assert.deepEqual(choices({kind:'isolated',id:'f'}).synonym,{allowed:false,reason:'已有相同分组'})
+ assert.equal(choices(synonym).custom.allowed,true)
 })
 
 test('hit areas expand with hysteresis and keep a stationary pointer on the highlighted choice', () => {
@@ -284,9 +289,11 @@ test('drag previews consult existing memberships and commits recheck conflicts w
     customSets: noScan(state.customSets!),
   })
   built = true
-  const { plans, recommended } = previewDrop(source, target, state.settings.threshold)
-  assert.ok(plans.shape.allowed && plans.shape.movedFrom?.id === state.words.a.groupId)
-  assert.ok(plans.custom.allowed)
+  const { choices, recommended } = previewDrop(source, target, state.settings.threshold)
+  assert.deepEqual(choices.shape, { allowed: true, action: 'create', effect: 'move' })
+  const { after } = editLibrary(state, draft => mergeGroups(draft, source, target, 'shape'))
+  assert.deepEqual(after.groups[state.words.a.groupId].wordIds, ['b', 'c'])
+  assert.ok(choices.custom.allowed)
   assert.ok(recommended.includes('synonym'))
 
   saveGroup(state, { kind: 'custom' }, { name: '后来添加', notes: '', wordIds: ['a', 'x'] })

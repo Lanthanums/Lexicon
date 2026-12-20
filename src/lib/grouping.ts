@@ -58,20 +58,23 @@ function write(state:LibraryState,kind:GroupKind,id:string,ids:string[],source:P
   }
 }
 
-type DropAction = 'join' | 'create' | 'merge' | 'extend'
-type AllowedDrop = {
+type BlockedDrop = { allowed: false; reason: string }
+type DropChoice = BlockedDrop | {
   allowed: true
-  action: DropAction
+  action: 'join' | 'create' | 'merge'
+  effect: 'copy' | 'move'
+}
+
+type DropPlan = BlockedDrop | {
+  allowed: true
   wordIds: string[]
   keepId?: string
   consumed: GroupRef[]
   movedFrom?: GroupRef
-  preview: string
 }
-type DropPlan = AllowedDrop | {allowed: false; preview: string}
 
 export interface DropPreview {
-  plans: Record<GroupKind, DropPlan>
+  choices: Record<GroupKind, DropChoice>
   recommended: GroupKind[]
 }
 
@@ -96,24 +99,23 @@ function planDrop(
   state: RelationData, source: DragItem, target: GroupRef, kind: GroupKind, memberships?: Memberships,
 ): DropPlan {
   const from = source.ref
-  if (sameGroup(from, target)) return {allowed: false, preview: '原卡片'}
+  if (sameGroup(from, target)) return {allowed: false, reason: '原卡片'}
   let fromIds: string[], targetIds: string[]
   try {
     fromIds = members(state, from)
     targetIds = members(state, target)
   } catch {
-    return {allowed: false, preview: '卡片已变化'}
+    return {allowed: false, reason: '卡片已变化'}
   }
   const wordId = source.wordId ?? (from.kind === 'isolated' ? from.id : undefined)
-  if (wordId && !fromIds.includes(wordId)) return {allowed: false, preview: '单词已移出'}
-  if (wordId && target.kind === kind && targetIds.includes(wordId)) return {allowed: false, preview: '已在当前组'}
+  if (wordId && !fromIds.includes(wordId)) return {allowed: false, reason: '单词已移出'}
+  if (wordId && target.kind === kind && targetIds.includes(wordId)) return {allowed: false, reason: '已在当前组'}
   const wordIds = [...new Set([...targetIds, ...(wordId ? [wordId] : fromIds)])]
-  if (wordIds.length < 2) return {allowed: false, preview: '需要两个不同的词'}
+  if (wordIds.length < 2) return {allowed: false, reason: '需要两个不同的词'}
 
   const consumed = wordId ? [target].filter(ref => ref.kind === kind) :
     [from, target].filter(ref => ref.kind !== 'isolated')
   const keepId = target.kind === kind ? target.id : !wordId && from.kind === kind ? from.id : undefined
-  const action = wordId ? (keepId ? 'join' : 'create') : target.kind === 'isolated' && keepId ? 'extend' : 'merge'
   const groupLabel = RELATION_LABELS[kind]
   const selectedIds = new Set(wordIds)
   let movedFrom: GroupRef | undefined
@@ -121,31 +123,22 @@ function planDrop(
     if (group.wordIds.length < 2 || consumed.some(ref => ref.kind === kind && ref.id === group.id)) continue
     const overlapping = group.wordIds.filter(id => selectedIds.has(id))
     if (overlapping.length === wordIds.length && group.wordIds.length === wordIds.length) {
-      return {allowed: false, preview: '已有相同分组'}
+      return {allowed: false, reason: '已有相同分组'}
     }
     if (kind === 'synonym' || !overlapping.length) continue
     if (!wordId || overlapping.some(id => id !== wordId)) {
-      return {allowed: false, preview: `其他${groupLabel}会受影响`}
+      return {allowed: false, reason: `其他${groupLabel}会受影响`}
     }
     movedFrom = {kind, id: group.id}
   }
 
-  let preview: string
-  if (action === 'join') preview = '加入当前组'
-  else if (action === 'extend') preview = '独立词加入原组'
-  else if (action === 'merge') preview = consumed.length === 2 ? '合并并替换两组' : '成组并替换原组'
-  else preview = target.kind === 'isolated' ? '创建新组' : '与目标组成员另建'
-  if (movedFrom) preview += ` · 移出原${groupLabel}`
-  const preservesGroup = [from, target].some(ref => ref.kind !== 'isolated' &&
-    !consumed.some(group => sameGroup(ref, group)) && (!movedFrom || !sameGroup(ref, movedFrom)))
-  if (wordId && preservesGroup && !movedFrom) preview += ' · 保留已有组'
-  return {allowed: true, action, wordIds, keepId, consumed, movedFrom, preview}
+  return { allowed: true, wordIds, keepId, consumed, movedFrom }
 }
 
 /** Recheck the preview against the private draft. The transaction reconciles memberships once. */
 export function mergeGroups(state: LibraryState, source: DragItem, target: GroupRef, kind: GroupKind): GroupRef {
   const plan = planDrop(state, source, target, kind)
-  if (!plan.allowed) throw new Error(plan.preview)
+  if (!plan.allowed) throw new Error(plan.reason)
   const groups = [...plan.consumed].reverse().map(ref => requireGroup(state, ref))
   const retained = plan.consumed.find(ref => ref.kind === kind && ref.id === plan.keepId)
   const inherited = retained ? requireGroup(state, retained) : groups[0]
@@ -171,27 +164,36 @@ export function createDropPreview(state: RelationData, memberships: Memberships)
   return function previewDrop(
     source: DragItem, target: GroupRef, threshold: number, cachedEvidence?: (terms: string[]) => boolean,
   ): DropPreview {
-    const plans = Object.fromEntries(
-      RELATION_KINDS.map(kind => [kind, planDrop(state, source, target, kind, memberships)]),
-    ) as DropPreview['plans']
+    const choices = {} as DropPreview['choices']
     const recommended: GroupKind[] = []
-    const shape = plans.shape
-    if (shape.allowed) {
-      const sourceIds = source.wordId ? [source.wordId] : members(state, source.ref)
-      const targetIds = members(state, target)
-      if (sourceIds.length * targetIds.length <= 64 && sourceIds.every(id => targetIds.some(other => {
-        if (id === other) return false
-        return shapeScore(prepareSpelling(state.words[id]), prepareSpelling(state.words[other]), threshold)
-      }))) recommended.push('shape')
+    for (const kind of RELATION_KINDS) {
+      const plan = planDrop(state, source, target, kind, memberships)
+      if (!plan.allowed) {
+        choices[kind] = plan
+        continue
+      }
+      // The UI needs the feedback, never the mutable commit plan or its member lists.
+      const single = source.wordId || source.ref.kind === 'isolated'
+      const action = single ? (plan.keepId ? 'join' : 'create') :
+        target.kind === 'isolated' && plan.keepId ? 'join' : 'merge'
+      const effect = source.wordId && source.ref.kind !== 'isolated' && !plan.movedFrom ? 'copy' : 'move'
+      choices[kind] = { allowed: true, action, effect }
+
+      if (kind === 'shape') {
+        const sourceIds = source.wordId ? [source.wordId] : members(state, source.ref)
+        const targetIds = members(state, target)
+        if (sourceIds.length * targetIds.length <= 64 && sourceIds.every(id => targetIds.some(other => {
+          if (id === other) return false
+          return shapeScore(prepareSpelling(state.words[id]), prepareSpelling(state.words[other]), threshold)
+        }))) recommended.push('shape')
+      } else if (kind === 'synonym') {
+        const ids = new Set(plan.wordIds)
+        const recorded = affectedGroups(state, 'synonym', plan.wordIds, memberships).some(group =>
+          group.wordIds.length >= ids.size && group.wordIds.filter(id => ids.has(id)).length === ids.size)
+        if (recorded || cachedEvidence?.(plan.wordIds.map(id => state.words[id].text))) recommended.push('synonym')
+      }
     }
-    const synonym = plans.synonym
-    if (synonym.allowed) {
-      const ids = new Set(synonym.wordIds)
-      const recorded = affectedGroups(state, 'synonym', synonym.wordIds, memberships).some(group =>
-        group.wordIds.length >= ids.size && group.wordIds.filter(id => ids.has(id)).length === ids.size)
-      if (recorded || cachedEvidence?.(synonym.wordIds.map(id => state.words[id].text))) recommended.push('synonym')
-    }
-    return { plans, recommended }
+    return { choices, recommended }
   }
 }
 

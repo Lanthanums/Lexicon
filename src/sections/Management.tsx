@@ -308,10 +308,10 @@ export default function Management({
         practiceDrop(source, current.target, current.kind)
         return
       }
-      const { kind, target, plans, snapshot } = current
-      const plan = plans[kind]
-      if (!plan.allowed) {
-        toast.info(plan.preview)
+      const { kind, target, choices, snapshot } = current
+      const choice = choices[kind]
+      if (!choice.allowed) {
+        toast.info(choice.reason)
         return
       }
       try {
@@ -320,9 +320,9 @@ export default function Management({
         setFilters((current) => changeFilters(current, kind, 'reveal'))
         revealGroup(result)
         notifyUndo(
-          plan.action === 'join' || plan.action === 'extend'
+          choice.action === 'join'
             ? `已加入${RELATION_LABELS[kind]}`
-            : plan.action === 'merge'
+            : choice.action === 'merge'
               ? `已合并为${RELATION_LABELS[kind]}`
               : `已创建${RELATION_LABELS[kind]}`,
           undo,
@@ -347,7 +347,7 @@ export default function Management({
     return hover && sameGroup(hover.target, target) ? (
       <DropZoneOverlay
         active={hover.kind}
-        plans={hover.plans}
+        choices={hover.choices}
         recommended={hover.recommended}
         toolbar={toolbarRef}
       />

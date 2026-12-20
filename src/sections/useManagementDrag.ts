@@ -98,11 +98,8 @@ export function useManagementDrag({ previewDrop, active, surface, startPractice,
     }
     // The next event must see the settled hit area of the currently selected zone.
     if (next !== current) flushSync(() => setHover(next))
-    const plan = next.plans[kind]
-    if (!plan.allowed) return 'none'
-    const keepsSource = item.wordId && item.ref.kind !== 'isolated' &&
-      !plan.movedFrom && (plan.action === 'join' || plan.action === 'create')
-    return keepsSource ? 'copy' : 'move'
+    const choice = next.choices[kind]
+    return choice.allowed ? choice.effect : 'none'
   }
 
   function dropProps(target: GroupRef) {

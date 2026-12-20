@@ -609,6 +609,39 @@ await withBrowser(async (page, origin) => {
 }, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
 console.log('A daily word from a legacy library locates the displayed record when spellings coincide.')
 
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const provider = { id: 'custom-daily', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({
+      words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] },
+    }))
+    const key = 'lexicon-daily-' + new Date().toLocaleDateString('sv-SE')
+    localStorage.setItem(key, JSON.stringify({
+      wotd: { word: 'stout', definition: 'strong' },
+      data: { text: 'baker', meanings: [], gloss: '面包师' },
+    }))
+    const native = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      const url = new URL(String(input), location.href)
+      if (url.pathname === '/fwd' && url.searchParams.get('url') === 'https://example.invalid/stout') {
+        return Promise.resolve(Response.json({ translation: '强壮的' }))
+      }
+      return native(input, init)
+    }
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const daily = page.locator('.daily')
+  await daily.getByText('strong', { exact: true }).waitFor()
+  const add = daily.getByRole('button', { name: '加入词库' })
+  assert.equal(await add.count(), 0)
+  await daily.getByRole('button', { name: '重新查义' }).click()
+  const saved = await editAndWaitForMirror(page, () => add.click())
+  assert.deepEqual(Object.values(saved.words).map(word => [word.text, word.gloss]), [['stout', '强壮的']])
+  await daily.getByRole('button', { name: '在词库中查看' }).waitFor()
+})
+console.log('A mismatched cached gloss cannot add the wrong word. Retry keeps the article and saves its own definition.')
+
 for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
   await page.addInitScript(step => {
     const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }

@@ -1,3 +1,4 @@
+import { normalizeEntryText } from '../lib/entryText'
 import { fetchLexical } from './lexicalTransport'
 import { hasDefinition, isRecord, type LookupResult } from '../types'
 import type { Dictionary } from './dictionary'
@@ -35,6 +36,13 @@ function isLookupResult(value: unknown): value is LookupResult {
     (value.phonetic === undefined || typeof value.phonetic === 'string')
 }
 
+// The Add action uses data.text. Keep the article available for retry when
+// a valid-looking definition belongs to a different word.
+function articleResult(wotd: DailyArticle, data: LookupResult | null): DailyWordResult {
+  const matches = data && normalizeEntryText(data.text) === normalizeEntryText(wotd.word)
+  return { wotd, data: matches ? data : null }
+}
+
 function readCache(storage: () => DailyStorage, key: string): DailyWordResult | undefined {
   try {
     const raw = storage().getItem(key)
@@ -42,7 +50,7 @@ function readCache(storage: () => DailyStorage, key: string): DailyWordResult | 
     if (!isRecord(cached)) return
     const wotd = parseArticle(cached.wotd)
     const data = cached.data
-    if (wotd && (data == null || isLookupResult(data))) return { wotd, data: data ?? null }
+    if (wotd && (data == null || isLookupResult(data))) return articleResult(wotd, data ?? null)
   } catch { /* A missing or damaged cache is refreshed from the provider. */ }
 }
 
@@ -70,7 +78,7 @@ export function createDailyWordSource(lookupWord: Dictionary['lookupWord'], stor
     } catch { /* The English article remains available after a lookup failure. */ }
     if (signal.aborted) return undefined
 
-    const result = { wotd, data }
+    const result = articleResult(wotd, data)
     try {
       const cache = storage()
       const keys = Array.from({ length: cache.length }, (_, index) => cache.key(index))

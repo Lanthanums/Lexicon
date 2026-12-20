@@ -58,6 +58,30 @@ test('an explicit retry can enrich a cached English article without requesting i
   assert.equal(request.mock.callCount(), 0)
 })
 
+test('a mismatched definition cannot be displayed, saved or re-cached for a different article', async t => {
+  const wrong = { ...definition, text: 'simple' }
+  const cache = storage([[todayKey, JSON.stringify({ wotd: article, data: wrong })]])
+  const request = t.mock.method(globalThis, 'fetch', async () => { throw Error('Keep the valid article') })
+  const lookup = t.mock.fn(async () => wrong)
+  const load = createDailyWordSource(lookup, () => cache)
+  const signal = new AbortController().signal
+  const first = await load(today, signal)
+  assert.equal(first?.wotd.word, article.word)
+  assert.equal(first?.data, null)
+  assert.equal(lookup.mock.callCount(), 0)
+  assert.equal((await load(today, signal, true))?.data, null)
+  assert.equal(JSON.parse(cache.getItem(todayKey)!).data, null)
+  assert.equal(lookup.mock.callCount(), 1)
+  assert.equal(request.mock.callCount(), 0)
+})
+
+test('cached definitions for equivalent historical spellings remain usable', async () => {
+  const data = { ...definition, text: "can't" }
+  const cache = storage([[todayKey, JSON.stringify({ wotd: { word: ' ＣＡＮ’Ｔ ' }, data })]])
+  const load = createDailyWordSource(async () => assert.fail('Already cached'), () => cache)
+  assert.deepEqual((await load(today, new AbortController().signal))?.data, data)
+})
+
 test('a cancelled daily request cannot overwrite the next day’s cache', { timeout: 5000 }, async t => {
   const cache = storage([['lexicon-daily-2026-11-29', 'new day']])
   t.mock.method(globalThis, 'fetch', async () => Response.json(article))

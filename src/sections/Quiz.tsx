@@ -60,12 +60,13 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
 
   const advance = useCallback((record: AnswerRec) => {
     setRound(current => {
-      if (!current || current.owner.aborted || current.questions[current.answers.length] !== record.q) return current
+      if (!current || current.owner !== librarySignal || librarySignal.aborted) return current
+      if (current.questions[current.answers.length] !== record.q) return current
       const answers = [...current.answers, record]
       const history = answers.length === current.questions.length ? finishRound(current.history, answers) : current.history
       return { ...current, answers, history }
     })
-  }, [])
+  }, [librarySignal])
 
   function openRound(config: RoundConfig, questions: Question[], history: RoundHistory = { retries: [], words: [], sets: [] }) {
     setRound({ owner: librarySignal, config, questions, history, answers: [] })

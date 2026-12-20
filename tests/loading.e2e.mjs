@@ -121,6 +121,11 @@ async function checkReleasedLibrary(page, origin, article) {
   const button = name => page.getByRole('button', { name, exact: true })
   await page.goto(origin)
   await page.locator('.headword').filter({ hasText: article ? 'today' : 'calm' }).waitFor()
+  if (article) {
+    await button('综合抽查').click()
+    await button('开始抽查').click()
+    await page.locator('.quiz-question').waitFor()
+  }
   await button('设置与备份').click()
   await button('清空全部数据').click()
   await button('全部清空').click()
@@ -142,4 +147,4 @@ async function checkReleasedLibrary(page, origin, article) {
 for (const article of [false, true]) {
   await withBrowser((page, origin) => checkReleasedLibrary(page, origin, article))
 }
-console.log('Reset releases the old session snapshot, word table and row with or without a cached article.')
+console.log('Reset releases the previous session after daily study and an unfinished quiz.')

@@ -125,6 +125,9 @@ async function checkReleasedLibrary(page, origin, article) {
     await button('综合抽查').click()
     await button('开始抽查').click()
     await page.locator('.quiz-question').waitFor()
+  } else {
+    await button('录入与管理词汇').click()
+    await page.locator('article').first().waitFor()
   }
   await button('设置与备份').click()
   await button('清空全部数据').click()
@@ -147,4 +150,4 @@ async function checkReleasedLibrary(page, origin, article) {
 for (const article of [false, true]) {
   await withBrowser((page, origin) => checkReleasedLibrary(page, origin, article))
 }
-console.log('Reset releases the previous session after daily study and an unfinished quiz.')
+console.log('Reset releases the previous session after daily study, management and an unfinished quiz.')

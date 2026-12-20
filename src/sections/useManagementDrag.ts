@@ -53,9 +53,10 @@ export function useManagementDrag({
   const canDetach = !!onDetach && !!drag?.wordId && drag.ref.kind !== 'isolated'
 
   const end = useCallback(() => {
+    if (librarySignal.aborted) return
     setSource(null)
     setHover(null)
-  }, [])
+  }, [librarySignal])
 
   if (source && (!active || source.owner !== librarySignal)) end()
 

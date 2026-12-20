@@ -40,15 +40,10 @@ const sortLabels: Record<ManagementSort, string> = {
   az: 'A → Z',
   za: 'Z → A',
 }
-export default function Management({
-  active = true,
-  locateRequest,
-}: {
-  active?: boolean
-  locateRequest?: WordJump
-}) {
-  const { state, getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
-  const surfaceRef = useRef<HTMLDivElement>(null)
+
+// Toolbar measurement and focus live as long as the page. Keep the callbacks
+// independent of the current library, card index and drag session.
+function useManagementToolbar(active: boolean) {
   const toolbarRef = useRef<HTMLDivElement>(null)
   const stickyFrame = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -96,12 +91,23 @@ export default function Management({
   useEffect(() => {
     if (active) resumeInput()
   }, [active, resumeInput])
+  return { toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus }
+}
 
+export default function Management({
+  active = true,
+  locateRequest,
+}: {
+  active?: boolean
+  locateRequest?: WordJump
+}) {
+  const { state, getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
+  const surfaceRef = useRef<HTMLDivElement>(null)
+  const { toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus } = useManagementToolbar(active)
   const [filters, setFilters] = useState<ManagementFilters>([])
   const [{ view, sort, options }, setOrder] = useState(() => managementOrder())
   const [editor, setEditor] = useState<EditorRequest | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
-  const closeSearch = useCallback(() => setSearchOpen(false), [])
   const model = useRelationView(state, deriveManagementView)
   const cards = useMemo(() => sortManagementCards(model.cards, sort, filters), [model.cards, sort, filters])
   const rows = useMemo(
@@ -129,13 +135,14 @@ export default function Management({
   const handledLocate = useRef<WordJump | null>(null)
   const locateWord = useCallback(
     (id: string, group?: GroupRef) => {
+      if (librarySignal.aborted) return
       if (group && group.kind !== 'isolated') setOrder((current) => managementOrder('cards', current.sort))
       setFilters((current) => (current.length ? [] : current))
       requestPage({ id, group })
-      closeSearch()
+      setSearchOpen(false)
       resumeInput()
     },
-    [resumeInput, closeSearch, requestPage],
+    [resumeInput, librarySignal, requestPage],
   )
   useEffect(() => {
     if (!active || locateRequest?.owner !== librarySignal || handledLocate.current === locateRequest) return
@@ -395,7 +402,7 @@ export default function Management({
       <PageControls page={listing.page} pages={listing.pages} onChange={changePage} />
       <LibrarySearch
         open={searchOpen}
-        onClose={closeSearch}
+        onClose={() => setSearchOpen(false)}
         onCloseAutoFocus={restoreFocus}
         model={model}
         locateWord={locateWord}

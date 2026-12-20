@@ -16,18 +16,18 @@ interface WordPrompt {
   phonetic?: string
 }
 
-interface ChoiceQuestion extends WordPrompt {
+export interface ChoiceQuestion extends WordPrompt {
   mode: 'zh2en' | 'en2zh'
   options: Array<{ id: string; label: string }>
   /** Progressive recognition warm-up only counts misses toward mastery. */
   credit?: 'wrong-only'
 }
 
-interface SpellingQuestion extends WordPrompt {
+export interface SpellingQuestion extends WordPrompt {
   mode: 'spell'
 }
 
-interface SynonymQuestion {
+export interface SynonymQuestion {
   key: string
   mode: 'synonym'
   setId: string

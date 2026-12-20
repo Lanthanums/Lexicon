@@ -1,4 +1,4 @@
-import type { QuizMode } from '@/lib/quizRound'
+import type { AnswerRec, Question, QuizMode } from '@/lib/quizRound'
 
 export const QUIZ_MODES = {
   zh2en: { label: '看中文 · 选英文', description: '再认练习', instruction: '选出对应的英文单词' },
@@ -8,3 +8,13 @@ export const QUIZ_MODES = {
   progressive: { label: '渐进掌握', description: '先认出 · 再写出' },
   synonym: { label: '近义组回忆', description: '每组一题 · 按词计分', instruction: '写出这个近义组里的英文单词，顺序不限' },
 } satisfies Record<QuizMode, { label: string; description: string; instruction?: string }>
+
+/** A paused question may resume after undo. Keep drafts until this question unmounts. */
+export interface ResponseProps<Q extends Question> {
+  q: Q
+  paused: boolean
+  pending: AnswerRec | null
+  score: (record: AnswerRec) => void
+  nextNow: () => void
+  nextLabel: string
+}

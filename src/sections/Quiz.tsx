@@ -28,6 +28,31 @@ interface Round {
   history: RoundHistory
 }
 
+function ScopeSelect({ active, choices, value, onChange }: {
+  active: boolean
+  choices: { value: string; label: string }[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  // Radix mounts closed items for typeahead. Prepare the rest on keyboard focus or pointer open.
+  const [ready, setReady] = useState(false)
+  if (!active && ready) setReady(false)
+  const prepare = () => setReady(true)
+  const items = ready ? choices : choices.filter(item => item.value === value)
+  return (
+    <Select value={value} onValueChange={onChange} onOpenChange={prepare}>
+      <SelectTrigger id="quiz-scope" className="w-full min-w-0" onFocus={prepare}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map(item => (
+          <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 export default function Quiz({ active, autoStart }: { active: boolean; autoStart: boolean }) {
   const { state, librarySignal } = useLibrary()
   const pool = useRelationView(state, quizPool)
@@ -121,8 +146,6 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
     setNotice('')
   }
 
-  /* ---------- setup ---------- */
-
   if (!round) {
     const synonymMode = mode === 'synonym'
     const none = availableCount === 0
@@ -164,16 +187,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)] gap-3 sm:gap-4">
                 <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-scope">范围</Label>
-                  <Select value={scope} onValueChange={setScope}>
-                    <SelectTrigger id="quiz-scope" className="w-full min-w-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {scopes.map(item => (
-                        <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <ScopeSelect active={active} value={scope} onChange={setScope} choices={scopes} />
                 </div>
                 <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-count">题量</Label>
@@ -234,6 +248,9 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
       />
     )
   }
+
+  // Review cards are read-only. Rebuild them with current definitions on return.
+  if (!active) return null
 
   function retryWrong() {
     const qs = pool.retry(history.retries)

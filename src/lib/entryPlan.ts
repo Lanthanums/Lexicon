@@ -45,8 +45,34 @@ function indexSynonyms(groups: LibrarySnapshot['synonymSets']) {
   }
   Object.keys(groups).forEach(addGroup)
 
+  function options(matches: { sense: SynonymSense; ids: Set<string> }[], verified: boolean) {
+    const existing = new Map<string, NearOption>()
+    const newGroups = new Map<string, NearOption>()
+    // Prefer the direct sense when two WordNet entries describe the same members.
+    matches.sort((a, b) => Number(!!a.sense.related) - Number(!!b.sense.related))
+    for (const { sense, ids } of matches) {
+      const members = [...ids]
+      const targets = new Set(members.flatMap(id => byWord.get(id) ?? []))
+      const compatible = [...targets].filter(id => groups[id].wordIds.every(wid => ids.has(wid)))
+      const note = makeNote(sense, verified)
+      if (compatible.length) {
+        for (const groupId of compatible) {
+          if (existing.has(groupId)) continue
+          existing.set(groupId, { groupId, ids: [...groups[groupId].wordIds], note })
+        }
+        continue
+      }
+      if (sense.related && matches.some(match => !match.sense.related && members.every(id => match.ids.has(id)))) {
+        continue
+      }
+      const key = JSON.stringify([...members].sort())
+      if (!newGroups.has(key)) newGroups.set(key, { ids: members, note })
+    }
+    return [...existing.values(), ...newGroups.values()]
+  }
+
   return {
-    groupsFor: (wordId: string) => byWord.get(wordId) ?? [],
+    options,
     include(wordId: string, groupIds: readonly string[]) {
       for (const id of groupIds) {
         if (order.has(id)) link(wordId, id)
@@ -110,25 +136,7 @@ export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, 
       })).filter(match => match.ids.size)
       if (!matchesBySense.length) return plan
       synonyms ??= indexSynonyms(state.synonymSets)
-      const existing = new Map<string, NearOption>()
-      const newGroups = new Map<string, NearOption>()
-      // Prefer the direct sense when two WordNet entries describe the same members.
-      matchesBySense.sort((a, b) => Number(!!a.sense.related) - Number(!!b.sense.related))
-      for (const {sense, ids} of matchesBySense) {
-        const targets = new Set([...ids].flatMap(synonyms.groupsFor))
-        const compatible = [...targets].filter(id => state.synonymSets[id].wordIds.every(wid => ids.has(wid)))
-        const note = makeNote(sense, !!supported)
-        if (compatible.length) {
-          for (const groupId of compatible) {
-            if (!existing.has(groupId)) existing.set(groupId, {groupId, ids: [...state.synonymSets[groupId].wordIds], note})
-          }
-          continue
-        }
-        if (sense.related && matchesBySense.some(match => !match.sense.related && [...ids].every(id => match.ids.has(id)))) continue
-        const key = JSON.stringify([...ids].sort())
-        if (!newGroups.has(key)) newGroups.set(key, {ids: [...ids], note})
-      }
-      plan.near = [...existing.values(), ...newGroups.values()]
+      plan.near = synonyms.options(matchesBySense, !!supported)
     } catch(error) {
       if (signal.aborted) throw error
       plan.nearIssue = verified ? 'verify' : 'offline'

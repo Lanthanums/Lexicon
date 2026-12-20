@@ -215,3 +215,27 @@ test('each planning attempt indexes the live synonym table only once, after veri
   assert.equal(scans, 2)
   assert.equal(next.near[0].groupId, undefined)
 })
+
+test('direct senses win across repeats, subsets and reordered terms without changing the evidence', async () => {
+  const state = fixture()
+  const senses = [
+    { id: 'related', terms: ['calm', 'serene', 'unagitated'], related: true as const },
+    { id: 'subset', terms: ['balm'], related: true as const },
+    { id: 'distinct', terms: ['serene', 'balm'], related: true as const },
+    { id: 'first', terms: ['tranquill', 'balm'] },
+    { id: 'same', terms: ['balm', 'tranquill'] },
+    { id: 'existing', terms: ['unagitated', 'serene', 'calm'] },
+  ].map(sense => ({ ...sense, pos: 'adj', definition: sense.id }))
+  const before = structuredClone(senses)
+  const planner = createEntryPlanner(state, new AbortController().signal, {
+    lookup: async () => senses,
+    verify: async () => assert.fail('offline'),
+  })
+  const plan = await planner.planEntry({ text: 'quiet' })
+  assert.deepEqual(plan.near.map(({ groupId, ids, note }) => [groupId, ids, note.split('\n')[1]]), [
+    ['s', ['calm', 'serene', 'unagitated'], '义项：existing'],
+    [undefined, ['tranquill', 'balm'], '义项：first'],
+    [undefined, ['serene', 'balm'], '相近义项：distinct'],
+  ])
+  assert.deepEqual(senses, before)
+})

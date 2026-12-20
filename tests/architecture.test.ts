@@ -229,6 +229,28 @@ test('only desktop adapters can take a raw reference to the bridge', async () =>
   }
 })
 
+test('only the provider receives recovery writes and only startup loads the snapshot module lazily', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const probe = [
+    "import { libraryRecovery } from '@/platform/librarySnapshots'",
+    "import { watchLibrarySaves } from '../platform/librarySnapshots.js'",
+    "import { librarySnapshots, downloadBackup } from '@/platform/librarySnapshots'",
+    "const boot = import('@/platform/librarySnapshots')",
+    "import { createLibrarySnapshots } from '@/platform/librarySnapshots'",
+    "export * from '@/platform/librarySnapshots'",
+    "const groups = import('@/lib/grouping')",
+  ].join('\n')
+  for (const [filePath, expected] of [
+    ['src/sections/DataTransfer.tsx', [1, 2, 4, 5, 6, 7]],
+    ['src/store/library.tsx', [4, 5, 6, 7]],
+    ['src/main.tsx', [1, 2, 5, 6, 7]],
+  ] as const) {
+    const [report] = await lint.lintText(probe, { filePath })
+    const blocked = report.messages.filter(m => m.ruleId?.startsWith('no-restricted-')).map(m => m.line)
+    assert.deepEqual([...new Set(blocked)], expected, filePath)
+  }
+})
+
 test('only the startup profilers can write production console logs', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const [filePath, allowed] of [

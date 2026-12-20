@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { toast } from 'sonner'
 import { learnThreshold } from '@/platform/libraryWorkers'
 import { createDictionary } from '@/platform/dictionary'
-import { librarySnapshots, watchLibrarySaves, type LibraryBootstrap } from '@/platform/librarySnapshots'
+import { libraryRecovery, watchLibrarySaves, type LibraryBootstrap } from '@/platform/librarySnapshots'
 import type { LibraryState } from '@/types'
 import { LibraryContext } from './libraryContext'
 import { createLibrarySession } from './librarySession'
@@ -41,7 +41,7 @@ export function LibraryProvider(props: LibraryProviderProps) {
   const readIssue = bootstrap?.readIssue
   const [session] = useState(() => 'practice' in props
     ? createLibrarySession(props.practice, feedback)
-    : createLibrarySession(props.bootstrap.state, feedback, librarySnapshots))
+    : createLibrarySession(props.bootstrap.state, feedback, libraryRecovery))
   const state = useSyncExternalStore(session.subscribe, session.actions.getCurrentState)
 
   useEffect(() => {

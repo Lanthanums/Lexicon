@@ -1,8 +1,13 @@
 import { decodeLibrary } from '../src/lib/state'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createLibrarySnapshots, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
+import { createLibrarySnapshots, librarySnapshots, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
+
+test('the renderer read interface cannot save, stage or replace snapshots', () => {
+  assert.deepEqual(Object.keys(librarySnapshots).sort(), ['hasBeforeImport', 'load'])
+  assert.equal(Object.isFrozen(librarySnapshots), true)
+})
 
 const key = 'lexicon-state-v1'
 const recoveryKey = 'lexicon-before-import'

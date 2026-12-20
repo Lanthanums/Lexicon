@@ -129,7 +129,13 @@ export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'a
   }
 }
 
-export const librarySnapshots = createLibrarySnapshots(() => window.localStorage, getDesktopBridge)
+const { load, save, importFits, saveBeforeImport, hasBeforeImport, loadBeforeImport } =
+  createLibrarySnapshots(() => window.localStorage, getDesktopBridge)
+
+// Startup and settings only read. The provider injects recovery into the session,
+// and only the autosave subscription can publish the latest snapshot.
+export const librarySnapshots = Object.freeze({ load, hasBeforeImport })
+export const libraryRecovery = Object.freeze({ importFits, saveBeforeImport, loadBeforeImport })
 
 /** One subscription per personal workspace, including both browser exit events. */
 export function watchLibrarySaves(
@@ -148,7 +154,7 @@ export function watchLibrarySaves(
     if (last === snapshot) return
     last = snapshot
     latestAt = Math.max(Date.now(), latestAt + 1)
-    const result = await librarySnapshots.save(snapshot, latestAt)
+    const result = await save(snapshot, latestAt)
     if (stopped || last !== snapshot || result === 'saved') return
     // Retry at the next save opportunity. Repeated failures never schedule their own timer.
     last = undefined

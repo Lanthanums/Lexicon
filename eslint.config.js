@@ -25,6 +25,9 @@ const transaction = ['src/store/librarySession.ts']
 const useSession = 'Commit library changes via the current session actions.'
 // A consumer can own one operation without gaining all other restricted imports.
 const operations = [
+  ['librarySnapshots', ['libraryRecovery', 'watchLibrarySaves'], ['src/store/library.tsx'],
+    'Only LibraryProvider connects the live session to snapshot writes.'],
+  ['librarySnapshots', ['createLibrarySnapshots'], [], 'Use the existing profile store.'],
   ['desktop', ['getDesktopBridge'], ['src/platform/preferences.ts', 'src/platform/librarySnapshots.ts'],
     'Use desktop capabilities through their platform owners.'],
   ['librarySession', ['createLibrarySession'], ['src/store/library.tsx'], 'Use the current LibraryProvider.'],
@@ -62,16 +65,28 @@ function importRules(file) {
   return { 'no-restricted-imports': ['error', { patterns }] }
 }
 
-const protectedModules = [...new Set(operations.map(([module]) => module))].join('|')
-const modulePattern = `/${localModule(protectedModules)}/`
-const namedAccess = {
-  selector: [
-    `:matches(ImportExpression, ExportAllDeclaration, ExportNamedDeclaration)[source.value=${modulePattern}]`,
-    `ImportExpression[source.quasis.0.value.cooked=${modulePattern}]`,
-    `CallExpression[callee.name='require'][arguments.0.value=${modulePattern}]`,
-    `CallExpression[callee.name='require'][arguments.0.quasis.0.value.cooked=${modulePattern}]`,
-  ].join(', '),
-  message: 'Use static named imports so the module owner can be checked.',
+const protectedModules = [...new Set(operations.map(([module]) => module))]
+const modulePattern = `/${localModule(protectedModules.join('|'))}/`
+
+function syntaxRules({ startup, loadsSections, readsMedia } = {}) {
+  // Startup fetches the snapshot decoder alongside the application. Only this
+  // dynamic import is exempt. Re-exports and require still use the full list.
+  const dynamic = startup
+    ? `/${localModule(protectedModules.filter(name => name !== 'librarySnapshots').join('|'))}/`
+    : modulePattern
+  const checks = [{
+    selector: [
+      `:matches(ExportAllDeclaration, ExportNamedDeclaration)[source.value=${modulePattern}]`,
+      `ImportExpression[source.value=${dynamic}]`,
+      `ImportExpression[source.quasis.0.value.cooked=${dynamic}]`,
+      `CallExpression[callee.name='require'][arguments.0.value=${modulePattern}]`,
+      `CallExpression[callee.name='require'][arguments.0.quasis.0.value.cooked=${modulePattern}]`,
+    ].join(', '),
+    message: 'Use static named imports so the module owner can be checked.',
+  }]
+  if (!loadsSections) checks.push(guardedImports)
+  if (!readsMedia) checks.push(mediaQuery)
+  return { 'no-restricted-syntax': ['error', ...checks] }
 }
 
 function restrictGlobals(blocked) {
@@ -135,15 +150,13 @@ export default defineConfig([
   })),
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],
-    rules: { 'no-restricted-syntax': ['error', namedAccess, guardedImports, mediaQuery] },
+    rules: syntaxRules(),
   },
+  { files: ['src/main.tsx'], rules: syntaxRules({ startup: true }) },
+  { files: ['src/components/ui/lazySection.ts'], rules: syntaxRules({ loadsSections: true }) },
   {
     files: ['src/hooks/useReducedMotion.ts', 'src/platform/preferences.ts'],
-    rules: { 'no-restricted-syntax': ['error', namedAccess, guardedImports] },
-  },
-  {
-    files: ['src/components/ui/lazySection.ts'],
-    rules: { 'no-restricted-syntax': ['error', namedAccess, mediaQuery] },
+    rules: syntaxRules({ readsMedia: true }),
   },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],

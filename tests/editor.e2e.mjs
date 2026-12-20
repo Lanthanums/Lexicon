@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { frontNotice, checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
+import { confirmTwice, frontNotice, checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 await withBrowser(async (page, origin) => {
@@ -31,14 +31,6 @@ await withBrowser(async (page, origin) => {
   }
 }, { firstRun: true, pageOptions: { reducedMotion: 'reduce', viewport: { width: 390, height: 900 } } })
 console.log('A touch hold reorders members only when the lesson enables the grip.')
-
-// Both events reach the same render before React can close the editor or its confirmation.
-function confirmTwice(button) {
-  return button.evaluate(node => {
-    node.click()
-    node.click()
-  })
-}
 
 async function removeFirstMeaning(page, dialog) {
   await dialog.getByRole('button', { name: '移除此条释义' }).first().click()

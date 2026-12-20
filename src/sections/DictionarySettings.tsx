@@ -7,17 +7,25 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { dictionarySettings, type DictionaryCredentials } from '@/lib/dictionaryProviders'
+import { dictionarySettings, type DictionaryChange, type DictionaryCredentials } from '@/lib/dictionaryProviders'
 import { useLibrary } from '@/store/libraryContext'
 
 type ProviderRow = ReturnType<typeof dictionarySettings>['rows'][number]
 
+type ApplyChange = (change: DictionaryChange, invalidMessage?: string) => boolean
+
 const blankCustom = { label: '', endpoint: '', appId: '', apiKey: '', glossPath: '' }
 
 export default memo(function DictionarySettings() {
-  const { state, changeDictionary } = useLibrary()
+  const { state, changeDictionary, dictionarySignal } = useLibrary()
   const { rows, missingPresets } = dictionarySettings(state.settings.dictProviders)
   const [target, setTarget] = useState<DictionaryCredentials | null>(null)
+
+  const apply: ApplyChange = (change, invalidMessage) => {
+    const accepted = changeDictionary(change, dictionarySignal)
+    if (!accepted && invalidMessage && !dictionarySignal.aborted) toast.error(invalidMessage)
+    return accepted
+  }
 
   function openKeyDialog(preset: DictionaryCredentials['preset'], row?: ProviderRow) {
     setTarget({
@@ -32,7 +40,7 @@ export default memo(function DictionarySettings() {
       openKeyDialog(row.preset, row)
       return
     }
-    changeDictionary({ type: 'toggle', key: row.key, enabled: on })
+    apply({ type: 'toggle', key: row.key, enabled: on })
   }
 
   return (
@@ -62,7 +70,7 @@ export default memo(function DictionarySettings() {
                 aria-label={`将 ${name} 设为首选`}
                 disabled={isPrimary || !p.enabled}
                 onClick={() => {
-                  changeDictionary({ type: 'prefer', key })
+                  if (!apply({ type: 'prefer', key })) return
                   toast.success(`「${name}」已设为首选`, {
                     description: '其余已启用的通道按顺序作为备选',
                   })
@@ -92,7 +100,7 @@ export default memo(function DictionarySettings() {
                 <button
                   className="shrink-0 text-xs text-destructive underline-offset-2 hover:underline"
                   onClick={() => {
-                    changeDictionary({ type: 'remove', key })
+                    if (!apply({ type: 'remove', key })) return
                     toast.info(`已移除「${name}」`)
                   }}
                 >
@@ -121,7 +129,7 @@ export default memo(function DictionarySettings() {
             + {preset.label}
           </Button>
         ))}
-        <CustomProvider />
+        <CustomProvider apply={apply} />
       </div>
 
       <Dialog open={target !== null} onOpenChange={open => !open && setTarget(null)}>
@@ -129,6 +137,7 @@ export default memo(function DictionarySettings() {
           <CredentialForm
             key={target?.key ?? target?.preset.id}
             target={target}
+            apply={apply}
             close={() => setTarget(null)}
           />
         </DialogContent>
@@ -155,18 +164,18 @@ function ProviderField({ label, value, onChange, placeholder, secret }: {
 }
 
 // The row key scopes an edit. Closing the dialog discards unsubmitted credentials.
-function CredentialForm({ target, close }: { target: DictionaryCredentials | null; close: () => void }) {
-  const { changeDictionary } = useLibrary()
+function CredentialForm({ target, apply, close }: {
+  target: DictionaryCredentials | null
+  apply: ApplyChange
+  close: () => void
+}) {
   const [appId, setAppId] = useState(target?.appId ?? '')
   const [apiKey, setApiKey] = useState(target?.apiKey ?? '')
   const preset = target?.preset
 
   function saveKeys() {
     if (!target) return
-    if (!changeDictionary({ type: 'credentials', ...target, appId, apiKey })) {
-      toast.error('请填写完整的 ID 与密钥')
-      return
-    }
+    if (!apply({ type: 'credentials', ...target, appId, apiKey }, '请填写完整的 ID 与密钥')) return
     toast.success(`「${target.preset.label}」已启用`)
     close()
   }
@@ -192,18 +201,14 @@ function CredentialForm({ target, close }: { target: DictionaryCredentials | nul
 }
 
 // A custom template survives cancellation within this library, until added or the settings unmount.
-function CustomProvider() {
-  const { changeDictionary } = useLibrary()
+function CustomProvider({ apply }: { apply: ApplyChange }) {
   const [open, setOpen] = useState(false)
   const [custom, setCustom] = useState(blankCustom)
   const change = (field: keyof typeof blankCustom) => (value: string) =>
     setCustom(current => ({ ...current, [field]: value }))
 
   function saveCustom() {
-    if (!changeDictionary({ type: 'custom', fields: custom })) {
-      toast.error('接口地址必须包含 {word} 占位符')
-      return
-    }
+    if (!apply({ type: 'custom', fields: custom }, '接口地址必须包含 {word} 占位符')) return
     toast.success('自定义 API 已添加')
     setOpen(false)
     setCustom(blankCustom)

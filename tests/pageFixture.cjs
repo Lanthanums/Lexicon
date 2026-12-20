@@ -46,6 +46,14 @@ async function checkComposition(locator, key = 'Enter') {
   }
 }
 
+// Deliver both clicks to the same render, before React replaces or closes its controls.
+function confirmTwice(button) {
+  return button.evaluate(node => {
+    node.click()
+    node.click()
+  })
+}
+
 // Sonner prepends new notices and keeps collapsed or exiting entries in the DOM.
 // Only the front, live notice should satisfy an assertion about the latest action.
 function frontNotice(page) {
@@ -117,7 +125,7 @@ async function dragMemberAfter(page, grip, target) {
 }
 
 module.exports = {
-  dragMemberAfter, frontNotice,
+  confirmTwice, dragMemberAfter, frontNotice,
   checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
   readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForDiskSnapshot,
 }

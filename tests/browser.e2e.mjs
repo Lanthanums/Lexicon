@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { frontNotice, checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
+import { confirmTwice, editAndWaitForMirror, frontNotice, checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
 async function checkRadioKeys(group, names) {
@@ -54,9 +54,10 @@ async function checkDictionaryPreferences(page) {
   await page.getByText('接口地址必须包含 {word} 占位符', { exact: true }).waitFor()
   assert.equal(await form.getByLabel('名称', { exact: true }).inputValue(), ' Example ')
   await form.getByLabel('接口地址模板').fill('https://example.invalid/{word}')
-  await form.getByRole('button', { name: '添加', exact: true }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders.length === 4)
-  const [first, second, custom, last] = await persisted()
+  const added = await editAndWaitForMirror(page, () =>
+    confirmTwice(form.getByRole('button', { name: '添加', exact: true })))
+  assert.equal(added.settings.dictProviders.length, 4)
+  const [first, second, custom, last] = added.settings.dictProviders
   assert.deepEqual([first.id, second.id, second.appId, second.apiKey, custom.label, last.id],
     ['youdao-web', 'baidu', 'fixture', 'sample', 'Example', 'wiktionary'])
   await provider('Example').getByRole('button', { name: /设为首选/ }).click()
@@ -90,9 +91,13 @@ await withBrowser(async (page, origin) => {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders[3].apiKey === 'new-demo')
   const configured = await read()
   assert.ok(await row('second').getByRole('button', { name: /设为首选/ }).isEnabled())
-  await row('first').getByRole('button', { name: '移除' }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders.length < 4)
-  const remaining = await read()
+  const prefer = name => row(name).getByRole('button', { name: /设为首选/ })
+  const promoted = await editAndWaitForMirror(page, () => confirmTwice(prefer('second')))
+  assert.deepEqual(promoted.settings.dictProviders, [configured[1], configured[0], ...configured.slice(2)])
+  await prefer('first').click()
+  const removed = await editAndWaitForMirror(page, () =>
+    confirmTwice(row('first').getByRole('button', { name: '移除' })))
+  const remaining = removed.settings.dictProviders
   assert.deepEqual(configured, [...dictProviders.slice(0, 3), { ...dictProviders[3], apiKey: 'new-demo', enabled: true }])
   assert.deepEqual(remaining, configured.slice(1))
   await page.reload()

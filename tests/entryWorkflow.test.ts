@@ -256,7 +256,10 @@ test('the session cancels outstanding entry decisions on replacement or provider
     const { actions, options, published } = fixture('dare', 'care')
     const task = mock.fn(async () => {
       if (reason === 'reset') actions.clearAll()
-      else actions.changeDictionary({ type: 'remove', key: dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0].key })
+      else {
+        const { key } = dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0]
+        actions.changeDictionary({ type: 'remove', key }, actions.dictionarySignal)
+      }
       return { kind: 'group', id: 'dare' } as const
     })
     await assert.rejects(actions.saveEntryBatch(batch('fare'), { ...options, review: task }), { name: 'AbortError' })

@@ -145,7 +145,7 @@ test('settings actions own the provider copy and apply only requested synonym fi
   const { actions } = createLibrarySession(fixture(), feedback())
   const { changeDictionary, getCurrentState, setSynonymApiKey, setSynonymMode } = actions
   const provider = { label: 'original', endpoint: 'https://example.invalid/{word}', appId: '', apiKey: '', glossPath: '' }
-  assert.ok(changeDictionary({ type: 'custom', fields: provider }))
+  assert.ok(changeDictionary({ type: 'custom', fields: provider }, actions.dictionarySignal))
   const signal = actions.dictionarySignal
   provider.label = 'changed'
   const previous = getCurrentState().settings
@@ -155,6 +155,25 @@ test('settings actions own the provider copy and apply only requested synonym fi
   setSynonymMode('verified')
   assert.deepEqual(getCurrentState().settings, { ...previous, synonymApiKey: 'updated', synonymMode: 'verified' })
   assert.equal(actions.dictionarySignal, signal)
+})
+
+test('dictionary changes cannot act twice on siblings with the same stored ID', () => {
+  const source = fixture()
+  source.settings.dictProviders = ['first', 'second'].map(label => ({
+    id: 'custom-old', label, enabled: true, endpoint: 'https://example.invalid/{word}',
+  }))
+  const { actions } = createLibrarySession(source, feedback())
+  const { getCurrentState, changeDictionary, dictionarySignal } = actions
+  const { key } = dictionarySettings(getCurrentState().settings.dictProviders).rows[0]
+  const remove = { type: 'remove', key } as const
+  actions.recordAnswers([{ wordId: 'a', correct: true }])
+  assert.equal(changeDictionary(remove, dictionarySignal), true)
+  const after = getCurrentState()
+  assert.equal(changeDictionary(remove, dictionarySignal), false)
+  assert.equal(getCurrentState(), after)
+  assert.equal(after.settings.dictProviders[0].label, 'second')
+  assert.equal(changeDictionary(remove, actions.dictionarySignal), true)
+  assert.deepEqual(getCurrentState().settings.dictProviders, [])
 })
 
 test('saving unchanged preferences succeeds without publishing an edit or retiring providers', () => {
@@ -168,18 +187,18 @@ test('saving unchanged preferences succeeds without publishing an edit or retiri
   actions.setLearningEnabled(initial.learning.enabled)
   actions.clearTraces()
   assert.ok(actions.setSynonymApiKey('   '))
-  assert.ok(actions.changeDictionary({ type: 'toggle', key: firstRow.key, enabled: firstRow.provider.enabled }))
+  assert.ok(actions.changeDictionary({ type: 'toggle', key: firstRow.key, enabled: firstRow.provider.enabled }, actions.dictionarySignal))
   assert.equal(actions.getCurrentState(), initial)
   assert.equal(changes.mock.callCount(), 0)
 
   const [preset] = dictionarySettings(initial.settings.dictProviders).missingPresets
   const saved = { type: 'credentials', preset, appId: 'test', apiKey: 'synthetic' } as const
-  assert.ok(actions.changeDictionary(saved))
+  assert.ok(actions.changeDictionary(saved, actions.dictionarySignal))
   assert.ok(actions.setSynonymApiKey('synthetic'))
   const owner = actions.dictionarySignal
   const state = actions.getCurrentState()
   const row = dictionarySettings(state.settings.dictProviders).rows.find(r => r.preset === preset)!
-  assert.ok(actions.changeDictionary({ ...saved, key: row.key, appId: ' test ' }))
+  assert.ok(actions.changeDictionary({ ...saved, key: row.key, appId: ' test ' }, owner))
   assert.ok(actions.setSynonymApiKey(' synthetic '))
   assert.equal(actions.getCurrentState(), state)
   assert.equal(actions.dictionarySignal, owner)
@@ -534,9 +553,9 @@ test('dictionary changes end only obsolete requests, identical edits keep the sa
   const { undo } = changeGloss(actions, 'edited')
   actions.setThreshold(.8)
   const { key } = dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0]
-  actions.changeDictionary({ type: 'toggle', key, enabled: true })
+  actions.changeDictionary({ type: 'toggle', key, enabled: true }, actions.dictionarySignal)
   assert.equal(actions.dictionarySignal, dictionarySignal)
-  actions.changeDictionary({ type: 'toggle', key, enabled: false })
+  actions.changeDictionary({ type: 'toggle', key, enabled: false }, actions.dictionarySignal)
   const next = actions.dictionarySignal
   assert.equal(dictionarySignal.aborted, true)
   assert.equal(next.aborted, false)
@@ -622,7 +641,7 @@ test('retry results require the dictionary that started the request even when wo
   const result = { text: 'able', gloss: '能', meanings: [] }
   const original = actions.dictionarySignal
   const { key } = dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0]
-  actions.changeDictionary({ type: 'toggle', key, enabled: false })
+  actions.changeDictionary({ type: 'toggle', key, enabled: false }, actions.dictionarySignal)
   const replaced = actions.getCurrentState()
   assert.throws(() => actions.replaceDefinition(word, result, original), StaleDefinition)
   assert.equal(actions.getCurrentState(), replaced)

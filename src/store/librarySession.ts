@@ -244,7 +244,9 @@ export function createLibrarySession(
     recluster(preview: ClusterPreview) {
       return commitEdit(applyClusters(current, preview)).undo
     },
-    changeDictionary(change: DictionaryChange) {
+    changeDictionary(change: DictionaryChange, owner: AbortSignal) {
+      // An occurrence key can refer to a different row after removal or promotion.
+      if (owner !== dictionaryLifetime.signal) return false
       const before = current.settings.dictProviders
       const providers = changeProviders(before, change)
       if (providers === before) return false

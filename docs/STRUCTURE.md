@@ -11,6 +11,7 @@
 | `docs/` | Architecture, decisions, progress, scheduling and grouping rules, release notes and upstream licences. |
 | `tests/` | Typed unit tests, browser and Electron integration suites using synthetic libraries and isolated profiles. Older desktop/unified/synonyms entry points remain as compatibility aliases. |
 | `README.md`, `README_zh.md` | English and Chinese product, usage and development guides. |
+| `AGENTS.md` | Starting point for parallel work, verification and handoff. |
 | `LICENSE` | MIT application licence. Third-party data retains its own terms. |
 | `package.json`, `package-lock.json` | Application version, scripts and pinned dependency resolution. |
 

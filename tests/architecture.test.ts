@@ -136,7 +136,7 @@ test('desktop packaging includes every host module and shared data contract', ()
 test('project guides link to live documents, modules and npm commands', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const { scripts } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
-  const guides = ['README.md', 'README_zh.md', 'docs/ARCHITECTURE.md', 'docs/STRUCTURE.md',
+  const guides = ['AGENTS.md', 'README.md', 'README_zh.md', 'docs/ARCHITECTURE.md', 'docs/STRUCTURE.md',
     'docs/STARTUP.md', 'docs/GOVERNANCE.md', 'docs/MEMORY_SCHEDULING.md']
   for (const guide of guides) {
     const file = path.join(root, guide)

@@ -38,8 +38,10 @@ const CACHE_LIMIT = 500
 /** Requests and cached entries share exactly one provider configuration and lifetime. */
 export function createDictionary(lifetime: AbortSignal, providers: readonly DictProviderConfig[] = DEFAULT_CHAIN) {
   const cache = new Map<string, { at: number; result: LookupResult }>()
-  const backups = providers.filter(provider =>
-    provider.enabled && provider.id !== YOUDAO_WEB.configured.id && provider.id !== CREDENTIAL_DICTIONARIES.youdaoCloud.id)
+  // A caller can supply editable settings. Pin the enabled rows for the lifetime of this cache.
+  const configured = providers.filter(p => p.enabled).map(p => ({ ...p }))
+  const backups = configured.filter(provider =>
+    provider.id !== YOUDAO_WEB.configured.id && provider.id !== CREDENTIAL_DICTIONARIES.youdaoCloud.id)
   addBuiltInBackup(backups)
 
   const wiktionaryChain = createWiktionaryChain()
@@ -70,7 +72,7 @@ export function createDictionary(lifetime: AbortSignal, providers: readonly Dict
     mode: 'lookup' | 'retry',
     onYoudaoFallback?: () => void,
   ): Promise<LookupResult> {
-    const chain = (mode === 'retry' ? backups : providers).filter(p => p.enabled)
+    const chain = (mode === 'retry' ? backups : configured).slice()
     let sawMiss = false
     let sawError = false
     let needsVerifiedBackup = mode === 'retry'

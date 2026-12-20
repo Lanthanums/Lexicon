@@ -219,6 +219,26 @@ test('cached results are detached copies, scoped to the provider configuration, 
   assert.equal(request.mock.callCount(), 3)
 })
 
+test('a dictionary keeps its configured routes for new queries, retries and cached words', async t => {
+  const providers = [{ id: 'custom-test', label: 'Test', enabled: true, endpoint: 'https://first.invalid/{word}' }]
+  const urls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const url = new URL(input, 'https://lexicon.invalid').searchParams.get('url')
+    if (!url?.includes('.invalid/')) return new Response(null, { status: 404 })
+    urls.push(url)
+    return Response.json({ translation: url.includes('first.invalid') ? '原词义' : '新词义' })
+  })
+  const session = dictionary(providers)
+  assert.equal((await session.lookupWord('cached')).gloss, '原词义')
+  providers[0].endpoint = 'https://second.invalid/{word}'
+  providers.unshift({ ...providers[0], id: 'custom-added' })
+  assert.equal((await session.lookupWord('cached')).gloss, '原词义')
+  assert.equal((await session.lookupWord('fresh')).gloss, '原词义')
+  await assert.rejects(session.retryDefinition('retry'), WordNotFoundError)
+  assert.deepEqual(urls, ['cached', 'fresh', 'retry'].map(word => `https://first.invalid/${word}`))
+  assert.equal((await dictionary(providers).lookupWord('cached')).gloss, '新词义')
+})
+
 test('library lifetimes isolate cached words and cancel both cached and unfinished lookups', async t => {
   const providers = [{ id: 'custom-test', label: 'Test', enabled: true, endpoint: 'https://example.invalid/{word}' }]
   const first = new AbortController()

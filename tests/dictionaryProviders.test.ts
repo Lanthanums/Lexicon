@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CREDENTIAL_DICTIONARIES,
+  WIKTIONARY,
+  YOUDAO_WEB,
   changeProviders,
   defaultDictionaryProviders,
   dictionarySettings,
@@ -117,4 +119,18 @@ test('a backup can keep multiple rows per service without editing or promoting t
   const remaining = [first]
   assert.equal(changeProviders(remaining, { type: 'remove', key }), remaining)
   assert.equal(changeProviders(remaining, { ...credentials, key }), remaining)
+})
+
+test('settings may edit private provider rows but cannot rewrite the shared presets or routes', () => {
+  const defaults = defaultDictionaryProviders()
+  const { missingPresets } = dictionarySettings(defaults)
+  for (const route of [WIKTIONARY, YOUDAO_WEB]) {
+    assert.ok(Object.isFrozen(route))
+    assert.ok(Object.isFrozen(route.configured))
+  }
+  assert.ok(Object.isFrozen(CREDENTIAL_DICTIONARIES))
+  assert.equal(missingPresets.length, 2)
+  for (const preset of missingPresets) assert.ok(Object.isFrozen(preset))
+  defaults[0].enabled = false
+  assert.equal(defaultDictionaryProviders()[0].enabled, true)
 })

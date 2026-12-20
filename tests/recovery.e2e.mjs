@@ -705,10 +705,23 @@ await withBrowser(async (page, origin) => {
   await page.clock.install({ time: new Date('2025-01-31T12:00:00+08:00') })
   await page.addInitScript(() => {
     localStorage.setItem('lexicon-state-v1', JSON.stringify({
-      words: { a: { id: 'a', text: 'able', gloss: '能够', groupId: 'g', meanings: [], source: 'manual', addedAt: 1 } },
+      words: { a: { id: 'a', text: 'able', gloss: '能够', groupId: 'g', source: 'manual', addedAt: 1,
+        meanings: [
+          { pos: 'adj.', zh: '能，够。', en: 'able' },
+          { pos: 'other', zh: '能 够', en: 'also able' },
+          { pos: 'adj.', zh: '有才能的', en: 'skilful' },
+          { pos: '', en: 'competent' },
+        ] } },
       groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
     }))
-    localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({ wotd: { word: 'january' } }))
+    localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({
+      wotd: { word: 'january', definition: 'first month', partOfSpeech: 'noun', example: 'In January.' },
+      data: { text: 'january', gloss: '一月', meanings: [
+        { pos: 'n.', zh: '一月', en: 'first, month' },
+        { pos: 'n.', zh: '一月', en: 'month one' },
+        { pos: 'empty', en: '   ' },
+      ] },
+    }))
     localStorage.setItem('lexicon-daily-2025-02-02', JSON.stringify({ wotd: { word: 'sunday' } }))
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
@@ -728,11 +741,15 @@ await withBrowser(async (page, origin) => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   }
   await page.getByText('january', { exact: true }).waitFor()
+  const definitions = page.locator('.daily .definitions p')
+  assert.deepEqual(await definitions.allTextContents(), ['nounfirst month', 'In January.', 'n.month one'])
   await advance('2025-02-01')
   await page.waitForFunction(() => window.finishArticle)
   assert.equal(await page.locator('.headword').textContent(), 'able')
+  assert.deepEqual(await definitions.allTextContents(), ['adj.能够', 'adj.有才能的', 'competent'])
   await advance('2025-02-02')
   await page.getByText('sunday', { exact: true }).waitFor()
+  assert.equal(await definitions.count(), 0)
   await page.evaluate(() => window.finishArticle())
   assert.equal(await page.evaluate(() => window.articleSignal.aborted), true)
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-daily-2025-02-01')), null)

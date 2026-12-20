@@ -104,6 +104,10 @@ export default defineConfig([
   {
     files: ['*.config.{cjs,mjs,js}', desktop, `scripts/${javascript}`, `tests/${javascript}`],
     extends: [js.configs.recommended],
+    languageOptions: { globals: globals.nodeBuiltin },
+  },
+  {
+    files: ['**/*.cjs'],
     languageOptions: { globals: globals.node },
   },
   {

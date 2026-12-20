@@ -265,11 +265,37 @@ test('only openLibrary receives recovery writes and only startup loads the adapt
   }
 })
 
+test('component templates target the active theme, stylesheet and shared controls', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const { tailwind, aliases } = JSON.parse(readFileSync(path.join(root, 'components.json'), 'utf8'))
+  assert.equal(tailwind.config, 'tailwind.config.js')
+  assert.equal(tailwind.css, 'src/index.css')
+  assert.equal(aliases.ui, '@/components/ui')
+  assert.equal(aliases.utils, `${aliases.ui}/classNames`)
+  // Load with plain Node so the CSS toolchain cannot mask a mismatched module format.
+  const probe = spawnSync(process.execPath, ['--input-type=module', '--eval', `
+    import config from './tailwind.config.js'
+    import assert from 'node:assert/strict'
+    assert.ok(config.content.some(pattern => pattern.includes('src/')))
+    assert.ok(config.theme.extend.colors)
+  `], { cwd: root, encoding: 'utf8' })
+  assert.equal(probe.status, 0, probe.stderr)
+})
+
 test('root build configurations use the same JavaScript checks as Node scripts', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const filePath of ['tailwind.config.js', 'postcss.config.js', 'eslint.config.js']) {
     const [report] = await lint.lintText('export default { plugins: [missingPlugin] }', { filePath })
     assert.deepEqual(report.messages.map(message => message.ruleId), ['no-undef'], filePath)
+  }
+})
+
+test('JavaScript tools only receive CommonJS bindings in CommonJS files', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  for (const filePath of ['tailwind.config.js', 'scripts/data.mjs', 'electron/reader.cjs']) {
+    const [report] = await lint.lintText("module.exports = require('./settings')", { filePath })
+    const missing = report.messages.filter(message => message.ruleId === 'no-undef')
+    assert.equal(missing.length, filePath.endsWith('.cjs') ? 0 : 2, filePath)
   }
 })
 

@@ -10,6 +10,10 @@ export function copyLibrary(state: LibrarySnapshot): LibraryState {
 export const DEFAULT_SYNONYM_MODE = 'offline'
 export const SYNONYM_KEY_LIMIT = 256
 
+export function isSynonymKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= SYNONYM_KEY_LIMIT
+}
+
 /** Each profile, guide and reset gets private tables and provider records. */
 export function emptyLibrary(): LibraryState {
   return {

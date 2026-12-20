@@ -87,6 +87,17 @@ await withBrowser(async (page, origin) => {
   const key = page.locator('#synonym-api-key')
   assert.equal(await key.inputValue(), 'synthetic-test')
   assert.equal(await downloadJson(page, '导出关系归档', /^lexicon-relation-archive\.json$/), JSON.stringify(archive, null, 2))
+  // A programmatic fill can exceed the native keyboard input limit.
+  const before = await readMirror(page)
+  assert.equal(await key.getAttribute('maxlength'), '256')
+  await key.evaluate(field => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'x'.repeat(257))
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await page.getByRole('button', { name: '保存密钥', exact: true }).click()
+  await frontNotice(page).getByText(/密钥.*256/).waitFor()
+  await checkMirrorUnchanged(page, before)
+  assert.equal((await key.inputValue()).length, 257)
   await key.fill('unsaved-example')
   await page.getByRole('button', { name: '清空全部数据' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '全部清空' }).click()

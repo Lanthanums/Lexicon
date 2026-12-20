@@ -4,7 +4,7 @@ import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProvider
 import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import { saveManagementEdits, type EditorDraft } from '@/lib/managementEdits'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
-import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
+import { copyLibrary, emptyLibrary, isSynonymKey } from '@/lib/libraryDefaults'
 import {
   applyClusters, deleteManagedItem, editLibrary, finalizeLibraryDraft, replaceDefinition, StaleDefinition,
   type ClusterPreview, type DraftEdit, type ManagedKind,
@@ -250,7 +250,12 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       if (isShapeThreshold(threshold)) changeSettings({ threshold })
     },
     setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSettings({ synonymMode }),
-    setSynonymApiKey: (key: string) => changeSettings({ synonymApiKey: key.trim() }),
+    setSynonymApiKey(input: string) {
+      const synonymApiKey = input.trim()
+      if (!isSynonymKey(synonymApiKey)) return false
+      changeSettings({ synonymApiKey })
+      return true
+    },
     setLearningEnabled: (enabled: boolean) => changeLearning({ enabled }),
     applyTrace(trace: Readonly<LearningTrace>) {
       const { traces } = current.learning

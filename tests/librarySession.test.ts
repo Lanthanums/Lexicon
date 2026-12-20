@@ -139,6 +139,19 @@ test('settings actions own the provider copy and apply only requested synonym fi
   assert.equal(actions.dictionarySignal, signal)
 })
 
+test('a key that exceeds the import limit cannot make a live library unreadable', () => {
+  const { actions } = createLibrarySession(fixture(), feedback())
+  const key = 'k'.repeat(256)
+  assert.equal(actions.setSynonymApiKey(' ' + key + ' '), true)
+  const before = actions.getCurrentState()
+  assert.equal(actions.setSynonymApiKey(key + 'x'), false)
+  assert.equal(actions.getCurrentState(), before)
+  const reopened = decodeLibrary(JSON.stringify(before)).state
+  assert.equal(reopened.settings.synonymApiKey, key)
+  assert.equal(actions.setSynonymApiKey('  '), true)
+  assert.equal(actions.getCurrentState().settings.synonymApiKey, '')
+})
+
 test('reclustering does not retain or freeze the preview worker response', () => {
   const { actions } = createLibrarySession(fixture(), feedback())
   const { words, groups, settings } = actions.getCurrentState()

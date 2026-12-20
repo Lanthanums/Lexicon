@@ -1,5 +1,5 @@
 import { DIFFICULTY, MAX_MASTERY_LEVEL, STABILITY_DAYS } from './memorySchedule'
-import { copyLibrary, emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
+import { copyLibrary, emptyLibrary, isSynonymKey } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
 import { repairRelations } from './relations'
 import { isShapeThreshold } from './similarity'
@@ -112,7 +112,7 @@ function readSettings(value: unknown, defaults: Settings): Settings {
   if (synonymMode !== undefined && !SYNONYM_MODES.some(mode => mode === synonymMode)) {
     throw new Error('近义词模式错误')
   }
-  if (synonymApiKey !== undefined && (typeof synonymApiKey !== 'string' || synonymApiKey.length > SYNONYM_KEY_LIMIT)) {
+  if (synonymApiKey !== undefined && !isSynonymKey(synonymApiKey)) {
     throw new Error('近义词 API 配置错误')
   }
   if (threshold !== undefined && !isShapeThreshold(threshold)) {

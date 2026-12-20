@@ -18,7 +18,10 @@ export default function SynonymSettings() {
   const key = draft ?? state.settings.synonymApiKey ?? ''
 
   function saveKey() {
-    setSynonymApiKey(key)
+    if (!setSynonymApiKey(key)) {
+      toast.error(`密钥不能超过 ${SYNONYM_KEY_LIMIT} 个字符，已保留原设置`)
+      return
+    }
     setDraft(undefined)
     toast.success('近义词 API 设置已保存')
   }

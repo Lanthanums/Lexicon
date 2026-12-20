@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   checkSpelling,
-  editDistance,
   evaluateSynonymAttempt,
   isPassingSynonymScore,
   mergeExcluded,
@@ -106,7 +105,30 @@ test('misspellings are attributed for review but never count as correct', () => 
       ['c', true],
     ],
   )
-  assert.ok(editDistance('accomodate', 'accommodate') <= 2)
+})
+
+test('identical imported spellings consume distinct slots in member order before becoming duplicates', () => {
+  const group = [{ id: 'old', text: 'Tea’s' }, { id: 'new', text: "TEA'S" }]
+  const result = evaluateSynonymAttempt(['  tea‘s ', 'Tea’s', "tea'S", '  '], group)
+  assert.equal(result.filled, 3)
+  assert.deepEqual(result.entries.map(item => [item.wordId, item.given]), [['old', '  tea‘s '], ['new', 'Tea’s']])
+  assert.deepEqual(result.duplicates, ["tea'S"])
+  assert.deepEqual(result.extraWrong, [])
+})
+
+test('review uses ordinary edits and settles equal misspellings by input and member order', () => {
+  const evaluate = (inputs: string[], words: string[]) =>
+    evaluateSynonymAttempt(inputs, words.map((text, i) => ({ id: String(i), text })))
+  // Transposing two letters costs two here. The shape matcher would score that as one.
+  const adjacent = evaluate(['abdc'], ['abcd', 'abde'])
+  assert.deepEqual(adjacent.entries.map(item => item.given), ['', 'abdc'])
+  const ties = evaluate(['AX ', 'ay', 'a'.repeat(20000)], ['ab', 'ac'])
+  assert.deepEqual(ties.entries.map(item => item.given), ['AX ', 'ay'])
+  assert.deepEqual(ties.extraWrong, ['a'.repeat(20000)])
+  assert.equal(ties.wrong, 2)
+  assert.deepEqual(evaluate(['ax', 'ab'], ['ab', 'ac']).entries.map(item => item.given), ['ab', 'ax'])
+  assert.deepEqual(evaluate(['axx', 'abx'], ['abc', 'xyx']).entries.map(item => item.given), ['abx', 'axx'])
+  assert.deepEqual(evaluate(['ax', 'ax'], ['ab', 'ac']).entries.map(item => item.given), ['ax', 'ax'])
 })
 
 test('two identical boxes only fill one member', () => {

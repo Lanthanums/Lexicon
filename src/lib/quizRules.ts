@@ -77,29 +77,41 @@ export function isPassingSynonymScore(correct: number, total: number): boolean {
   return correct >= requiredCorrect(total)
 }
 
-/** Levenshtein distance; only used to attribute misspellings for the review. */
-export function editDistance(a: string, b: string): number {
-  const left = normalizeAnswer(a)
-  const right = normalizeAnswer(b)
-  if (left === right) return 0
-  if (!left.length) return right.length
-  if (!right.length) return left.length
-  let previous = new Array<number>(right.length + 1)
-  let current = new Array<number>(right.length + 1)
-  for (let j = 0; j <= right.length; j++) previous[j] = j
-  for (let i = 1; i <= left.length; i++) {
-    current[0] = i
-    for (let j = 1; j <= right.length; j++) {
-      const cost = left[i - 1] === right[j - 1] ? 0 : 1
-      current[j] = Math.min(
-        current[j - 1] + 1,
-        previous[j] + 1,
-        previous[j - 1] + cost,
-      )
-    }
-    ;[previous, current] = [current, previous]
+/** Compare already normalised answers for review. Unlike shape matching, a swap costs two edits. */
+function misspellingDistance(left: string, right: string): number | undefined {
+  if (left.length < right.length) return misspellingDistance(right, left)
+  const limit = Math.max(2, Math.ceil(left.length * 0.4))
+  if (left.length - right.length > limit) return
+
+  // Common edges cannot change the ordinary Levenshtein distance.
+  let start = 0
+  while (start < right.length && left[start] === right[start]) start++
+  let m = left.length
+  let n = right.length
+  while (n > start && left[m - 1] === right[n - 1]) {
+    m--
+    n--
   }
-  return previous[right.length]
+  if (n === start) return m - n
+
+  let previous = new Array<number>(n - start + 1)
+  let current = new Array<number>(n - start + 1)
+  for (let j = 0; j <= n - start; j++) previous[j] = j
+  for (let i = start; i < m; i++) {
+    current[0] = i - start + 1
+    let best = current[0]
+    for (let j = 1; j <= n - start; j++) {
+      const cost = left[i] === right[start + j - 1] ? 0 : 1
+      current[j] = Math.min(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + cost)
+      best = Math.min(best, current[j])
+    }
+    if (best > limit) return
+    const done = current
+    current = previous
+    previous = done
+  }
+  const distance = previous[n - start]
+  return distance <= limit ? distance : undefined
 }
 
 interface PendingInput {
@@ -119,13 +131,17 @@ export function evaluateSynonymAttempt(
   inputs: readonly string[],
   members: readonly SynonymMember[],
 ): SynonymEvaluation {
-  const expected = members.map((member) => ({
-    member,
-    normalized: normalizeAnswer(member.text),
-  }))
+  const expected = members.map(member => normalizeAnswer(member.text))
+  // Pop the earliest unclaimed slot, even if a legacy group has repeated spellings.
+  const slots = new Map<string, number[]>()
+  for (let i = expected.length - 1; i >= 0; i--) {
+    const matches = slots.get(expected[i])
+    if (matches) matches.push(i)
+    else slots.set(expected[i], [i])
+  }
   const assigned: Array<{ given: string; verdict: SynonymVerdict } | null> =
     expected.map(() => null)
-  const remaining: PendingInput[] = []
+  const unmatched = new Set<PendingInput>()
   const duplicates: string[] = []
   let filled = 0
 
@@ -133,70 +149,43 @@ export function evaluateSynonymAttempt(
     const normalized = normalizeAnswer(raw)
     if (!normalized) continue
     filled++
-    let matched = -1
-    for (let i = 0; i < expected.length; i++) {
-      if (assigned[i]) continue
-      if (expected[i].normalized === normalized) {
-        matched = i
-        break
-      }
-    }
-    if (matched >= 0) {
-      assigned[matched] = { given: raw, verdict: 'correct' }
-      continue
-    }
-    // It is not an extra arbitrary answer if it repeats a member that was
-    // already filled: that is a duplicate, and duplicates only count once.
-    if (expected.some((item) => item.normalized === normalized)) {
-      duplicates.push(raw)
-      continue
-    }
-    remaining.push({ raw, normalized })
+    const matches = slots.get(normalized)
+    const index = matches?.pop()
+    if (index !== undefined) assigned[index] = { given: raw, verdict: 'correct' }
+    else if (matches) duplicates.push(raw)
+    else unmatched.add({ raw, normalized })
   }
 
-  // Attribute plausible misspellings to still-empty members for feedback.
-  const open = expected
-    .map((_, index) => index)
-    .filter((index) => !assigned[index])
-  const pairs: Array<{ input: number; member: number; distance: number }> = []
-  for (let i = 0; i < remaining.length; i++) {
-    for (const memberIndex of open) {
-      const distance = editDistance(
-        remaining[i].normalized,
-        expected[memberIndex].normalized,
-      )
-      const longest = Math.max(
-        remaining[i].normalized.length,
-        expected[memberIndex].normalized.length,
-      )
-      // Very different strings are listed as extra answers, not presented as
-      // a confident "this is what you meant" attribution.
-      if (distance <= Math.max(2, Math.ceil(longest * 0.4))) {
-        pairs.push({ input: i, member: memberIndex, distance })
+  // Walk distances in ascending order, then input order and member order.
+  // A matched member never reopens. Skip empty distance levels without storing
+  // and sorting a potentially quadratic list of pairs.
+  const open = new Set<number>()
+  for (let i = 0; i < expected.length; i++) if (!assigned[i]) open.add(i)
+  let distance = 1
+  while (unmatched.size && open.size && Number.isFinite(distance)) {
+    let next = Infinity
+    for (const input of unmatched) {
+      for (const index of open) {
+        const edits = misspellingDistance(input.normalized, expected[index])
+        if (edits === undefined) continue
+        if (edits === distance) {
+          assigned[index] = { given: input.raw, verdict: 'wrong' }
+          unmatched.delete(input)
+          open.delete(index)
+          break
+        }
+        next = Math.min(next, edits)
       }
     }
+    distance = next
   }
-  pairs.sort((a, b) => a.distance - b.distance)
-  const usedInputs = new Set<number>()
-  const usedMembers = new Set<number>()
-  for (const pair of pairs) {
-    if (usedInputs.has(pair.input) || usedMembers.has(pair.member)) continue
-    usedInputs.add(pair.input)
-    usedMembers.add(pair.member)
-    assigned[pair.member] = {
-      given: remaining[pair.input].raw,
-      verdict: 'wrong',
-    }
-  }
-  const extraWrong = remaining
-    .filter((_, index) => !usedInputs.has(index))
-    .map((item) => item.raw)
+  const extraWrong = Array.from(unmatched, input => input.raw)
 
-  const entries: SynonymEntry[] = expected.map((item, index) => {
+  const entries: SynonymEntry[] = members.map((member, index) => {
     const result = assigned[index]
     return {
-      wordId: item.member.id,
-      expected: item.member.text,
+      wordId: member.id,
+      expected: member.text,
       given: result?.given ?? '',
       verdict: result?.verdict ?? 'missing',
     }

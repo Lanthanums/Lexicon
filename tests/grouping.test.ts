@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {RELATION_KINDS,type DragItem,type GroupRef,type LibrarySnapshot,type LibraryState} from '../src/types/index'
 import {dropKindAt,mergeGroups,removeGroupMember,saveGroup} from '../src/lib/grouping'
 import {repairRelations} from '../src/lib/relations'
-import {editLibrary} from '../src/lib/libraryEdits'
+import {applyClusters,editLibrary} from '../src/lib/libraryEdits'
 import {normalizeState} from '../src/lib/state'
 import {deriveManagementView} from '../src/lib/managementView'
 import {editableWord,openManagementDraft,saveManagementEdits} from '../src/lib/managementEdits'
@@ -14,6 +14,44 @@ function fixture():LibraryState {
  return {words,groups:Object.fromEntries(Object.keys(words).map(id=>[id,{id,wordIds:[id],manual:false,kind:'single' as const,createdAt:1}])),synonymSets:{},customSets:{},stats:{a:{correct:8,wrong:1,level:3}},settings:{threshold:.7,dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]},activity:{}}
 }
 function grouped(){const s=fixture();saveGroup(s,{kind:'shape'},{name:'形近',notes:'字形笔记',wordIds:['a','b','c']});saveGroup(s,{kind:'synonym'},{name:'意思',notes:'语义笔记',wordIds:['d','e']});return repairRelations(s)}
+
+test('new groups never replace an occupied ID in the target relation table', t => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  t.mock.method(crypto, 'randomUUID', () => id)
+  const state = fixture()
+  const create = (wordIds: string[]) => saveGroup(state, { kind: 'custom' }, { name: '', notes: '', wordIds })
+  const first = create(['a', 'b'])
+  const second = create(['c', 'd'])
+  const drop = mergeGroups(state, { ref: { kind: 'isolated', id: 'x' } }, { kind: 'isolated', id: 'y' }, 'custom')
+  assert.deepEqual([first.id, second.id, drop.id], [id, id + '-2', id + '-3'])
+  assert.deepEqual(Object.values(state.customSets!).map(row => row.wordIds), [['a', 'b'], ['c', 'd'], ['y', 'x']])
+
+  const synonym = saveGroup(state, { kind: 'synonym' }, { name: '', notes: '', wordIds: ['e', 'f'] })
+  assert.equal(synonym.id, id)
+  const moved = saveGroup(state, first, { kind: 'synonym', name: '', notes: '', wordIds: ['b', 'a'] })
+  assert.equal(moved.id, id + '-2')
+  assert.deepEqual(state.synonymSets[id].wordIds, ['e', 'f'])
+  assert.deepEqual(state.customSets![second.id].wordIds, ['c', 'd'])
+})
+
+test('regrouping reserves earlier allocations and retained groups in either order', t => {
+  const id = '00000000-0000-4000-8000-000000000002'
+  t.mock.method(crypto, 'randomUUID', () => id)
+  const state = fixture()
+  saveGroup(state, { kind: 'shape' }, { name: '保留', notes: '手工笔记', wordIds: ['b', 'a'] })
+  const before = repairRelations(state)
+  const { words, groups, settings } = before
+  for (const clusters of [
+    [['b', 'a'], ['c', 'd'], ['e', 'f'], ['x'], ['y']],
+    [['c', 'd'], ['e', 'f'], ['x'], ['y'], ['b', 'a']],
+  ]) {
+    const edit = applyClusters(before, { words, groups, threshold: settings.threshold, clusters })
+    assert.deepEqual(edit.after.groups[id], before.groups[id])
+    assert.deepEqual(edit.after.groups[id + '-2'].wordIds, ['c', 'd'])
+    assert.deepEqual(edit.after.groups[id + '-3'].wordIds, ['e', 'f'])
+    assert.deepEqual(edit.undo(edit.after).state.groups, before.groups)
+  }
+})
 
 test('group operations can use a read-only word table without ratings or session data', () => {
   const words: LibrarySnapshot['words'] = fixture().words

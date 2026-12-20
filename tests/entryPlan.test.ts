@@ -18,6 +18,17 @@ function fixture(): LibraryState {
   return {words,groups:Object.fromEntries(Object.keys(words).map(id=>[id,{id,wordIds:[id],manual:false,createdAt:1}])),synonymSets:{s:{id:'s',name:'平静',notes:'keep',wordIds:['calm','serene','unagitated'],createdAt:1}},stats:{},settings:{threshold:.7,dictProviders:[],synonymMode:'offline'},learning:{enabled:false,addCount:0,traces:[]},activity:{}}
 }
 
+test('new synonym IDs fill the lowest free suffixes without replacing existing senses', () => {
+  const state = fixture()
+  for (const id of ['near-rest', 'near-rest-3']) state.synonymSets[id] = { ...state.synonymSets.s, id }
+  const input = { text: 'rest', gloss: '休息', meanings: [], source: 'manual' as const }
+  const near = ['calm', 'serene', 'balm'].map(id => ({ ids: [id], note: id }))
+  insertPlanned(state, { input, plan: { shape: [], near }, shapeId: '', id: 'rest', now: 1, date: '2026-12-19' })
+  assert.deepEqual(Object.keys(state.synonymSets), ['s', 'near-rest', 'near-rest-3', 'near-rest-2', 'near-rest-4', 'near-rest-5'])
+  assert.deepEqual(state.synonymSets['near-rest-4'].wordIds, ['serene', 'rest'])
+  assert.equal(state.synonymSets['near-rest-3'].notes, 'keep')
+})
+
 test('one lookup plans both relation types without mutating existing words; offline makes no API call', async()=>{
  const original=globalThis.fetch, requests:string[]=[]
  globalThis.fetch=(async input=>{const url=String(input);requests.push(url);assert.match(url,/^\/wordnet\/t.json$/);return new Response(await readFile(new URL('../public'+url,import.meta.url)))}) as typeof fetch

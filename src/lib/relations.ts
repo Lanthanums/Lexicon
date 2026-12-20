@@ -30,11 +30,29 @@ export function readRelation(state: RelationData, target: RelationTarget) {
   return relationTable(state, target.kind)[target.id]
 }
 
-/** Old groups can retain a singleton ID after a merge or deletion. Never append to them by accident. */
+type GroupTable = Readonly<Record<string, Group>>
+
+// One sequence per prefix and relation kind. A word can introduce several new senses.
+export function groupIdSequence(groups: GroupTable, prefix: string, reserved?: GroupTable) {
+  let count = 0
+  return () => {
+    let id: string
+    do {
+      count++
+      id = count === 1 ? prefix : `${prefix}-${count}`
+    } while (Object.hasOwn(groups, id) || (reserved && Object.hasOwn(reserved, id)))
+    return id
+  }
+}
+
+// While replacing a table, reserve even the old IDs that have not been visited yet.
+export function freshGroupId(groups: GroupTable, reserved?: GroupTable) {
+  return groupIdSequence(groups, crypto.randomUUID(), reserved)()
+}
+
+/** Old groups can retain a singleton ID after a merge or deletion. */
 export function availableSingletonId(groups: LibrarySnapshot['groups'], wordId: string, preferred = 'single-' + wordId) {
-  let id = preferred
-  for (let suffix = 2; Object.hasOwn(groups, id); suffix++) id = `${preferred}-${suffix}`
-  return id
+  return groupIdSequence(groups, preferred)()
 }
 
 // Most edits archive nothing. Index the history only when a candidate actually arrives.

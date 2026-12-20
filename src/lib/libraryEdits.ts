@@ -8,7 +8,7 @@ import type {
   WordSnapshot,
   WordGroup,
 } from '../types'
-import { archiveDissolvedRelations, availableSingletonId, relationTable, repairRelations, type RelationData } from './relations'
+import { archiveDissolvedRelations, availableSingletonId, freshGroupId, relationTable, repairRelations, type RelationData } from './relations'
 import type { ReclusterRequest } from './similarity'
 import { normalizeState, validateLibraryTables } from './state'
 
@@ -235,7 +235,9 @@ export function applyClusters(current: LibrarySnapshot, preview: ClusterPreview)
   return editLibrary(current, (draft) => {
     const groups: Record<string, WordGroup> = {}
     for (const cluster of clusters) {
-      const group = retainedGroup(draft, cluster) ?? { id: crypto.randomUUID(), manual: false, createdAt: Date.now() }
+      const group = retainedGroup(draft, cluster) ?? {
+        id: freshGroupId(groups, draft.groups), manual: false, createdAt: Date.now(),
+      }
       groups[group.id] = { ...group, wordIds: cluster, kind: cluster.length > 1 ? 'confusable' : 'single' }
     }
     draft.groups = groups

@@ -1,6 +1,6 @@
 import type { LibrarySnapshot, LibraryState } from '../types'
 import { plainDefinition } from './definitionQuality'
-import { availableSingletonId, memberWords } from './relations'
+import { availableSingletonId, groupIdSequence, memberWords } from './relations'
 import { copyLibrary } from './libraryDefaults'
 import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
 import { createEntryPlanner, isTie, type EntryEvidence, type EntryPlan } from './entryPlan'
@@ -74,7 +74,7 @@ export function insertPlanned(draft: EntryDraft, entry: PlannedEntry, words = in
   draft.groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: now }
   draft.groups[groupId].wordIds.push(id)
   const nearGroupIds: string[] = []
-  let newGroupCount = 0
+  const nextSynonymId = groupIdSequence(draft.synonymSets, 'near-' + id)
   for (const option of plan.near) {
     if (option.groupId) {
       const group = draft.synonymSets[option.groupId]
@@ -82,12 +82,7 @@ export function insertPlanned(draft: EntryDraft, entry: PlannedEntry, words = in
       nearGroupIds.push(group.id)
       continue
     }
-    const prefix = 'near-' + id
-    let sid: string
-    do {
-      newGroupCount++
-      sid = newGroupCount === 1 ? prefix : `${prefix}-${newGroupCount}`
-    } while (Object.hasOwn(draft.synonymSets, sid))
+    const sid = nextSynonymId()
     nearGroupIds.push(sid)
     const wordIds = [...option.ids, id]
     const name = firstCoreGloss(wordIds.map(wid => draft.words[wid]))

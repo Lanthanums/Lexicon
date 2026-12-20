@@ -2,7 +2,7 @@ import type { DragItem, GroupKind, GroupRef, SynonymSet, WordGroup } from '../ty
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { prepareSpelling, shapeScore } from './similarity'
-import { readRelation, relationTable, sameGroup, type GroupDraft, type RelationData, type RelationTarget } from './relations'
+import { freshGroupId, readRelation, relationTable, sameGroup, type GroupDraft, type RelationData, type RelationTarget } from './relations'
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
   // Use the settled widths. An active zone keeps a wider hit area as the
@@ -11,8 +11,6 @@ export function dropKindAt(position: number, active: GroupKind | null): GroupKin
   const second = active === null ? 2 / 3 : active === 'custom' ? .5 : .75
   return RELATION_KINDS[position < first ? 0 : position < second ? 1 : 2]
 }
-
-const uid = () => crypto.randomUUID()
 
 function requireGroup(state: GroupDraft, ref: GroupRef) {
   if (ref.kind === 'isolated') throw new Error('请选择一个关系组')
@@ -160,7 +158,7 @@ export function mergeGroups(state: GroupDraft, source: DragItem, target: GroupRe
   const inherited = retained ? requireGroup(state, retained) : groups[0]
   const notes = [...new Set(groups.map(group => group.notes ?? '').filter(userNotes))].join('\n\n')
   const provenance = [...new Set(groups.map(group => group.provenance ?? '').filter(Boolean))].join('\n\n')
-  const id = plan.keepId ?? uid()
+  const id = plan.keepId ?? freshGroupId(relationTable(state, kind))
   for (const ref of plan.consumed) consume(state, ref)
   detach(state, kind, plan.selection.selected)
   write(state, kind, id, plan.selection.selected, {
@@ -228,7 +226,7 @@ export function saveGroup(state: GroupDraft, ref: RelationTarget, input: GroupIn
   const source = ref.id && ref.kind !== 'isolated' ? { kind: ref.kind, id: ref.id } : undefined
   const old = source ? requireGroup(state, source) : undefined
   const keepsId = source && (source.kind === kind || !Object.hasOwn(relationTable(state, kind), source.id))
-  const id = keepsId ? source.id : uid()
+  const id = keepsId ? source.id : freshGroupId(relationTable(state, kind))
   if (source && source.kind !== kind) consume(state, source)
   detach(state, kind, ids, id)
   write(state, kind, id, ids, {

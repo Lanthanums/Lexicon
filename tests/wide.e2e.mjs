@@ -136,7 +136,10 @@ await withBrowser(async (page, origin) => {
   await page.locator('[data-guide=nav-manage]').click()
   assert.equal(await page.locator('.management-filters [aria-pressed=true]').innerText(),'全部')
   assert.equal(await page.locator('[data-card-kind=isolated] .relation-tag,[data-card-kind=shape] h3').count(),0)
-  assert.equal(await page.locator('[data-card-kind=synonym] h3').innerText(),'平静')
+  // content-visibility:auto can skip a remounted card until the next rendering update.
+  const title = '[data-card-kind=synonym] h3'
+  await page.waitForFunction(selector => document.querySelector(selector)?.checkVisibility({ contentVisibilityAuto: true }), title)
+  assert.equal(await page.locator(title).innerText(), '平静')
   await page.locator('.management-filters button').nth(1).click()
   assert.equal(await page.locator('[data-card-id]').count(),1)
   await page.locator('.management-filters button').first().click()

@@ -187,6 +187,37 @@ test('legacy singleton migration only checks the ID and never duplicates a previ
   assert.deepEqual(migrated.relationArchive, library.relationArchive)
 })
 
+test('validated imports preserve coverage, normalize kinds and archive the deduplicated legacy membership', () => {
+  const input = fixture()
+  input.groups.g.kind = 'single'
+  input.groups.c.kind = 'confusable'
+  input.groups.empty = { id: 'empty', wordIds: [], createdAt: 0, manual: false }
+  input.synonymSets.s.wordIds = ['c', 'c']
+  input.customSets = {
+    lone: { ...input.synonymSets.s, id: 'lone' },
+    full: { ...input.synonymSets.s, id: 'full', wordIds: ['c', 'a', 'c'] },
+  }
+  const raw = JSON.stringify(input)
+  const normalized = normalizeState(input)
+  assert.deepEqual(decodeLibrary(raw).state, normalized)
+  assert.deepEqual(Object.keys(normalized.groups), ['g', 'c'])
+  assert.equal(normalized.groups.g.kind, 'confusable')
+  assert.equal(normalized.groups.c.kind, 'single')
+  assert.deepEqual(normalized.synonymSets, {})
+  assert.deepEqual(normalized.relationArchive, [{ ...input.synonymSets.s, wordIds: ['c'] }])
+  assert.deepEqual(Object.keys(normalized.customSets!), ['full'])
+  assert.deepEqual(normalized.customSets!.full.wordIds, ['c', 'a'])
+  normalized.groups.g.wordIds.reverse()
+  assert.equal(JSON.stringify(input), raw)
+
+  input.customSets.overlap = { ...input.customSets.full, id: 'overlap', wordIds: ['b', 'a'] }
+  assert.throws(() => normalizeState(input), /只能属于一个自定义组/)
+  assert.throws(() => decodeLibrary(JSON.stringify(input)), /只能属于一个自定义组/)
+  input.groups.g.wordIds.push('a')
+  assert.throws(() => normalizeState(input), /单词与分组关系不一致/)
+  assert.throws(() => decodeLibrary(JSON.stringify(input)), /单词与分组关系不一致/)
+})
+
 test('shape repair allocates IDs only for missing words, keeping colliding groups and word order', () => {
   const state = fixture()
   state.groups = { reserved: { ...state.groups.c, id: 'reserved' } }

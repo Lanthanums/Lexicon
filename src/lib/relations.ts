@@ -69,8 +69,8 @@ interface RepairOptions {
   newSingletonId?: (wordId: string) => string
 }
 
-function validMembers(words: RelationData['words'], ids: readonly string[]) {
-  const ordered = ids.length > 1 ? [...new Set(ids)] : ids
+function validMembers(words: RelationData['words'], ids: readonly string[], distinct = false) {
+  const ordered = !distinct && ids.length > 1 ? [...new Set(ids)] : ids
   return ordered.filter(id => !!words[id])
 }
 
@@ -114,13 +114,26 @@ function repairShapes(
 /** Repair a private draft. Keep ordered memberships and historical singleton backing groups. */
 export function repairRelations(state: LibraryState, { migrate, newSingletonId }: RepairOptions = {}): LibraryState {
   repairShapes(state, newSingletonId)
+  return reconcileSets(state, migrate ? 'migration' : 'edit')
+}
 
+/** The decoder has already verified unique coverage and every reverse link, and deduplicated sets. */
+export function restoreValidatedRelations(state: LibraryState) {
+  for (const [id, group] of Object.entries(state.groups)) {
+    if (!group.wordIds.length) delete state.groups[id]
+    else group.kind = group.wordIds.length === 1 ? 'single' : 'confusable'
+  }
+  return reconcileSets(state, 'import')
+}
+
+function reconcileSets(state: LibraryState, source: 'edit' | 'migration' | 'import') {
   const archive = archiveWriter(state)
+  const members = (group: SynonymSet) => validMembers(state.words, group.wordIds, source === 'import')
   for (const [id, original] of Object.entries(state.synonymSets)) {
-    const ids = validMembers(state.words, original.wordIds)
+    const ids = members(original)
     // Old drafts with one member retain their text, but are not active relations.
     if (ids.length < 2) {
-      if (migrate) archive(original, 'migration')
+      if (source !== 'edit') archive(original, 'migration')
       delete state.synonymSets[id]
     } else {
       original.wordIds = ids
@@ -129,7 +142,7 @@ export function repairRelations(state: LibraryState, { migrate, newSingletonId }
   const customAssigned = new Set<string>()
   state.customSets ??= {}
   for (const [id, group] of Object.entries(state.customSets)) {
-    group.wordIds = validMembers(state.words, group.wordIds)
+    group.wordIds = members(group)
     if (group.wordIds.length < 2) { delete state.customSets[id]; continue }
     for (const wid of group.wordIds) {
       if (customAssigned.has(wid)) throw new Error('一个词只能属于一个自定义组，请先移出原组')

@@ -44,8 +44,10 @@ const operations = [
   ['grouping', ['createDropPreview'], ['src/lib/managementView.ts'], 'Use the preview bound to the displayed view.'],
   ['relations', ['archiveDissolvedRelations'], ['src/lib/libraryEdits.ts'],
     'Only finalizing a transaction can archive dissolved relations.'],
-  ['relations', ['repairRelations'], ['src/lib/state.ts', 'src/lib/libraryEdits.ts'],
-    'Only decoding and library transactions may reconcile the whole library.'],
+  ['relations', ['repairRelations'], ['src/lib/libraryEdits.ts'],
+    'Repair membership only on private transaction drafts.'],
+  ['relations', ['restoreValidatedRelations'], ['src/lib/state.ts'],
+    'Only the decoder may rely on validated membership and reverse links.'],
 ]
 
 const owners = new Set(operations.flatMap(([, , files]) => files))

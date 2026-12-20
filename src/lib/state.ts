@@ -2,7 +2,7 @@ import { isMemoryPlan, MAX_MASTERY_LEVEL } from './memorySchedule'
 import { copyLibrary, emptyLibrary, isSynonymKey } from './libraryDefaults'
 import { isStoredProvider } from './dictionaryProviders'
 import { isWordNetSource } from './groupNames'
-import { repairRelations } from './relations'
+import { restoreValidatedRelations } from './relations'
 import { isShapeThreshold } from './similarity'
 import {
   hasDefinition, isRecord, RELATION_KINDS, SYNONYM_MODES,
@@ -169,11 +169,9 @@ export function validateLibraryTables(value: unknown): LibraryState {
   }
 }
 
-const importRepair = { migrate: true }
-
 /** Borrowed objects need an independent copy before any row can be changed. */
 export function normalizeState(value: unknown): LibraryState {
-  return repairRelations(copyLibrary(validateLibraryTables(value)), importRepair)
+  return restoreValidatedRelations(copyLibrary(validateLibraryTables(value)))
 }
 
 const DERIVED_TITLE = /^[a-z][a-z' -]*(?: \/ [a-z][a-z' -]*)+(?: …)?$/
@@ -207,7 +205,7 @@ export function migrateLibrary(state: LibraryState): LibraryState {
 export function decodeLibrary(raw: string) {
   const data = JSON.parse(raw) as { snapshotAt?: unknown }
   // JSON.parse already gave us exclusive ownership of the rows, including large definitions.
-  const state = migrateLibrary(repairRelations(validateLibraryTables(data), importRepair))
+  const state = migrateLibrary(restoreValidatedRelations(validateLibraryTables(data)))
   const at = data.snapshotAt
   const snapshotAt = typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? at : 0
   return { state, snapshotAt }

@@ -6,6 +6,7 @@ import { prepareSpelling, similarityScore } from './similarity'
 import { mergeExcluded, SPELL_HINT_LIMIT, synonymWordResults, type SynonymEvaluation, type SynonymMember } from './quizRules'
 
 const DISTRACTORS = 3
+const OPTION_SLOTS = Array.from({ length: DISTRACTORS + 1 }, (_, index) => index)
 const SCOPE = { shape: 'group:', custom: 'custom:', synonym: 'set:' }
 
 interface WordPrompt {
@@ -18,7 +19,8 @@ interface WordPrompt {
 
 export interface ChoiceQuestion extends WordPrompt {
   mode: 'zh2en' | 'en2zh'
-  options: Array<{ id: string; label: string }>
+  /** First read ranks the missing distractors. The order is fixed when the round is drawn. */
+  readonly options: ReadonlyArray<{ id: string; label: string }>
   /** Progressive recognition warm-up only counts misses toward mastery. */
   credit?: 'wrong-only'
 }
@@ -74,7 +76,63 @@ function indexChoices(words: WordSnapshot[]) {
     if (spellings.size <= DISTRACTORS) spellings.add(word.text)
     if (meanings.size <= DISTRACTORS) meanings.add(meaningOf(word))
   }
-  return { groups, zh2en: spellings.size > DISTRACTORS, en2zh: meanings.size > DISTRACTORS }
+  const enoughLabels = { zh2en: spellings.size > DISTRACTORS, en2zh: meanings.size > DISTRACTORS }
+  let candidates: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] | undefined
+
+  function completeChoices(selected: WordSnapshot[], labelOf: (w: WordSnapshot) => string) {
+    const needed = DISTRACTORS + 1 - selected.length
+    if (!needed) return selected
+    const word = selected[0]
+    const seen = new Set(selected.map(labelOf))
+    // Only the best occurrence of each label matters. Stable ties preserve library order.
+    const best: { word: WordSnapshot; score: number; label: string }[] = []
+    const spelling = prepareSpelling(word)
+    candidates ??= words.map(w => ({ word: w, spelling: prepareSpelling(w) }))
+    for (const candidate of candidates) {
+      const other = candidate.word
+      if (other.groupId === word.groupId) continue
+      const floor = best[needed - 1]?.score ?? 0
+      const score = similarityScore(spelling, candidate.spelling, floor)
+      if (best.length === needed && score <= floor) continue
+      const label = labelOf(other)
+      if (seen.has(label) || !label.trim()) continue
+      const previous = best.findIndex(pick => pick.label === label)
+      if (previous >= 0) {
+        if (best[previous].score >= score) continue
+        best.splice(previous, 1)
+      }
+      best.push({ word: other, score, label })
+      best.sort((a, b) => b.score - a.score)
+      if (best.length > needed) best.pop()
+    }
+    return [...selected, ...best.map(pick => pick.word)]
+  }
+
+  return function planChoice(word: WordSnapshot, mode: ChoiceQuestion['mode']) {
+    const peers = groups.get(word.groupId) ?? []
+    const sameGroup = shuffle(peers.filter(w => w.id !== word.id))
+    // Keep the same random draws even when the question must fall back to spelling.
+    if (!enoughLabels[mode]) return
+    const label = mode === 'zh2en' ? (w: WordSnapshot) => w.text : meaningOf
+    const answer = label(word)
+    const selected = [word]
+    const seen = new Set([answer])
+    for (const peer of sameGroup) {
+      const value = label(peer)
+      if (seen.has(value)) continue
+      seen.add(value)
+      selected.push(peer)
+      if (selected.length > DISTRACTORS) break
+    }
+
+    // Reserve the option permutation now. Later reads consume no randomness, even out of order.
+    const order = shuffle(OPTION_SLOTS)
+    function build() {
+      const options = completeChoices(selected, label)
+      return order.map(index => ({ id: options[index].id, label: label(options[index]) }))
+    }
+    return choiceQuestion(word, mode, answer, selected.length === order.length ? build() : build)
+  }
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -84,6 +142,25 @@ function shuffle<T>(arr: T[]): T[] {
     ;[a[i], a[j]] = [a[j], a[i]]
   }
   return a
+}
+
+// Keep a completed answer independent of the pool, including in retry history.
+function choiceQuestion(
+  word: WordSnapshot,
+  mode: ChoiceQuestion['mode'],
+  answer: string,
+  options: ChoiceQuestion['options'] | (() => ChoiceQuestion['options']),
+): ChoiceQuestion {
+  return {
+    key: `${mode}:${word.id}`, mode, wordId: word.id,
+    prompt: mode === 'zh2en' ? meaningOf(word) : word.text,
+    phonetic: mode === 'en2zh' ? word.phonetic : undefined,
+    get options() {
+      if (typeof options === 'function') options = options()
+      return options
+    },
+    answer,
+  }
 }
 
 function synonymQuestion(state: RelationData, set: RelationData['synonymSets'][string]): SynonymQuestion | null {
@@ -121,64 +198,12 @@ export function quizPool(state: RelationData) {
     .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
     .sort((a, b) => b.createdAt - a.createdAt)
 
-  let choices: ReturnType<typeof indexChoices> | undefined
-  let candidates: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] | undefined
-
-  function distractorsFor(word: WordSnapshot, mode: ChoiceQuestion['mode'], labelOf: (w: WordSnapshot) => string) {
-    choices ??= indexChoices(allWords)
-    const peers = choices.groups.get(word.groupId) ?? []
-    const sameGroup = shuffle(peers.filter(w => w.id !== word.id))
-    // Keep the same random draws even when the question must fall back to spelling.
-    if (!choices[mode]) return []
-    const seen = new Set([labelOf(word)])
-    const out: WordSnapshot[] = []
-    for (const peer of sameGroup) {
-      const label = labelOf(peer)
-      if (!seen.has(label) && label.trim()) {
-        seen.add(label)
-        out.push(peer)
-      }
-      if (out.length === DISTRACTORS) return out
-    }
-
-    // Only the best occurrence of each label matters. Stable ties preserve library order.
-    const needed = DISTRACTORS - out.length
-    const best: { word: WordSnapshot; score: number; label: string }[] = []
-    const spelling = prepareSpelling(word)
-    candidates ??= allWords.map(w => ({ word: w, spelling: prepareSpelling(w) }))
-    for (const candidate of candidates) {
-      const other = candidate.word
-      if (other.groupId === word.groupId) continue
-      const floor = best[needed - 1]?.score ?? 0
-      const score = similarityScore(spelling, candidate.spelling, floor)
-      if (best.length === needed && score <= floor) continue
-      const label = labelOf(other)
-      if (seen.has(label) || !label.trim()) continue
-      const previous = best.findIndex(pick => pick.label === label)
-      if (previous >= 0) {
-        if (best[previous].score >= score) continue
-        best.splice(previous, 1)
-      }
-      best.push({ word: other, score, label })
-      best.sort((a, b) => b.score - a.score)
-      if (best.length > needed) best.pop()
-    }
-    return [...out, ...best.map(pick => pick.word)]
-  }
-
+  let planChoice: ReturnType<typeof indexChoices> | undefined
   function wordQuestion(word: WordSnapshot, mode: WordQuestion['mode']): WordQuestion {
     if (mode !== 'spell') {
-      const label = mode === 'zh2en' ? (w: WordSnapshot) => w.text : meaningOf
-      const others = distractorsFor(word, mode, label)
-      if (others.length === DISTRACTORS) {
-        return {
-          key: `${mode}:${word.id}`, mode, wordId: word.id,
-          prompt: mode === 'zh2en' ? meaningOf(word) : word.text,
-          phonetic: mode === 'en2zh' ? word.phonetic : undefined,
-          options: shuffle([word, ...others].map(w => ({ id: w.id, label: label(w) }))),
-          answer: label(word),
-        }
-      }
+      planChoice ??= indexChoices(allWords)
+      const choice = planChoice(word, mode)
+      if (choice) return choice
     }
     // A short pool falls back to spelling. Phonetics remain behind hints.
     return {

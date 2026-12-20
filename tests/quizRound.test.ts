@@ -134,6 +134,33 @@ test('fallback keeps the peer shuffle but skips ranking a pool with too few labe
   assert.equal(reads, 0)
 })
 
+test('a round fixes every shuffle at draw time and ranks only the options it reads', t => {
+  const state = emptyLibrary()
+  let scans = 0
+  for (const id of ['bay', 'day', 'hay', 'pay', 'play', 'way']) {
+    state.words[id] = {
+      id, text: id, groupId: id, addedAt: 1, source: 'manual', gloss: '释义 ' + id, meanings: [],
+      get phonetic() { scans++; return undefined },
+    }
+    state.groups[id] = { id, wordIds: [id], manual: false, createdAt: 2 }
+  }
+  const random = t.mock.method(Math, 'random', () => 0)
+  const questions = quizPool(state).draw({ mode: 'zh2en', scope: 'all', count: 'all' }, state.stats)
+  const [first, second] = questions
+  assert.ok('options' in first && 'options' in second)
+  assert.equal(random.mock.callCount(), 24)
+  assert.equal(scans, 0)
+  // Reading out of sequence must not reshuffle the answers or score an option twice.
+  const options = second.options
+  assert.deepEqual(options.map(o => o.id), ['bay', 'hay', 'pay', 'day'])
+  const once = scans
+  assert.ok(once > 0)
+  assert.equal(second.options, options)
+  assert.equal(scans, once)
+  assert.deepEqual(first.options.map(o => o.id), ['day', 'hay', 'pay', 'bay'])
+  assert.equal(random.mock.callCount(), 24)
+})
+
 test('only valid groups are selectable and each quiz scope counts the same items it draws', () => {
   const state = fixture()
   const pool = quizPool(state)

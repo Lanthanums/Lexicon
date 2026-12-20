@@ -28,7 +28,8 @@ export function readRelation(state: RelationData, target: RelationTarget) {
   return relationTable(state, target.kind)[target.id]
 }
 
-export function availableShapeId(groups: LibrarySnapshot['groups'], preferred: string): string {
+/** Old groups can retain a singleton ID after a merge or deletion. Never append to them by accident. */
+export function availableSingletonId(groups: LibrarySnapshot['groups'], wordId: string, preferred = 'single-' + wordId) {
   let id = preferred
   for (let suffix = 2; Object.hasOwn(groups, id); suffix++) id = `${preferred}-${suffix}`
   return id
@@ -74,7 +75,7 @@ function validMembers(words: RelationData['words'], ids: readonly string[]) {
 // Only shapes have singleton backing groups and a reverse link from each word.
 function repairShapes(
   { words, groups }: Pick<LibraryState, 'words' | 'groups'>,
-  newSingletonId = (wordId: string) => 'single-' + wordId,
+  newSingletonId: RepairOptions['newSingletonId'],
 ) {
   // A real group wins even when its old singleton occurs earlier in the table.
   const shapes = Object.entries(groups)
@@ -101,8 +102,7 @@ function repairShapes(
   for (const word of Object.values(words)) {
     let gid = memberships.get(word.id)
     if (!gid) {
-      // A singleton's original ID may now identify a multi-word group.
-      gid = availableShapeId(groups, newSingletonId(word.id))
+      gid = availableSingletonId(groups, word.id, newSingletonId?.(word.id))
       groups[gid] = { id: gid, wordIds: [word.id], kind: 'single', manual: false, createdAt: word.addedAt }
     }
     word.groupId = gid

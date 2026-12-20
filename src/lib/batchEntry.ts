@@ -1,6 +1,6 @@
 import type { LibrarySnapshot, LibraryState } from '../types'
 import { plainDefinition } from './definitionQuality'
-import { memberWords } from './relations'
+import { availableSingletonId, memberWords } from './relations'
 import { copyLibrary } from './libraryDefaults'
 import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
 import { createEntryPlanner, isTie, type EntryEvidence, type EntryPlan } from './entryPlan'
@@ -42,14 +42,11 @@ interface PlannedEntry {
   date: string
 }
 
-/** Preview and commit must apply exactly the same edits, including group IDs, order and activity. */
-export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = indexEntryWords(draft)) {
-  const { id, input, plan, shapeId, now, date } = entry
-  const text = normalizeEntryText(input.text)
-  const existing = words.get(text)
-  if (existing) return { id: existing.id, duplicate: true as const }
-  const groupId = shapeId || 'single-' + id
-  if (shapeId && !draft.groups[shapeId]) throw new Error('词库已发生变化，请重新确认归组')
+// Validate every destination before writing a single word or membership.
+function checkEntryTargets(draft: LibrarySnapshot, { id, shapeId, plan }: PlannedEntry) {
+  if (Object.hasOwn(draft.words, id) || (shapeId && !Object.hasOwn(draft.groups, shapeId))) {
+    throw new Error('词库已发生变化，请重新确认归组')
+  }
   for (const option of plan.near) {
     const group = option.groupId ? draft.synonymSets[option.groupId] : undefined
     if (option.ids.some(wid => !draft.words[wid]) || (option.groupId &&
@@ -57,6 +54,16 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
       throw new Error('近义组已发生变化，请重试录入')
     }
   }
+}
+
+/** Preview and commit must apply exactly the same edits, including group IDs, order and activity. */
+export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = indexEntryWords(draft)) {
+  const { id, input, plan, shapeId, now, date } = entry
+  const text = normalizeEntryText(input.text)
+  const existing = words.get(text)
+  if (existing) return { id: existing.id, duplicate: true as const }
+  checkEntryTargets(draft, entry)
+  const groupId = shapeId || availableSingletonId(draft.groups, id)
   draft.words[id] = { ...structuredClone(input), id, groupId, addedAt: now }
   words.set(text, draft.words[id])
   draft.groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: now }

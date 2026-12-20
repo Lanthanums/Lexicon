@@ -56,6 +56,33 @@ test('the final report counts same-batch shape joins and overlapping senses once
   assert.equal(saved.words['new-instrument'].addedAt, 104)
 })
 
+test('a standalone entry cannot take the ID of an imported shape, even when replayed after a review', async () => {
+  const occupied = 'single-new-bank'
+  const { options, actions } = fixture(occupied, occupied + '-2', 'shore')
+  const before = actions.getCurrentState()
+  options.evidence.lookup = async () => {
+    actions.recordAnswers([{ wordId: 'shore', correct: true }])
+    return []
+  }
+  const result = await actions.saveEntryBatch(batch('bank'), options)
+  const saved = actions.getCurrentState()
+  assert.equal(result?.isolated, 1)
+  assert.equal(saved.words['new-bank'].groupId, occupied + '-3')
+  assert.deepEqual(saved.groups[occupied].wordIds, before.groups[occupied].wordIds)
+  assert.deepEqual(saved.groups[occupied + '-2'].wordIds, [occupied + '-2'])
+  assert.equal(saved.stats.shore.correct, 1)
+})
+
+test('a reused word ID cannot overwrite another spelling or commit the rest of the batch', async () => {
+  const { actions, options, published } = fixture('shore')
+  const before = actions.getCurrentState()
+  const entries = batch('teller', 'bank')
+  entries.items[1].id = 'shore'
+  await assert.rejects(actions.saveEntryBatch(entries, options), /词库已发生变化/)
+  assert.equal(actions.getCurrentState(), before)
+  assert.equal(published.mock.callCount(), 0)
+})
+
 test('committing an entry takes a private copy of its lookup meanings', async () => {
   const { options, actions } = fixture()
   const submitted = batch('able')

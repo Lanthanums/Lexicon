@@ -8,7 +8,7 @@ import type {
   WordSnapshot,
   WordGroup,
 } from '../types'
-import { archiveDissolvedRelations, availableShapeId, relationTable, repairRelations } from './relations'
+import { archiveDissolvedRelations, availableSingletonId, relationTable, repairRelations } from './relations'
 import type { ReclusterRequest } from './similarity'
 import { normalizeState, validateLibraryTables } from './state'
 
@@ -124,7 +124,7 @@ function restoreDeletedWord(before: LibrarySnapshot, current: LibrarySnapshot, i
   if (!original || current.words[id] || findEntryWord(Object.values(current.words), original.text)) {
     throw new Error('已存在同名词或该词已恢复，请在管理页检查；后续编辑已保留。')
   }
-  const groupId = availableShapeId(current.groups, `recovered-${id}`)
+  const groupId = availableSingletonId(current.groups, id, `recovered-${id}`)
   const group: WordGroup = { id: groupId, wordIds: [id], kind: 'single', manual: true, createdAt: Date.now() }
   // normalizeState owns the one deep copy. These tables still borrow their source rows.
   return normalizeState({

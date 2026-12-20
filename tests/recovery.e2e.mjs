@@ -419,15 +419,17 @@ await withBrowser(async (page, origin) => {
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
       if (String(input).includes('wordoftheday.freeapi.me')) {
-        window.articleAttempts = (window.articleAttempts ?? 0) + 1
-        return Promise.resolve(new Response(null, { status: 404 }))
+        window.articles ??= []
+        return new Promise(resolve => {
+          window.articles.push({ signal: init.signal, resolve })
+        })
       }
       return native(input, init)
     }
   })
   page.setDefaultTimeout(6000)
   await page.goto(origin)
-  await page.waitForFunction(() => window.articleAttempts)
+  await page.waitForFunction(() => window.articles?.length)
   const button = name => page.getByRole('button', { name, exact: true })
   const ids = ['apple', 'baker']
   const words = Object.fromEntries(ids.map(id => [id, {
@@ -439,18 +441,33 @@ await withBrowser(async (page, origin) => {
   await button('今日学习').click()
   const heading = page.locator('.headword')
   const first = await heading.innerText()
-  const attempts = await page.evaluate(() => window.articleAttempts)
+  const attempts = await page.evaluate(() => window.articles?.length)
   await page.evaluate(initial => {
     // Without excluding the visible word this deterministic draw picks it again.
     Math.random = () => initial === 'apple' ? 0 : 0.99
   }, first)
   await button('换一个推荐词').click()
-  await page.waitForFunction(previous => window.articleAttempts > previous, attempts)
+  await page.waitForFunction(previous => window.articles.length > previous, attempts)
+  await button('换一个推荐词').click()
+  await page.waitForFunction(previous => window.articles.length === previous + 2, attempts)
+  const cancelled = await page.evaluate(() => {
+    const [stale, current] = window.articles.slice(-2)
+    current.resolve(new Response(null, { status: 404 }))
+    return [stale.signal.aborted, current.signal.aborted]
+  })
+  assert.deepEqual(cancelled, [true, false])
   const next = first === 'apple' ? 'baker' : 'apple'
   await heading.filter({ hasText: next }).waitFor()
+  await page.evaluate(async () => {
+    for (const stale of window.articles.slice(0, -1)) {
+      stale.resolve(Response.json({ word: 'stale', definition: 'outdated' }))
+    }
+    await new Promise(requestAnimationFrame)
+  })
   assert.equal(await heading.innerText(), next)
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('lexicon-daily-'))), false)
 })
-console.log('Daily shuffle always excludes the word actually displayed after an import.')
+console.log('Only the latest daily shuffle can replace the displayed word or cache an article after import.')
 
 await withBrowser(async (page, origin) => {
   await page.clock.setFixedTime(new Date('2025-01-21T12:00:00+08:00'))

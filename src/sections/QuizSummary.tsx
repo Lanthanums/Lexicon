@@ -14,9 +14,27 @@ interface Props {
   onExit: () => void
 }
 
+const SKIPPED_NOTE = '题目内容在作答前已变动，本题不计分。'
+
+function gradeNote({ percent, hinted }: Props['results']) {
+  if (hinted) return '含提示后完成'
+  if (percent === 100) return '完美'
+  if (percent >= 80) return '很不错'
+  if (percent >= 60) return '继续加油'
+  return '错题值得重练'
+}
+
+function reviewStatus({ skipped, correct, q }: AnswerRec) {
+  if (skipped) return { label: '已跳过', dot: 'bg-muted-foreground', text: 'text-foreground' }
+  const group = q.mode === 'synonym'
+  return correct
+    ? { label: group ? '通过' : '答对', dot: 'bg-primary', text: 'text-primary' }
+    : { label: group ? '未通过' : '答错', dot: 'bg-destructive', text: 'text-destructive' }
+}
+
 export default function QuizSummary({ results, retryCount, notice, onRetry, onContinue, onExit }: Props) {
   const { state } = useLibrary()
-  const { answers, answered, skipped, correct, percent, hinted } = results
+  const { answers, answered, skipped, correct, percent } = results
   return (
     <div className="space-y-6">
       <div className="py-6 text-center">
@@ -26,7 +44,7 @@ export default function QuizSummary({ results, retryCount, notice, onRetry, onCo
           <span className="text-2xl text-muted-foreground">/{answered}</span>
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          正确率 {percent}%{hinted ? ' · 含提示后完成' : percent === 100 ? ' · 完美' : percent >= 80 ? ' · 很不错' : percent >= 60 ? ' · 继续加油' : ' · 错题值得重练'}
+          正确率 {percent}%{` · ${gradeNote(results)}`}
         </p>
         {skipped > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">
@@ -70,42 +88,16 @@ export default function QuizSummary({ results, retryCount, notice, onRetry, onCo
               answer.q.mode === 'synonym'
                 ? answer.q.prompt || '近义组'
                 : word?.text ?? answer.q.answer
-            const status = answer.skipped
-              ? '已跳过'
-              : answer.correct
-                ? answer.q.mode === 'synonym'
-                  ? '通过'
-                  : '答对'
-                : answer.q.mode === 'synonym'
-                  ? '未通过'
-                  : '答错'
+            const status = reviewStatus(answer)
             return (
               <div
                 key={`${answer.q.key}-${i}`}
                 className="mb-8 break-inside-avoid"
               >
                 <div className="flex items-center gap-3">
-                  <span
-                    className={`inline-block size-2 shrink-0 rounded-full ${
-                      answer.skipped
-                        ? 'bg-muted-foreground'
-                        : answer.correct
-                          ? 'bg-primary'
-                          : 'bg-destructive'
-                    }`}
-                  />
+                  <span className={`inline-block size-2 shrink-0 rounded-full ${status.dot}`} />
                   <span className="font-word min-w-0 flex-1 truncate text-lg">{title}</span>
-                  <span
-                    className={`shrink-0 text-xs ${
-                      answer.skipped
-                        ? 'text-foreground'
-                        : answer.correct
-                          ? 'text-primary'
-                          : 'text-destructive'
-                    }`}
-                  >
-                    {status}
-                  </span>
+                  <span className={`shrink-0 text-xs ${status.text}`}>{status.label}</span>
                 </div>
 
                 {answer.q.mode === 'synonym' ? (
@@ -119,7 +111,7 @@ export default function QuizSummary({ results, retryCount, notice, onRetry, onCo
                     )}
                     {answer.skipped ? (
                       <p className="mt-2 pt-2 text-xs text-muted-foreground">
-                        题目内容在作答前已变动，本题不计分。
+                        {SKIPPED_NOTE}
                       </p>
                     ) : !answer.correct ? (
                       <div className="mt-2 space-y-1 pt-2 text-xs">
@@ -155,7 +147,7 @@ function SynonymReview({ answer }: { answer: AnswerRec }) {
     return (
       <p className="mt-2 pt-2 text-xs text-muted-foreground">
         {answer.skipped
-          ? '题目内容在作答前已变动，本题不计分。'
+          ? SKIPPED_NOTE
           : '本题没有可显示的近义组作答详情。'}
       </p>
     )

@@ -1,20 +1,8 @@
+import type { DailyArticle, DailyWordResult } from '../lib/dailySelection'
 import { normalizeEntryText } from '../lib/entryText'
 import { fetchLexical } from './lexicalTransport'
 import { hasDefinition, isRecord, type LookupResult } from '../types'
 import type { Dictionary } from './dictionary'
-
-interface DailyArticle {
-  word: string
-  definition?: string
-  partOfSpeech?: string
-  example?: string | null
-  source?: string
-}
-
-export interface DailyWordResult {
-  wotd: DailyArticle
-  data: LookupResult | null
-}
 
 type DailyStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'>
 const CACHE_PREFIX = 'lexicon-daily-'

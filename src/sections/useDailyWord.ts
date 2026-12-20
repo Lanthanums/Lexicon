@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useLibrary } from '@/store/libraryContext'
-import { selectDailyWord } from '@/lib/dailySelection'
-import { createDailyWordSource, type DailyWordResult } from '@/platform/dailyWord'
+import { selectDailyWord, type DailyWordResult } from '@/lib/dailySelection'
+import { createDailyWordSource } from '@/platform/dailyWord'
 
 type DailyChoice = DailyWordResult | { owner: AbortSignal; id?: string }
 type Selection = { day: string; intent: 'initial' | 'retry' | 'shuffle' }
@@ -46,7 +46,7 @@ export function useDailyWord(day: string) {
   }, [selection])
 
   return {
-    word, libWord, data: article?.data, wotd: article?.wotd,
+    word, libWord, article,
     retry: () => setSelection(current => ({ ...current, intent: 'retry' })),
     shuffle: () => setSelection(current => ({ ...current, intent: 'shuffle' })),
   }

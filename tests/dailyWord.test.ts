@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { selectDailyWord } from '../src/lib/dailySelection'
+import { dailyDefinitions, selectDailyWord } from '../src/lib/dailySelection'
 import { createDailyWordSource } from '../src/platform/dailyWord'
 import type { Word } from '../src/types'
 
@@ -102,4 +102,33 @@ test('a cancelled daily request cannot overwrite the next day’s cache', { time
   assert.equal(await pending, undefined)
   assert.equal(cache.getItem(todayKey), null)
   assert.equal(cache.getItem('lexicon-daily-2026-11-29'), 'new day')
+})
+
+test('local definitions prefer Chinese and reuse the first matching part of speech', () => {
+  const local = {
+    gloss: '样例，例子',
+    meanings: [
+      { pos: 'noun', en: 'Example', zh: '样例 例子。' },
+      { pos: 'n.', en: 'Sample', zh: '样例；例子' },
+      { pos: 'v.', en: 'Try', zh: '尝试' },
+      { pos: 'adj.', en: 'Small' },
+      { pos: 'adv.', en: '   ' },
+    ],
+  }
+  assert.deepEqual(dailyDefinitions(local, undefined), {
+    lead: local.gloss,
+    pos: 'noun',
+    other: [{ pos: 'v.', text: '尝试' }, { pos: 'adj.', text: 'Small' }],
+  })
+})
+
+test('the English article keeps its own part of speech and can stand alone on lookup failure', () => {
+  const word = { wotd: article, data: null }
+  const expected = { lead: article.definition, pos: article.partOfSpeech, other: [] }
+  assert.deepEqual(dailyDefinitions(undefined, word), expected)
+  const extra = { pos: 'v.', en: 'Try', zh: '尝试' }
+  const data = { ...definition, meanings: [...definition.meanings, extra] }
+  assert.deepEqual(dailyDefinitions(undefined, { ...word, data }), {
+    ...expected, other: [{ pos: extra.pos, text: extra.en }],
+  })
 })

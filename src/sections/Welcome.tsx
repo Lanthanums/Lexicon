@@ -6,6 +6,7 @@ import type { WordJump } from './navigation'
 import UnifiedEntry from './UnifiedEntry'
 import { useLibrary } from '@/store/libraryContext'
 import { useLearningTime } from '@/hooks/useLearningTime'
+import { dailyDefinitions } from '@/lib/dailySelection'
 import { findEntryWord } from '@/lib/entryText'
 import { dayKey } from '@/lib/localCalendar'
 import { reviewCounts, reviewedDates } from '@/lib/studyHistory'
@@ -57,22 +58,9 @@ type Daily = ReturnType<typeof useDailyWord>
 
 // Quiz answers publish new statistics while Today's article stays mounted.
 // Only the displayed definition can change these lines.
-const DailySenses = memo(function DailySenses({
-  libWord: local,
-  wotd,
-  data,
-}: Pick<Daily, 'libWord' | 'wotd' | 'data'>) {
-  const lead = local?.gloss || wotd?.definition || ''
-  const comparisonKey = (text: string) => text.replace(/[\s，,；;。]/g, '')
-  const primary = comparisonKey(lead)
-  let pos = wotd?.partOfSpeech || undefined
-  const other: { text: string; pos: string }[] = []
-  for (const sense of local?.meanings ?? data?.meanings ?? []) {
-    const text = local ? sense.zh || sense.en : sense.en
-    if (!text.trim()) continue
-    if (comparisonKey(text) === primary) pos ??= sense.pos
-    else other.push({ pos: sense.pos, text })
-  }
+const DailySenses = memo(function DailySenses({ libWord, article }: Pick<Daily, 'libWord' | 'article'>) {
+  const { lead, pos, other } = dailyDefinitions(libWord, article)
+  const example = article?.wotd.example
   return (
     <>
       {lead && (
@@ -81,7 +69,7 @@ const DailySenses = memo(function DailySenses({
           {lead}
         </p>
       )}
-      {wotd?.example && <p className="italic text-muted-foreground">{wotd.example}</p>}
+      {example && <p className="italic text-muted-foreground">{example}</p>}
       {other.map(({ text, pos }, i) => (
         <p key={i}>
           <em>{pos}</em>
@@ -104,15 +92,16 @@ function DailyCard({
   locate: (id: string) => void
 }) {
   const { librarySignal } = useLibrary()
-  const local = daily.libWord
+  const { libWord: local, article } = daily
+  const data = article?.data
   // Keep the local ID or exact legacy spelling. Only an Add candidate needs
   // the same normalized duplicate check as manual entry.
   const saved = useMemo(() => {
     if (local) return local
     const exact = words.find((word) => word.text === daily.word)
-    return exact ?? (daily.data && findEntryWord(words, daily.data.text))
-  }, [local, words, daily.word, daily.data])
-  const phonetic = daily.data?.phonetic ?? local?.phonetic
+    return exact ?? (data && findEntryWord(words, data.text))
+  }, [local, words, daily.word, data])
+  const phonetic = data?.phonetic ?? local?.phonetic
   const [expandedWord, expand] = useState('')
   const expanded = !!daily.word && expandedWord === daily.word
   const definitions = useRef<HTMLDivElement>(null)
@@ -126,13 +115,13 @@ function DailyCard({
     observer.observe(node)
     measure()
     return () => observer.disconnect()
-  }, [daily.word, daily.wotd, daily.data, local, expanded, librarySignal])
+  }, [daily.word, article, local, expanded, librarySignal])
 
   if (!daily.word) return null
   return (
     <section className="daily" data-guide="daily">
       <div className="flex items-center gap-3">
-        <h2 data-hint={daily.wotd?.source}>每日一词</h2>
+        <h2 data-hint={article?.wotd.source}>每日一词</h2>
         {saved && (
           <button
             type="button"
@@ -166,7 +155,7 @@ function DailyCard({
         className="definitions font-word"
         data-expanded={expanded}
       >
-        <DailySenses libWord={local} data={daily.data} wotd={daily.wotd} />
+        <DailySenses libWord={local} article={article} />
       </div>
       {(clipped || expanded) && (
         <button
@@ -178,11 +167,11 @@ function DailyCard({
         </button>
       )}
       {!saved &&
-        (daily.data ? (
+        (data ? (
           <UnifiedEntry
             onLocateWord={locate}
             visible={active}
-            knownInput={{ ...daily.data, source: 'api' }}
+            knownInput={{ ...data, source: 'api' }}
             renderTrigger={(add, busy) => (
               <Button variant="outline" className="mt-6" onClick={add} disabled={busy}>
                 {busy ? '正在归组…' : '加入词库'}

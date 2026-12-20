@@ -176,6 +176,28 @@ test('desktop packaging includes every host module and shared data contract', ()
   }
 })
 
+test('governance topics cover the decision log and only reference recorded batches', () => {
+  const log = readFileSync(new URL('../docs/GOVERNANCE.md', import.meta.url), 'utf8')
+  const batches = Array.from(log.matchAll(/^### +(\d+)\b/gm), m => Number(m[1]))
+  assert.ok(batches.length)
+  batches.forEach((n, i) => assert.equal(n, i + 1, 'decision log must be consecutive at ' + n))
+
+  const topics = log.split(/\r?\n\r?\n/).find(table => table.includes('|关联批次|'))
+  assert.ok(topics, 'missing topic index')
+  const index = new Set<number>()
+  for (const [, list] of topics.matchAll(/^\|[^|\r\n]+\| *(\d[^|\r\n]*)\|/gm)) {
+    for (const item of list.split('、')) {
+      const range = /^(\d+)(?:–(\d+))?$/.exec(item.trim())
+      assert.ok(range, 'invalid batch reference ' + item)
+      const start = Number(range[1])
+      const end = Number(range[2] ?? range[1])
+      assert.ok(1 <= start && start <= end && end <= batches.length, 'unknown batch range ' + item)
+      for (let n = start; n <= end; n++) index.add(n)
+    }
+  }
+  assert.deepEqual(batches.filter(n => !index.has(n)), [], 'decisions missing from topic index')
+})
+
 test('project guides link to live documents, modules and npm commands', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const { scripts } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))

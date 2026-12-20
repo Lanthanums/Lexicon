@@ -2,7 +2,7 @@
 
 Lexicon is a local-first English vocabulary workspace. One React renderer handles daily learning, word entry, overlapping groups, quizzes, settings and the interactive guide. Chromium can run it with browser storage alone. Electron adds profile files, native appearance, a local protocol and a restricted dictionary transport. There is no account server or background cloud synchronisation.
 
-This is the current contract map. [Governance](GOVERNANCE.md) records the baseline, decisions, migrations, evidence, open work and product questions. The older v3.0.6 migration evidence is preserved in Git at `f1a502d:docs/ARCHITECTURE.md`.
+This is the current contract map. [Governance](GOVERNANCE.md) records the baseline, decisions, migrations, evidence, open work and product questions. Link each numbered decision to its topics there. The guide tests check the index against the log. The older v3.0.6 migration evidence is preserved in Git at `f1a502d:docs/ARCHITECTURE.md`.
 
 ## Dependencies
 

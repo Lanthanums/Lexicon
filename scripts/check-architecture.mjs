@@ -94,19 +94,23 @@ function checkPackage(file, specifier) {
     if (specifier === 'electron' && entries.includes(file)) return
     if (file !== 'electron/preload.cjs' && isBuiltin(specifier)) return
   } else if (!isBuiltin(specifier) && pkg !== 'electron' && packages.has(pkg)) {
-    const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === session
-    if (outsideUI && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
-      failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
-    } else if (pkg.startsWith('@radix-ui/') && !file.startsWith('src/components/ui/')) {
-      failures.push(file + ' must use shared controls in components/ui for ' + pkg)
-    } else if (['clsx', 'tailwind-merge'].includes(pkg) && file !== 'src/components/ui/classNames.ts') {
-      failures.push(file + ' must merge classes through cn in components/ui/classNames')
-    } else if (pkg === 'reicon-react' && file !== 'src/components/ui/icons.tsx') {
-      failures.push(file + ' must use the shared icon frame in components/ui/icons')
-    }
+    checkRendererPackage(file, layer, pkg, specifier)
     return
   }
   failures.push(`${file} cannot import ${specifier} in ${layer}`)
+}
+
+function checkRendererPackage(file, layer, pkg, specifier) {
+  const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === session
+  if (outsideUI && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
+    failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
+  } else if (pkg.startsWith('@radix-ui/') && !file.startsWith('src/components/ui/')) {
+    failures.push(file + ' must use shared controls in components/ui for ' + pkg)
+  } else if (['clsx', 'tailwind-merge'].includes(pkg) && file !== 'src/components/ui/classNames.ts') {
+    failures.push(file + ' must merge classes through cn in components/ui/classNames')
+  } else if (pkg === 'reicon-react' && file !== 'src/components/ui/icons.tsx') {
+    failures.push(file + ' must use the shared icon frame in components/ui/icons')
+  }
 }
 
 function resolvePath(file, specifier) {
@@ -134,6 +138,11 @@ function add(file, specifier) {
     return
   }
   graph.get(name).add(target)
+  checkDependency(name, layer, target)
+}
+
+// Record forbidden edges too so that reachability and cycle reports stay complete.
+function checkDependency(name, layer, target) {
   const other = layerOf(target)
   const restrictedStyle = target.endsWith('.css') && ['types', 'lib', 'platform', 'store'].includes(layer)
   const outsideSession = name === session && !['lib', 'types'].includes(other)
@@ -180,16 +189,32 @@ for (const file of files) {
     })
     continue
   }
-  const renderer = relative(file).startsWith('src/')
+  const name = relative(file)
+  const renderer = name.startsWith('src/')
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const literal = node => add(file, node && ts.isStringLiteralLike(node) ? node.text : undefined)
-  visit(source)
-  function visit(node) {
-    if (renderer && (ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) && colorProperty.test(node.name.text)) {
+
+  function inspectRenderer(node) {
+    if ((ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) && colorProperty.test(node.name.text)) {
       const input = node.initializer
       const value = input && ts.isJsxExpression(input) ? input.expression : input
       if (value && ts.isStringLiteralLike(value)) checkColor(file, value.text)
-    } else if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    } else if (ts.isNewExpression(node) && constructsWorker(node.expression)) {
+      if (name !== 'src/platform/libraryWorkers.ts') {
+        failures.push(name + ' must use the platform worker lifecycle')
+      }
+      const url = node.arguments?.[0]
+      if (url && ts.isNewExpression(url) && ts.isIdentifier(url.expression) && url.expression.text === 'URL') {
+        literal(url.arguments?.[0])
+      } else {
+        failures.push(`${name} has an untraceable worker`)
+      }
+    }
+  }
+
+  function visit(node) {
+    if (renderer) inspectRenderer(node)
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier) literal(node.moduleSpecifier)
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       literal(node.argument.literal)
@@ -197,19 +222,10 @@ for (const file of files) {
       literal(node.expression)
     } else if (ts.isCallExpression(node) && loadsModule(node.expression)) {
       literal(node.arguments[0])
-    } else if (renderer && ts.isNewExpression(node) && constructsWorker(node.expression)) {
-      if (relative(file) !== 'src/platform/libraryWorkers.ts') {
-        failures.push(relative(file) + ' must use the platform worker lifecycle')
-      }
-      const url = node.arguments?.[0]
-      if (url && ts.isNewExpression(url) && ts.isIdentifier(url.expression) && url.expression.text === 'URL') {
-        literal(url.arguments?.[0])
-      } else {
-        failures.push(`${relative(file)} has an untraceable worker`)
-      }
     }
     ts.forEachChild(node, visit)
   }
+  visit(source)
 }
 
 const visited = new Set()

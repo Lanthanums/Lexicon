@@ -79,6 +79,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/lib/dead.ts', "export const dead = 42")
   put('src/lib/missed.js', "export const bypass = true")
   put('src/sections/testAccess.ts', "import '../../tests/fixture.cjs'")
+  put('src/platform/libraryWorkers.ts', 'new Worker(configuredUrl)')
   put('src/platform/escape.ts', "new globalThis.Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('scripts/extra.ts', "import './more'; import 'undeclared'")
   put('scripts/more.ts', "import './extra'; import '../tests/fixture.cjs'")
@@ -104,13 +105,21 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('electron/b.cjs', "require('./a.cjs')")
   const bad = check()
   assert.equal(bad.status, 1)
-  const failures = JSON.parse(bad.stdout).failures.join('\n')
+  const rejected = JSON.parse(bad.stdout)
+  assert.deepEqual(rejected.dependencies['src/lib/words.ts'], ['src/pages/Home.tsx'])
+  assert.deepEqual(rejected.dependencies['src/platform/escape.ts'], ['src/platform/tool.worker.ts'])
+  assert.deepEqual(rejected.packageImports['@radix-ui/react-dialog'], [
+    'src/components/ui/dialog.tsx', 'src/sections/InlineModal.tsx',
+  ])
+  const failures = rejected.failures.join('\n')
   for (const message of [
     'Unused UI dependency: @radix-ui/react-slot',
     'Unreachable module: src/lib/dead.ts', 'src/lib/missed.js is outside tsconfig.app.json',
     'Unreachable module: tests/orphan.cjs', 'Dependency cycle: scripts/extra.ts',
     'scripts/more.ts may not depend on tests/fixture.cjs', 'scripts/extra.ts cannot import undeclared',
     'src/sections/testAccess.ts may not depend on tests/fixture.cjs',
+    'Dependency cycle: src/pages/Home.tsx -> src/lib/words.ts -> src/pages/Home.tsx',
+    'src/platform/libraryWorkers.ts has an untraceable worker',
     'src/platform/escape.ts must use the platform worker lifecycle',
     'Dependency cycle: src/base.css', 'Dependency cycle: electron/a.cjs', 'Unreachable module: src/orphan.css',
     'Unknown layer for src/extra/file.ts', 'references ./missing outside', 'src/lib/words.ts may not depend on src/pages/Home.tsx',

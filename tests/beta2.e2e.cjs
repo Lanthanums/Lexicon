@@ -1,12 +1,11 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { checkComposition, importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
+const { checkComposition, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, out, skipGuide } = require('./pageFixture.cjs')
 const { report, run, launchDesktop } = desktopFixture('beta2')
 const path=require('node:path'),assert=require('node:assert/strict')
 
 report.screenshots = []
 let page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(280)}
-const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const entryFocused=()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='录入英文单词')
 async function shot(name,fullPage=false){await page.waitForTimeout(250);await page.screenshot({path:path.join(out,name+'.png'),fullPage,animations:'disabled'});report.screenshots.push(name+'.png')}
 async function importFixture(fixture){await nav('设置与备份');await importAndWaitForMirror(page,'synthetic-beta2.json',fixture)}
@@ -108,7 +107,7 @@ run(async () => {
 
  await importFixture(fixture());await nav('录入与管理词汇');await mockDictionary();const input=page.getByRole('textbox',{name:'录入英文单词',exact:true});await input.fill('effluent;affluent;effulgent');await page.getByRole('button',{name:'查询并加入',exact:true}).click()
  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(w=>w.text==='effulgent'))
- let s=await state();assert.equal(Object.keys(s.words).length,68);assert.deepEqual(await page.evaluate(()=>window._entryRequests),['effluent','affluent','effulgent']);const eff=Object.values(s.words).find(w=>w.text==='effluent'),aff=Object.values(s.words).find(w=>w.text==='affluent');assert.equal(eff.groupId,aff.groupId)
+ let s=await readMirror(page);assert.equal(Object.keys(s.words).length,68);assert.deepEqual(await page.evaluate(()=>window._entryRequests),['effluent','affluent','effulgent']);const eff=Object.values(s.words).find(w=>w.text==='effluent'),aff=Object.values(s.words).find(w=>w.text==='affluent');assert.equal(eff.groupId,aff.groupId)
  assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await page.locator('[data-sonner-toast]').filter({hasText:'已入库 3 个单词'}).count(),1);await shot('42-batch-result');report.checks.push('Semicolon queue queries in order, groups words from the same batch and emits one combined result notification')
  await entryFocused()
  const originalOrder=s.groups[eff.groupId].wordIds
@@ -125,17 +124,17 @@ run(async () => {
    await entryFocused()
  }
  await retryEffluent('「effluent」的释义未更新')
- assert.equal((await state()).words[eff.id].gloss,'富有')
+ assert.equal(s.words[eff.id].gloss,'富有')
+ await checkMirrorUnchanged(page,s)
  await page.evaluate(()=>{window._allowBackup=true})
- await retryEffluent('「effluent」的释义已更新')
- s=await state();assert.equal(s.words[eff.id].gloss,'流出的液体；工业废水');assert.equal(s.words[eff.id].phonetic,'/ˈefluənt/');assert.match(s.words[eff.id].meanings[0].en,/Liquid waste/)
+ s=await editAndWaitForMirror(page,()=>retryEffluent('「effluent」的释义已更新'));assert.equal(s.words[eff.id].gloss,'流出的液体；工业废水');assert.equal(s.words[eff.id].phonetic,'/ˈefluənt/');assert.match(s.words[eff.id].meanings[0].en,/Liquid waste/)
  assert.equal(s.words[eff.id].groupId,eff.groupId);assert.deepEqual(s.groups[eff.groupId].wordIds,originalOrder)
  assert.deepEqual(await page.evaluate(()=>window._entryRequests),['effluent','affluent','effulgent'])
  assert.ok(await shapeCard.getByRole('button',{name:'重试 affluent 的释义',exact:true}).isVisible())
  report.checks.push('Retry beside the pencil targets one suspect member, bypasses Youdao, preserves the original on failure and updates shared definitions on success')
 
- await input.fill('coriander;unsourced;blankmeaning');await page.getByRole('button',{name:'查询并加入',exact:true}).click();dialog=page.getByRole('dialog',{name:'补充中文释义',exact:true});await dialog.waitFor();assert.equal(await page.getByRole('dialog').count(),1);assert.equal(Object.keys((await state()).words).length,68)
- const missing=dialog.getByPlaceholder('输入中文释义');assert.equal(await missing.count(),2);await missing.first().fill('手动补充释义');await shot('43-batch-review');await dialog.getByRole('button',{name:'继续录入',exact:true}).click();await dialog.waitFor({state:'hidden'});s=await state();assert.equal(Object.keys(s.words).length,70);assert.ok(Object.values(s.words).some(w=>w.text==='unsourced'&&w.gloss==='手动补充释义'));assert.ok(!Object.values(s.words).some(w=>w.text==='blankmeaning'));assert.equal(await input.inputValue(),'blankmeaning');assert.equal(await page.locator('[data-sonner-toast]').filter({hasText:'已跳过缺少释义的词：blankmeaning'}).count(),1)
+ await input.fill('coriander;unsourced;blankmeaning');await page.getByRole('button',{name:'查询并加入',exact:true}).click();dialog=page.getByRole('dialog',{name:'补充中文释义',exact:true});await dialog.waitFor();assert.equal(await page.getByRole('dialog').count(),1);assert.equal(Object.keys(s.words).length,68);await checkMirrorUnchanged(page,s)
+ const missing=dialog.getByPlaceholder('输入中文释义');assert.equal(await missing.count(),2);await missing.first().fill('手动补充释义');await shot('43-batch-review');s=await editAndWaitForMirror(page,()=>dialog.getByRole('button',{name:'继续录入',exact:true}).click());await dialog.waitFor({state:'hidden'});assert.equal(Object.keys(s.words).length,70);assert.ok(Object.values(s.words).some(w=>w.text==='unsourced'&&w.gloss==='手动补充释义'));assert.ok(!Object.values(s.words).some(w=>w.text==='blankmeaning'));assert.equal(await input.inputValue(),'blankmeaning');assert.equal(await page.locator('[data-sonner-toast]').filter({hasText:'已跳过缺少释义的词：blankmeaning'}).count(),1)
  await entryFocused()
  report.checks.push('Multiple missing definitions share one review dialog, stage no partial writes, accept manual meanings and summarize skipped exceptions once')
 
@@ -146,9 +145,10 @@ run(async () => {
  await input.fill('cotangent')
  await page.getByRole('button',{name:'查询并加入',exact:true}).click()
  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(w=>w.text==='cotangent'))
+ s=await readMirror(page)
  await page.evaluate(()=>window._releaseDelayedLookup())
  await page.waitForFunction(()=>window._delayedLookupReturned)
- s=await state()
+ await checkMirrorUnchanged(page,s)
  assert.ok(!Object.values(s.words).some(w=>['meandering','delayedword'].includes(w.text)))
  assert.equal(await page.getByRole('button',{name:'取消查询',exact:true}).count(),0)
  assert.equal(await page.getByRole('dialog').count(),0)
@@ -198,6 +198,8 @@ run(async () => {
 
  await page.setViewportSize({width:1440,height:1000});const ties=fixture(0);for(const text of ['dare','care']){ties.words[text]={id:text,text,gloss:'示例词义',meanings:[],source:'manual',groupId:text,addedAt:1};ties.groups[text]={id:text,wordIds:[text],manual:false,createdAt:1}}
  await importFixture(ties)
+ const beforeChoices = await readMirror(page)
+ assert.equal(Object.keys(beforeChoices.words).length,2)
  await nav('录入与管理词汇')
  await input.fill('fare;mare;unsourced')
  const glossReview=page.getByRole('dialog',{name:'补充中文释义',exact:true})
@@ -216,17 +218,16 @@ run(async () => {
   await confirm.click()
   await shapeReview.getByText('mare',{exact:true}).waitFor()
   assert.equal(await confirm.isEnabled(),false)
-  assert.equal(Object.keys((await state()).words).length,2)
+  await checkMirrorUnchanged(page,beforeChoices)
   if(cancel){
    await shapeReview.getByRole('button',{name:'取消本次录入',exact:true}).click()
    await shapeReview.waitFor({state:'hidden'})
-   assert.equal(Object.keys((await state()).words).length,2)
+   await checkMirrorUnchanged(page,beforeChoices)
   }else{
    await shot('48-batch-ties')
    await shapeReview.getByRole('radio',{name:/dare/}).check()
-   await confirm.click()
+   s=await editAndWaitForMirror(page,()=>confirm.click())
    await shapeReview.waitFor({state:'hidden'})
-   s=await state()
    assert.equal(Object.keys(s.words).length,5)
    assert.equal(Object.values(s.words).find(w=>w.text==='fare').groupId,'care')
    assert.equal(Object.values(s.words).find(w=>w.text==='mare').groupId,'dare')
@@ -257,7 +258,7 @@ run(async () => {
    await input.fill(entry);await input.press('Enter')
    await page.waitForFunction(n=>Object.keys(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).length===n,count)
   }
-  const dual=await state()
+  const dual=await readMirror(page)
   const [lethal,leather,fatal]=['lethal','leather','fatal'].map(text=>Object.values(dual.words).find(word=>word.text===text))
   assert.deepEqual(new Set(dual.groups[lethal.groupId].wordIds),new Set([lethal.id,leather.id]))
   assert.equal(Object.keys(dual.synonymSets).length,1)
@@ -276,10 +277,10 @@ run(async () => {
  const oldNear={id:'old-near',name:'旧近义组',notes:'原始笔记',wordIds:['leather','lethal'],createdAt:1}
  conflict.synonymSets[oldNear.id]=oldNear
  await importFixture(conflict);await nav('录入与管理词汇')
- await input.fill('fatal');await input.press('Enter')
+ await input.fill('fatal');const repaired=await editAndWaitForMirror(page,()=>input.press('Enter'))
  await page.getByText('已入库 1 个单词',{exact:true}).waitFor()
  assert.equal(await page.getByRole('dialog').count(),0)
- const repaired=await state(),fatal=Object.values(repaired.words).find(word=>word.text==='fatal')
+ const fatal=Object.values(repaired.words).find(word=>word.text==='fatal')
  assert.deepEqual(repaired.groups.shape.wordIds,['leather','lethal'])
  assert.deepEqual(repaired.synonymSets[oldNear.id],oldNear)
  assert.deepEqual(repaired.synonymSets['near-'+fatal.id].wordIds,['lethal',fatal.id])
@@ -299,14 +300,13 @@ run(async () => {
  senses.synonymSets.savings={id:'savings',name:'储钱罐',notes:'保留储蓄笔记',wordIds:['coin bank','money box'],createdAt:2}
  senses.settings.threshold=.95
  await importFixture(senses);await nav('录入与管理词汇')
- await input.fill('bank');await input.press('Enter')
+ await input.fill('bank');const bankState=await editAndWaitForMirror(page,()=>input.press('Enter'))
  const notice=page.getByText(/「bank」已加入 3 个近义组/)
  for(const group of ['金融机构','储钱罐','依赖']) assert.match(await notice.textContent(),new RegExp(group))
  assert.equal(await page.getByRole('dialog').count(),0)
- const bank=Object.values((await state()).words).find(word=>word.text==='bank')
+ const bank=Object.values(bankState.words).find(word=>word.text==='bank')
  const bankRows=page.locator(`[data-management-word="${bank.id}"]`)
  assert.equal(await bankRows.count(),3)
- const bankState=await state()
  for(const id of ['finance','savings']) {
   assert.deepEqual(bankState.synonymSets[id],{...senses.synonymSets[id],wordIds:[...senses.synonymSets[id].wordIds,bank.id]})
  }
@@ -328,5 +328,5 @@ run(async () => {
  await page.keyboard.press('Escape')
  report.checks.push('Real WordNet senses add bank to three groups without a prompt; toast, cards, list links, search and group recall reflect all memberships')
 
- const f=fixture(3),ids=Object.keys(f.words);f.words[ids[0]].gloss='已经到期的测试词';f.stats[ids[0]]={correct:2,wrong:0,level:2,lastSeen:Date.now()-3*86400000,dueAt:Date.now()-86400000};f.stats[ids[2]]={correct:2,wrong:0,level:2,lastSeen:Date.now(),dueAt:Date.now()+7*86400000};await importFixture(f);await nav('综合抽查');assert.equal(await page.getByText(/推演假设|每日三档合计|不推测未记录的学习/).count(),0);await page.getByRole('button',{name:'听义拼写 主动回忆',exact:true}).click();await page.getByRole('button',{name:/^开始/}).click();assert.equal(await page.locator('.quiz-prompt-text').textContent(),'已经到期的测试词');await page.getByPlaceholder('拼出这个单词…').fill(ids[0]);await page.getByRole('button',{name:'确定',exact:true}).click();s=await state();assert.ok(s.stats[ids[0]].memory?.stability>0);assert.ok(s.stats[ids[0]].dueAt>Date.now());report.checks.push('Quiz selects due words before new/future words and saves adaptive memory scheduling; removed developer explanations stay absent')
+ const f=fixture(3),ids=Object.keys(f.words);f.words[ids[0]].gloss='已经到期的测试词';f.stats[ids[0]]={correct:2,wrong:0,level:2,lastSeen:Date.now()-3*86400000,dueAt:Date.now()-86400000};f.stats[ids[2]]={correct:2,wrong:0,level:2,lastSeen:Date.now(),dueAt:Date.now()+7*86400000};await importFixture(f);await nav('综合抽查');assert.equal(await page.getByText(/推演假设|每日三档合计|不推测未记录的学习/).count(),0);await page.getByRole('button',{name:'听义拼写 主动回忆',exact:true}).click();await page.getByRole('button',{name:/^开始/}).click();assert.equal(await page.locator('.quiz-prompt-text').textContent(),'已经到期的测试词');await page.getByPlaceholder('拼出这个单词…').fill(ids[0]);s=await editAndWaitForMirror(page,()=>page.getByRole('button',{name:'确定',exact:true}).click());assert.ok(s.stats[ids[0]].memory?.stability>0);assert.ok(s.stats[ids[0]].dueAt>Date.now());report.checks.push('Quiz selects due words before new/future words and saves adaptive memory scheduling; removed developer explanations stay absent')
 }, () => shot('beta2-failure'))

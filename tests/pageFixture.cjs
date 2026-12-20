@@ -46,6 +46,24 @@ async function checkComposition(locator, key = 'Enter') {
   }
 }
 
+function readMirror(page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')))
+}
+
+/** Use after the initial save when an interaction must advance the persisted version. */
+async function editAndWaitForMirror(page, edit) {
+  const { snapshotAt } = await readMirror(page)
+  await edit()
+  await page.waitForFunction(before => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.snapshotAt > before, snapshotAt)
+  return readMirror(page)
+}
+
+/** Negative cases need an observation window beyond the normal save debounce. */
+async function checkMirrorUnchanged(page, expected) {
+  await page.waitForTimeout(480)
+  assert.deepEqual(await readMirror(page), expected)
+}
+
 /** Import a small fixture and wait until its new snapshot is visible in the browser mirror. */
 async function importAndWaitForMirror(page, name, fixture) {
   const raw = typeof fixture === 'string' ? fixture : JSON.stringify(fixture)
@@ -66,4 +84,7 @@ async function importAndWaitForMirror(page, name, fixture) {
   }, { previousAt, expected, addCount: learning?.addCount })
 }
 
-module.exports = { checkComposition, checkOffline, checkStartup, completedGuide, importAndWaitForMirror, out, skipGuide }
+module.exports = {
+  checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
+  readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror,
+}

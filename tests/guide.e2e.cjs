@@ -1,12 +1,11 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { importAndWaitForMirror, out } = require('./pageFixture.cjs')
+const { editAndWaitForMirror, importAndWaitForMirror, out, readMirror } = require('./pageFixture.cjs')
 const { report, run, launchDesktop } = desktopFixture('motion-guide', { continuousFrames: true, reportName: 'guide' })
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
 report.screenshots = []
 let page
 const guide=()=>page.locator('.guided-tour'),panel=()=>page.locator('.guide-panel')
-const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))
 const button = name => guide().getByRole('button', {name, exact:true})
 async function arrive(id){
  await page.locator(`.guided-tour[data-guide-step="${id}"]`).waitFor()
@@ -109,10 +108,10 @@ async function gestureCourse({keyboard=false,capture=false}={}){
 async function replay(){await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click();await page.getByRole('button',{name:'互动使用教学',exact:true}).click();await arrive('directory')}
 run(async () => {
  page = (await launchDesktop()).page
-  page.setDefaultTimeout(7000);await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>localStorage.getItem('lexicon-state-v1'));const blank=await state();await arrive('overview');await page.setViewportSize({width:390,height:900});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1});await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<1.5});await beginFrames();await gestureCourse({capture:true});await endFrames('desktop');assert.deepEqual(await state(),blank)
+  page.setDefaultTimeout(7000);await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>localStorage.getItem('lexicon-state-v1'));const blank=await readMirror(page);await arrive('overview');await page.setViewportSize({width:390,height:900});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1});await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<1.5});await beginFrames();await gestureCourse({capture:true});await endFrames('desktop');assert.deepEqual(await readMirror(page),blank)
  assert.equal(await page.locator('[data-card-id^="guide-"]').count(),0);assert.equal(await page.locator('h1').innerText(),'Lexicon');report.checks.push('One four-module overview plus four hidden gestures use the real management UI; actual word/card drags, held-mouse sorting and mastery slider succeed; practice provider never changes empty personal data')
  await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click();const fixture=structuredClone(blank);fixture.words.personal={id:'personal',text:'personal',gloss:'合成个人词库',meanings:[],source:'manual',groupId:'personal',addedAt:1};fixture.groups.personal={id:'personal',wordIds:['personal'],manual:false,createdAt:1}
- await importAndWaitForMirror(page,'synthetic-motion.json',fixture);const populated=await state();await page.getByRole('button',{name:/^深色 /}).click();await page.setViewportSize({width:390,height:900});await page.emulateMedia({reducedMotion:'reduce'});await replay();await beginFrames();await gestureCourse({keyboard:true,capture:true});await endFrames('narrow');assert.deepEqual(await state(),populated)
+ await importAndWaitForMirror(page,'synthetic-motion.json',fixture);const populated=await readMirror(page);await page.getByRole('button',{name:/^深色 /}).click();await page.setViewportSize({width:390,height:900});await page.emulateMedia({reducedMotion:'reduce'});await replay();await beginFrames();await gestureCourse({keyboard:true,capture:true});await endFrames('narrow');assert.deepEqual(await readMirror(page),populated)
  report.checks.push('390px dark reduced-motion course keeps overview and targets usable; keyboard reorder/mastery work; populated personal library remains identical and temporary words vanish on exit')
  await page.setViewportSize({width:780,height:620})
  await replay()
@@ -147,14 +146,14 @@ run(async () => {
  await guide().waitFor({state:'detached'})
  assert.ok(await page.getByRole('button',{name:'互动使用教学',exact:true}).isVisible())
  await page.waitForFunction(()=>document.activeElement.textContent==='互动使用教学')
- assert.deepEqual(await state(),populated)
+ assert.deepEqual(await readMirror(page),populated)
  report.checks.push('Wrong relation, keyboard grouping, retry, previous lesson, directory navigation, short window and return to Settings')
- await page.reload();await page.locator('header').waitFor()
- assert.equal(await guide().count(),0)
- // A new app session flushes once on mount. Compare the whole mirror again
- // from that point, including the timestamp, to detect any practice writes.
- await page.waitForFunction(t=>JSON.parse(localStorage.getItem('lexicon-state-v1')).snapshotAt > t, populated.snapshotAt)
- const reloaded=await state()
+ // Mount saves the personal library once. Any practice writes after that change its timestamp.
+ const reloaded = await editAndWaitForMirror(page, async () => {
+  await page.reload()
+  await page.locator('header').waitFor()
+  assert.equal(await guide().count(), 0)
+ })
  assert.deepEqual(reloaded,{...populated,snapshotAt:reloaded.snapshotAt})
  await page.locator('[data-guide=nav-manage]').click()
  const input=page.getByRole('textbox',{name:'录入英文单词'})
@@ -170,6 +169,6 @@ run(async () => {
  await button('结束教学').click()
  await guide().waitFor({state:'detached'})
  assert.equal(await input.inputValue(),'draft')
- assert.deepEqual(await state(),reloaded)
+ assert.deepEqual(await readMirror(page),reloaded)
  report.checks.push('Skipping gestures and Escape from a dirty temporary editor leave no confirmation window, no personal writes, no persisted practice data; dismissed guide stays dismissed')
 }, () => shot('motion-guide-failure'))

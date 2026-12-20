@@ -1,11 +1,10 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop } = desktopFixture('appearance')
+const { report, run, closeDesktop, launchDesktop } = desktopFixture('appearance')
 const path = require('node:path')
-const fs = require('node:fs/promises')
 const assert = require('node:assert/strict')
 
-const report = { checks: [], screenshots: [], errors }
+report.screenshots = []
 let app, page
 const nav = async name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click()
 const check = name => report.checks.push(name)
@@ -131,7 +130,7 @@ async function launch() {
   page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()) })
   await page.locator('nav[aria-label=主导航]').waitFor()
 }
-;(async () => {
+run(async () => {
   await launch()
   await skipGuide(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -253,13 +252,7 @@ async function launch() {
   for (const name of ['今日学习', '录入与管理词汇', '综合抽查', '设置与备份']) {
     await nav(name); await noOverflow(); await shot('22-dark-' + name)
   }
-  await app.close(); app = null
+  await closeDesktop()
   await launch(); await dark(true)
   check('All main sections and dialogs render in dark mode; override survives process relaunch')
-  assert.equal(report.errors.length, 0, JSON.stringify(report.errors))
-  report.passed = true
-})().catch(e => { report.passed = false; report.failure = e.stack; console.error(e); process.exitCode = 1 }).finally(async () => {
-  if (app) await app.close().catch(() => {})
-  await fs.writeFile(path.join(out, 'appearance-report.json'), JSON.stringify(report, null, 2))
-  console.log(JSON.stringify(report, null, 2))
 })

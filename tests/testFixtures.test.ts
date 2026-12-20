@@ -19,7 +19,7 @@ test('independent desktop suites own distinct profiles and reuse only their own 
   const calls: { args: string[]; env: NodeJS.ProcessEnv; executablePath?: string }[] = []
   t.mock.method(require('playwright')._electron, 'launch', async (options: typeof calls[number]) => {
     calls.push(options)
-    return { evaluate: mock.fn(), firstWindow: async () => new EventEmitter() }
+    return { evaluate: mock.fn(), firstWindow: async () => new EventEmitter(), close: mock.fn(async () => {}) }
   })
   const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
   const exe = process.env.LEXICON_EXE
@@ -29,14 +29,16 @@ test('independent desktop suites own distinct profiles and reuse only their own 
     initial.page.emit('pageerror', new Error('first load'))
     assert.deepEqual(calls[0].args, [...offline, path.resolve(directory, '..')])
     assert.equal(calls[0].executablePath, undefined)
+    await assert.rejects(first.launchDesktop(), /previous window/)
+    await first.closeDesktop()
     process.env.LEXICON_EXE = 'synthetic.exe'
     const restart = await first.launchDesktop()
     restart.page.emit('pageerror', new Error('restart'))
     assert.deepEqual(calls[1].args, offline)
     assert.equal(calls[1].executablePath, 'synthetic.exe')
     await second.launchDesktop()
-    assert.deepEqual(first.errors, ['first load', 'restart'])
-    assert.deepEqual(second.errors, [])
+    assert.deepEqual(first.report.errors, ['first load', 'restart'])
+    assert.deepEqual(second.report.errors, [])
     assert.deepEqual(calls.map(call => call.env.LEXICON_TEST_DATA), [first.profile, first.profile, second.profile])
   } finally {
     if (exe === undefined) delete process.env.LEXICON_EXE
@@ -50,13 +52,13 @@ test('integration entrypoints leave profile choice and browser launch to their f
     assert.doesNotMatch(source, /LEXICON_(?:TEST_DATA|EXE|TEST_BROWSER|ARTIFACT_DIR)|['"]playwright['"]/, file)
     assert.doesNotMatch(source, /setItem\(\s*['"]lexicon-guide-v3['"]/, file)
     if (file.endsWith('.mjs')) assert.doesNotMatch(source, /desktopFixture\.cjs/, file)
-    else assert.doesNotMatch(source, /\.firstWindow\(|\.on\(['"]pageerror['"]/, file)
+    else assert.doesNotMatch(source, /\.firstWindow\(|\.on\(['"]pageerror['"]|process\.exitCode|app\.close\(|report\.passed/, file)
   }
 })
 
 test('desktop tests isolate external routes and stop on a failed network setup', async t => {
   const evaluate = mock.fn()
-  const close = mock.fn()
+  const close = mock.fn(async () => {})
   t.mock.method(require('playwright')._electron, 'launch', async () => ({ evaluate, close, firstWindow: async () => new EventEmitter() }))
   const fixture = desktopFixture('offline')
   await fixture.launchDesktop()
@@ -75,15 +77,16 @@ test('desktop tests isolate external routes and stop on a failed network setup',
   const respond = mock.fn()
   intercept({}, respond)
   assert.deepEqual(respond.mock.calls[0].arguments, [{ cancel: true }])
+  await fixture.closeDesktop()
   evaluate.mock.mockImplementationOnce(() => { throw new Error('offline setup failed') })
   await assert.rejects(fixture.launchDesktop(), /offline setup failed/)
-  assert.equal(close.mock.callCount(), 1)
+  assert.equal(close.mock.callCount(), 2)
 })
 
 test('only frame-sensitive desktop suites opt into uninterrupted rendering', async t => {
   const firstWindow = mock.fn(async () => new EventEmitter())
   const evaluate = mock.fn()
-  const close = mock.fn()
+  const close = mock.fn(async () => {})
   t.mock.method(require('playwright')._electron, 'launch', async () => ({ firstWindow, evaluate, close }))
   await desktopFixture('ordinary').launchDesktop()
   assert.equal(evaluate.mock.callCount(), 1)
@@ -106,9 +109,71 @@ test('only frame-sensitive desktop suites opt into uninterrupted rendering', asy
   prepare(electron, true)
   assert.deepEqual(setBackgroundThrottling.mock.calls.map(call => call.arguments), [[false], [false]])
   assert.ok(setPosition.mock.calls[0].arguments[0] + window.getSize()[0] < -1920)
+  await measured.closeDesktop()
   firstWindow.mock.mockImplementationOnce(() => { throw new Error('window missing') })
   await assert.rejects(measured.launchDesktop(), /window missing/)
-  assert.equal(close.mock.callCount(), 1)
+  assert.equal(close.mock.callCount(), 2)
+})
+
+test('the desktop report includes shutdown errors and preserves failures through cleanup', async t => {
+  const reports: Record<string, { passed: boolean; failure?: string; errors: string[] }> = {}
+  t.mock.method(require('node:fs/promises'), 'writeFile', async (file: string, json: string) => {
+    reports[path.basename(file)] = JSON.parse(json)
+  })
+  t.mock.method(console, 'log', () => {})
+  t.mock.method(console, 'error', () => {})
+  const events: string[] = []
+  const pages: EventEmitter[] = []
+  t.mock.method(require('playwright')._electron, 'launch', async () => {
+    const page = new EventEmitter()
+    pages.push(page)
+    let initialized = false
+    return {
+      firstWindow: async () => page,
+      evaluate: async () => {
+        events.push(initialized ? 'destroy' : 'initialize')
+        initialized = true
+      },
+      close: async () => {
+        events.push('close')
+        if (pages.length === 2) page.emit('pageerror', new Error('unload failed'))
+        if (pages.length > 2) throw new Error('close failed')
+      },
+    }
+  })
+  const previous = process.exitCode
+  try {
+    const clean = desktopFixture('clean')
+    await clean.run(clean.launchDesktop)
+    assert.deepEqual(reports['clean-report.json'], { checks: [], errors: [], passed: true })
+    assert.equal(process.exitCode, previous)
+
+    const shutdown = desktopFixture('shutdown')
+    await shutdown.run(shutdown.launchDesktop)
+    assert.equal(process.exitCode, 1)
+    assert.equal(reports['shutdown-report.json'].passed, false)
+    assert.deepEqual(reports['shutdown-report.json'].errors, ['unload failed'])
+
+    const close = desktopFixture('close')
+    await close.run(close.launchDesktop)
+    assert.match(reports['close-report.json'].failure!, /close failed/)
+
+    const failure = desktopFixture('motion-guide', { reportName: 'guide' })
+    await failure.run(async () => {
+      await failure.launchDesktop()
+      throw new Error('original failure')
+    }, async () => {
+      events.push('capture')
+      throw new Error('capture failed')
+    })
+    assert.match(reports['guide-report.json'].failure!, /original failure/)
+    assert.deepEqual(events, [
+      'initialize', 'close', 'initialize', 'close', 'initialize', 'close',
+      'initialize', 'capture', 'destroy', 'close',
+    ])
+  } finally {
+    process.exitCode = previous
+  }
 })
 
 test('CI runs every source scenario once, checks the packaged release and preserves the v2 entrypoints', () => {

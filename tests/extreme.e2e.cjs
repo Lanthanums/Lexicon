@@ -1,13 +1,13 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop, profile } = desktopFixture('extreme')
+const { skipGuide } = require('./pageFixture.cjs')
+const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
-const report = { checks: [], errors, measurements: {} }
-let app, page
+report.measurements = {}
+let page
 
 function fixture(count, gloss) {
   const words = {}, groups = {}
@@ -22,7 +22,7 @@ function fixture(count, gloss) {
 }
 
 async function launch() {
-  ;({ app, page } = await launchDesktop())
+  page = (await launchDesktop()).page
   await page.locator('nav[aria-label=主导航]').waitFor()
   await skipGuide(page)
 }
@@ -88,7 +88,7 @@ async function mockDictionary() {
   })
 }
 
-;(async () => {
+run(async () => {
   await launch()
   await exhaustLocalStorage()
   const large = fixture(10000, '独立测试词义'.repeat(90))
@@ -112,7 +112,7 @@ async function mockDictionary() {
   report.measurements.searchAndLocateMs = Math.round(performance.now() - start)
   report.checks.push('10,000-word, >5 MiB import reaches disk; card/list pagination and locating the oldest result work')
 
-  await app.close()
+  await closeDesktop()
   await launch()
   await exhaustLocalStorage()
   await nav('录入与管理词汇')
@@ -181,24 +181,12 @@ async function mockDictionary() {
   report.checks.push('A 103-entry paste saves 100 entries then preserves the remaining three for the next batch')
 
   await page.evaluate(() => localStorage.removeItem('lexicon-state-v1'))
-  await app.close()
+  await closeDesktop()
   const corrupt = '{"words":{},"groups":[]}'
   await fs.writeFile(path.join(profile, 'backups', 'latest.json'), corrupt)
   await launch()
   await page.getByText('未能读取词库，请在设置中检查备份。', { exact: true }).waitFor()
-  await app.close()
-  app = null
+  await closeDesktop()
   assert.equal(await fs.readFile(path.join(profile, 'backups', 'latest.json'), 'utf8'), corrupt)
   report.checks.push('A damaged disk snapshot remains untouched on startup and exit')
-
-  assert.deepEqual(report.errors, [])
-  report.passed = true
-})().catch(error => {
-  report.passed = false
-  report.failure = error.stack
-  process.exitCode = 1
-}).finally(async () => {
-  if (app) await app.close().catch(() => {})
-  await fs.writeFile(path.join(out, 'extreme-report.json'), JSON.stringify(report, null, 2))
-  console.log(JSON.stringify(report, null, 2))
 })

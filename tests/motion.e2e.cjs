@@ -1,14 +1,14 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop } = desktopFixture('surface-motion', { continuousFrames: true })
+const { report, run, launchDesktop } = desktopFixture('surface-motion', { continuousFrames: true, reportName: 'motion' })
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
-let app,page
-const report={checks:[],errors,samples:[]}
+report.samples = []
+let page
 async function record(selector){await page.evaluate(selector=>{cancelAnimationFrame(window._motionRAF);window._motion=[];window._motionOn=true;function frame(){if(!window._motionOn)return;const el=document.querySelector(selector);if(el){const s=getComputedStyle(el),r=el.getBoundingClientRect();window._motion.push({state:el.dataset.state,opacity:Number(s.opacity),visibility:s.visibility,x:r.x,y:r.y,w:r.width,h:r.height,viewport:[innerWidth,innerHeight]})}window._motionRAF=requestAnimationFrame(frame)}window._motionRAF=requestAnimationFrame(frame)},selector)}
 async function stop(label,centered=true){await page.waitForTimeout(220);const frames=await page.evaluate(()=>{window._motionOn=false;cancelAnimationFrame(window._motionRAF);return window._motion});assert.ok(frames.length>0,label);for(const f of frames){if(f.visibility==='hidden'||f.opacity<.02)continue;assert.ok(f.x>=-1&&f.y>=-1&&f.x+f.w<=f.viewport[0]+1&&f.y+f.h<=f.viewport[1]+1,label+' visible frame stays on screen');if(centered){assert.ok(Math.abs(f.x+f.w/2-f.viewport[0]/2)<1.5,label+' centered x during motion');if(centered==='top')assert.ok(Math.abs(f.y-f.viewport[1]*.12)<1.5,label+' anchored top during motion');else assert.ok(Math.abs(f.y+f.h/2-f.viewport[1]/2)<1.5,label+' centered y during motion')}}report.samples.push({label,frames:frames.length});await fs.writeFile(path.join(out,'motion-frames-'+label+'.json'),JSON.stringify(frames,null,2))}
 const nav=name=>page.getByRole('navigation').getByRole('button',{name,exact:true}).click()
-;(async()=>{
- ;({ app, page } = await launchDesktop())
+run(async () => {
+ page = (await launchDesktop()).page
   await page.locator('nav').waitFor();await skipGuide(page)
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:900});await page.emulateMedia({reducedMotion:'no-preference'});await nav('录入与管理词汇');await page.getByRole('button',{name:'搜索词库',exact:true}).waitFor();await page.waitForTimeout(260)
@@ -20,5 +20,4 @@ const nav=name=>page.getByRole('navigation').getByRole('button',{name,exact:true
  await importAndWaitForMirror(page,'synthetic-motion-surfaces.json',s);await nav('录入与管理词汇');await page.getByRole('button',{name:'编辑 example',exact:true}).click();await record('.management-mastery-popover');await page.getByRole('button',{name:/^调整 example 的熟练度/}).click();await stop('mastery-open',false);await page.getByRole('slider').focus();await page.getByRole('slider').press('ArrowRight');await page.getByRole('button',{name:'完成',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'放弃更改',exact:true}).click()
  report.checks.push('Mastery popover positions before visible frames and its slider updates immediately; normal personal-editor unsaved-change protection remains enabled')
  await page.emulateMedia({reducedMotion:'reduce'});await nav('综合抽查');assert.equal(await page.locator('[data-page]:not([hidden])').evaluate(el=>getComputedStyle(el).transform),'none');await nav('录入与管理词汇');await page.getByRole('button',{name:'搜索词库',exact:true}).click();const duration=await page.getByRole('dialog').evaluate(el=>getComputedStyle(el).animationDuration);assert.ok(parseFloat(duration)<.01);await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();report.checks.push('Reduced motion shortens modal motion and page changes do not introduce transformed containing blocks')
- assert.deepEqual(report.errors,[]);report.passed=true
-})().catch(e=>{report.passed=false;report.failure=e.stack;console.error(e);process.exitCode=1}).finally(async()=>{if(app){await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().forEach(w=>w.destroy())).catch(()=>{});await app.close().catch(()=>{})};await fs.writeFile(path.join(out,'motion-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))})
+})

@@ -1,12 +1,12 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop, profile } = desktopFixture('backup')
+const { skipGuide } = require('./pageFixture.cjs')
+const { report, run, launchDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
 const legacy = { words: { old: { id: 'old', text: 'accept', gloss: '接受', phonetic: '/əkˈsept/', meanings: [{ pos: 'v.', en: 'to receive willingly', zh: '接受' }], source: 'manual', groupId: 'g', addedAt: 1 } }, groups: { g: { id: 'g', wordIds: ['old'], manual: false, createdAt: 1 } }, stats: { old: { correct: 4, wrong: 2, level: 2 } } }
-const report = { checks: [], errors }
+
 let app, page
-;(async()=>{
+run(async () => {
   ;({ app, page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
   await skipGuide(page)
@@ -189,9 +189,4 @@ let app, page
   await page.waitForFunction(async () =>
     JSON.parse(await window.lexicon.loadSnapshot()).words.old.gloss === '较新的浏览器副本')
   report.checks.push('A blocked browser mirror is reported, remains intact and wins on a later read')
-  assert.equal(report.errors.length,0)
-  report.passed=true
-})().catch(e=>{report.passed=false;report.failure=e.stack;console.error(e);process.exitCode=1}).finally(async()=>{
-  if(app)await app.close()
-  await fs.writeFile(path.join(out,'backup-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))
 })

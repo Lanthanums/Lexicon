@@ -1,12 +1,12 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { checkOffline, checkStartup, out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop, profile } = desktopFixture('release')
-const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
+const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('release')
+const path = require('node:path'), assert = require('node:assert/strict')
 
 const manifest = require('../package.json')
 const { version } = manifest
 const versionLabel = 'v' + version.replace(/^(\d+\.\d+)\.0(?=$|-)/, '$1').replace(/-beta\.(\d+)$/, ' beta$1')
-const report = { checks: [], errors, screenshots: [] }
+report.screenshots = []
 let app, page
 async function launch() {
   ;({ app, page } = await launchDesktop())
@@ -57,7 +57,7 @@ async function about() {
   assert.equal(await app.evaluate(({ app }) => app.getVersion()), version)
   return label
 }
-;(async () => {
+run(async () => {
   await launch()
   report.checks.push('Window isolation, restricted renderer globals, preload and synthetic profile checked at runtime')
   if (process.argv.includes('--check-package')) await checkArchive()
@@ -82,15 +82,9 @@ async function about() {
     report.screenshots.push(filename)
   }
   report.checks.push(`Electron, About and header agree on ${versionLabel} at desktop and narrow widths`)
-  await app.close(); app = null
+  await closeDesktop()
   await launch()
   await about()
   assert.equal(await page.evaluate(() => typeof require), 'undefined')
   report.checks.push('Version remains correct after process relaunch, and the renderer remains isolated from Node APIs')
-  assert.deepEqual(report.errors, [])
-  report.passed = true
-})().catch(error => { report.passed = false; report.failure = error.stack; process.exitCode = 1; console.error(error) }).finally(async () => {
-  if (app) await app.close().catch(() => {})
-  await fs.writeFile(path.join(out, 'release-report.json'), JSON.stringify(report, null, 2))
-  console.log(JSON.stringify(report, null, 2))
 })

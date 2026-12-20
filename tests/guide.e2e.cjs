@@ -1,9 +1,10 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { importAndWaitForMirror, out } = require('./pageFixture.cjs')
-const { errors, launchDesktop } = desktopFixture('motion-guide', { continuousFrames: true })
+const { report, run, launchDesktop } = desktopFixture('motion-guide', { continuousFrames: true, reportName: 'guide' })
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
-const report={checks:[],screenshots:[],errors};let app,page
+report.screenshots = []
+let page
 const guide=()=>page.locator('.guided-tour'),panel=()=>page.locator('.guide-panel')
 const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))
 const button = name => guide().getByRole('button', {name, exact:true})
@@ -106,8 +107,8 @@ async function gestureCourse({keyboard=false,capture=false}={}){
  await button('结束教学').click();await guide().waitFor({state:'detached'});assert.equal(await page.getByRole('dialog').count(),0)
 }
 async function replay(){await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click();await page.getByRole('button',{name:'互动使用教学',exact:true}).click();await arrive('directory')}
-;(async()=>{
- ;({ app, page } = await launchDesktop())
+run(async () => {
+ page = (await launchDesktop()).page
   page.setDefaultTimeout(7000);await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>localStorage.getItem('lexicon-state-v1'));const blank=await state();await arrive('overview');await page.setViewportSize({width:390,height:900});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1});await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<1.5});await beginFrames();await gestureCourse({capture:true});await endFrames('desktop');assert.deepEqual(await state(),blank)
  assert.equal(await page.locator('[data-card-id^="guide-"]').count(),0);assert.equal(await page.locator('h1').innerText(),'Lexicon');report.checks.push('One four-module overview plus four hidden gestures use the real management UI; actual word/card drags, held-mouse sorting and mastery slider succeed; practice provider never changes empty personal data')
  await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click();const fixture=structuredClone(blank);fixture.words.personal={id:'personal',text:'personal',gloss:'合成个人词库',meanings:[],source:'manual',groupId:'personal',addedAt:1};fixture.groups.personal={id:'personal',wordIds:['personal'],manual:false,createdAt:1}
@@ -171,5 +172,4 @@ async function replay(){await page.getByRole('navigation').getByRole('button',{n
  assert.equal(await input.inputValue(),'draft')
  assert.deepEqual(await state(),reloaded)
  report.checks.push('Skipping gestures and Escape from a dirty temporary editor leave no confirmation window, no personal writes, no persisted practice data; dismissed guide stays dismissed')
- assert.deepEqual(report.errors,[]);report.passed=true
-})().catch(async e=>{report.passed=false;report.failure=e.stack;console.error(e);if(page)await shot('motion-guide-failure').catch(()=>{});process.exitCode=1}).finally(async()=>{if(app){await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().forEach(w=>w.destroy())).catch(()=>{});await app.close().catch(()=>{})};await fs.writeFile(path.join(out,'guide-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))})
+}, () => shot('motion-guide-failure'))

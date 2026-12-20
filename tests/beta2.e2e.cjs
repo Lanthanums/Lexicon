@@ -1,9 +1,10 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { checkComposition, importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop } = desktopFixture('beta2')
-const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
+const { report, run, launchDesktop } = desktopFixture('beta2')
+const path=require('node:path'),assert=require('node:assert/strict')
 
-const report={checks:[],screenshots:[],errors};let app,page
+report.screenshots = []
+let page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(280)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const entryFocused=()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='录入英文单词')
@@ -51,8 +52,8 @@ async function mockDictionary(){await page.evaluate(()=>{
    return new Response(JSON.stringify({input:word,ec:{word:{trs:[{pos:'adj.',tran:word==='effluent'?'富有':word==='affluent'?'富裕的':'词义 '+word}]}}}),{headers:{'Content-Type':'application/json'}})
  }
 })}
-;(async()=>{
- ;({ app, page } = await launchDesktop())
+run(async () => {
+ page = (await launchDesktop()).page
   await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1360,height:1000})
  await skipGuide(page);let dialog
 
@@ -328,5 +329,4 @@ async function mockDictionary(){await page.evaluate(()=>{
  report.checks.push('Real WordNet senses add bank to three groups without a prompt; toast, cards, list links, search and group recall reflect all memberships')
 
  const f=fixture(3),ids=Object.keys(f.words);f.words[ids[0]].gloss='已经到期的测试词';f.stats[ids[0]]={correct:2,wrong:0,level:2,lastSeen:Date.now()-3*86400000,dueAt:Date.now()-86400000};f.stats[ids[2]]={correct:2,wrong:0,level:2,lastSeen:Date.now(),dueAt:Date.now()+7*86400000};await importFixture(f);await nav('综合抽查');assert.equal(await page.getByText(/推演假设|每日三档合计|不推测未记录的学习/).count(),0);await page.getByRole('button',{name:'听义拼写 主动回忆',exact:true}).click();await page.getByRole('button',{name:/^开始/}).click();assert.equal(await page.locator('.quiz-prompt-text').textContent(),'已经到期的测试词');await page.getByPlaceholder('拼出这个单词…').fill(ids[0]);await page.getByRole('button',{name:'确定',exact:true}).click();s=await state();assert.ok(s.stats[ids[0]].memory?.stability>0);assert.ok(s.stats[ids[0]].dueAt>Date.now());report.checks.push('Quiz selects due words before new/future words and saves adaptive memory scheduling; removed developer explanations stay absent')
- assert.deepEqual(report.errors,[]);report.passed=true
-})().catch(async error=>{report.passed=false;report.failure=error.stack;console.error(error);if(page)await shot('beta2-failure').catch(()=>{});process.exitCode=1}).finally(async()=>{if(app){await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().forEach(w=>w.destroy())).catch(()=>{});await app.close().catch(()=>{})};await fs.writeFile(path.join(out,'beta2-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))})
+}, () => shot('beta2-failure'))

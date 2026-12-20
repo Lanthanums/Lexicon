@@ -1,9 +1,10 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { errors, launchDesktop } = desktopFixture('v2', { continuousFrames: true })
-const path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
+const { report, run, launchDesktop } = desktopFixture('v2', { continuousFrames: true })
+const path=require('node:path'),assert=require('node:assert/strict')
 
-const report={checks:[],screenshots:[],errors};let app,page
+report.screenshots = []
+let app, page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(120)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const card=id=>page.locator(`[data-card-id="${id}"]`)
@@ -46,7 +47,7 @@ async function safeDrag(source,target,sp,kind,inspect){
 }
 async function dragCard(source,target,kind='shape',inspect){await safeDrag(card(source),card(target),{x:30,y:8},kind,inspect)}
 async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.locator(`[data-drag-word="${word}"]`).first(),card(target),{x:25,y:15},kind,inspect)}
-;(async()=>{
+run(async () => {
  ;({ app, page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor();await skipGuide(page);await page.setViewportSize({width:1920,height:1100});await reset()
  assert.equal(await page.locator('[data-card-kind=custom]').count(),0);assert.equal(await card('stories').getByRole('heading').count(),0);assert.equal(await card('peace').getByRole('heading').textContent(),'平静与安宁');assert.equal((await state()).words.parable.gloss,defs.parable)
@@ -279,5 +280,4 @@ async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.lo
  await closeEditor()
  for(const width of [820,390]){await page.setViewportSize({width,height:900});for(const name of ['录入与管理词汇','设置与备份']){await nav(name);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)}}
  report.checks.push('Cards, unified editor and settings remain within 1920/820/390 widths in light/dark themes')
- assert.deepEqual(report.errors,[]);report.passed=true
-})().catch(async error=>{report.passed=false;report.failure=error.stack;console.error(error);if(page)await shot('v2-failure').catch(()=>{});process.exitCode=1}).finally(async()=>{if(app){await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().forEach(w=>w.destroy())).catch(()=>{});await app.close().catch(()=>{})};await fs.writeFile(path.join(out,'v2-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))})
+}, () => shot('v2-failure'))

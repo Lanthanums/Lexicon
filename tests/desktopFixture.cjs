@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto')
-const { mkdir } = require('node:fs/promises')
+const fs = require('node:fs/promises')
+const assert = require('node:assert/strict')
 const path = require('node:path')
 const { out } = require('./pageFixture.cjs')
 
@@ -8,11 +9,14 @@ const root = path.resolve(__dirname, '..')
 const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
 
 /** A suite owns one synthetic profile across restarts. Parallel runs never share it. */
-function desktopFixture(suite, { continuousFrames = false } = {}) {
-  const errors = []
+function desktopFixture(suite, { continuousFrames = false, reportName = suite } = {}) {
+  const report = { checks: [], errors: [] }
+  let active
   const profile = path.join(out, suite + '-profile-' + randomUUID())
+
   async function launchDesktop() {
-    await mkdir(out, { recursive: true })
+    if (active) throw new Error('Close the previous window before restarting this profile')
+    await fs.mkdir(out, { recursive: true })
     const executablePath = process.env.LEXICON_EXE || undefined
     const app = await require('playwright')._electron.launch({
       executablePath,
@@ -33,7 +37,7 @@ function desktopFixture(suite, { continuousFrames = false } = {}) {
         }, (_details, respond) => respond({ cancel: true }))
       })
       const page = await app.firstWindow()
-      page.on('pageerror', error => errors.push(error.message))
+      page.on('pageerror', error => report.errors.push(error.message))
       if (continuousFrames) {
         await app.evaluate(({ BrowserWindow, screen }, isolatePointer) => {
           for (const win of BrowserWindow.getAllWindows()) {
@@ -47,13 +51,48 @@ function desktopFixture(suite, { continuousFrames = false } = {}) {
           }
         }, process.platform === 'win32')
       }
+      active = app
       return { app, page }
     } catch (error) {
-      await app.close()
+      await app.close().catch(console.error)
       throw error
     }
   }
-  return { profile, errors, launchDesktop }
+
+  async function closeDesktop() {
+    const app = active
+    active = undefined
+    await app?.close()
+  }
+
+  async function run(exercise, onFailure) {
+    try {
+      await exercise()
+      assert.deepEqual(report.errors, [])
+      await closeDesktop()
+      // A renderer error during shutdown belongs to this run too.
+      assert.deepEqual(report.errors, [])
+      report.passed = true
+    } catch (error) {
+      process.exitCode = 1
+      report.passed = false
+      report.failure = error?.stack ?? String(error)
+      console.error(error)
+      if (active) {
+        try { await onFailure?.() } catch (captureError) { console.error(captureError) }
+        // A dirty editor can block a failing suite on a native confirmation.
+        await active.evaluate(({ BrowserWindow }) => {
+          for (const window of BrowserWindow.getAllWindows()) window.destroy()
+        }).catch(console.error)
+        await closeDesktop().catch(console.error)
+      }
+    }
+    const json = JSON.stringify(report, null, 2)
+    await fs.writeFile(path.join(out, reportName + '-report.json'), json)
+    console.log(json)
+  }
+
+  return { profile, report, launchDesktop, closeDesktop, run }
 }
 
 module.exports = { desktopFixture }

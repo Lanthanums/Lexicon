@@ -59,3 +59,13 @@ test('curated groups retain their precise order and are not joined by a bridging
   assert.equal(groups.length, 3)
   for (const group of locked) assert.ok(groups.some(ids => JSON.stringify(ids) === JSON.stringify(group)))
 })
+
+test('locked words keep their original indices without entering automatic comparisons', () => {
+  let reads = 0
+  const locked = (id: string) => ({ id, get text() { reads++; return 'same' } })
+  const words = [
+    locked('a'), { id: 'b', text: 'same' }, locked('c'), { id: 'd', text: 'same' },
+  ]
+  assert.deepEqual(clusterWords(words, .7, [['c', 'a']]), [['c', 'a'], ['b', 'd']])
+  assert.equal(reads, 0)
+})

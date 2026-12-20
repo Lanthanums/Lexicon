@@ -225,12 +225,15 @@ export function clusterWords(
 
   // Explicitly curated groups retain their members and order.
   const locked = new Set(lockedSets.flat())
-  const spellings = words.map(prepareSpelling)
-  for (let i = 0; i < words.length; i++) {
-    if (locked.has(words[i].id)) continue
-    for (let j = i + 1; j < words.length; j++) {
-      if (locked.has(words[j].id) || find(i) === find(j)) continue
-      if (shapeScore(spellings[i], spellings[j], threshold)) union(i, j)
+  const candidates = words.flatMap((word, index) =>
+    locked.has(word.id) ? [] : [{ index, spelling: prepareSpelling(word) }],
+  )
+  for (let i = 0; i < candidates.length; i++) {
+    const left = candidates[i]
+    for (let j = i + 1; j < candidates.length; j++) {
+      const right = candidates[j]
+      if (find(left.index) === find(right.index)) continue
+      if (shapeScore(left.spelling, right.spelling, threshold)) union(left.index, right.index)
     }
   }
 

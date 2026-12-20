@@ -25,6 +25,8 @@ const transaction = ['src/store/librarySession.ts']
 const useSession = 'Commit library changes via the current session actions.'
 // A consumer can own one operation without gaining all other restricted imports.
 const operations = [
+  ['desktop', ['getDesktopBridge'], ['src/platform/preferences.ts', 'src/platform/librarySnapshots.ts'],
+    'Use desktop capabilities through their platform owners.'],
   ['librarySession', ['createLibrarySession'], ['src/store/library.tsx'], 'Use the current LibraryProvider.'],
   ['libraryEdits', ['editLibrary', 'finalizeLibraryDraft', 'deleteManagedItem', 'replaceDefinition', 'applyClusters'], transaction],
   ['managementEdits', ['saveManagementEdits'], transaction],

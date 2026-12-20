@@ -211,6 +211,24 @@ test('new features and adapters must go through the platform owners for effects'
   }
 })
 
+test('only desktop adapters can take a raw reference to the bridge', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const probe = [
+    "import { getDesktopBridge as host } from '@/platform/desktop'",
+    "import { getDesktopBridge as local } from '../platform/desktop.js'",
+    "import { openDesktopDataFolder, isDesktop } from '@/platform/desktop'",
+    "const hostModule = import('@/platform/desktop')",
+    "import { getDesktopBridge as vendor } from '@mock/desktop'",
+  ].join('\n')
+  for (const filePath of ['src/sections/Settings.tsx', 'src/platform/other.ts', 'src/store/library.tsx',
+    'src/platform/preferences.ts', 'src/platform/librarySnapshots.ts']) {
+    const [report] = await lint.lintText(probe, { filePath })
+    const adapter = ['src/platform/preferences.ts', 'src/platform/librarySnapshots.ts'].includes(filePath)
+    const blocked = report.messages.filter(m => m.ruleId?.startsWith('no-restricted-')).map(m => m.line)
+    assert.deepEqual(blocked, adapter ? [4] : [1, 2, 4], filePath)
+  }
+})
+
 test('only the startup profilers can write production console logs', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const [filePath, allowed] of [

@@ -12,7 +12,7 @@ export const SNAPSHOT_LIMIT_MIB = snapshotLimits.maxBytes / (1024 * 1024)
 type SaveFailure = 'backup-failed' | 'storage-failed'
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-type SnapshotFiles = Pick<NonNullable<Window['lexicon']>,
+type SnapshotFiles = Pick<NonNullable<ReturnType<typeof getDesktopBridge>>,
   'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport'>
 
 export interface LibraryBootstrap {

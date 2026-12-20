@@ -61,10 +61,15 @@ function assertGuardedHandler(handler: ts.Node, label: string) {
   return handler
 }
 
+test('the renderer has no ambient desktop capability', () => {
+  const ambient: 'lexicon' extends keyof Window ? true : false = false
+  assert.equal(ambient, false)
+})
+
 test('the sandboxed bridge exposes the declared methods through registered, guarded channels', () => {
   const preload = source('electron/preload.cjs')
-  const declarations = source('src/desktop.d.ts')
-  const window = declarations.statements.find(ts.isInterfaceDeclaration)
+  const declarations = source('src/platform/desktop.ts')
+  const window = declarations.statements.filter(ts.isInterfaceDeclaration).find(node => node.name.text === 'DesktopWindow')
   const bridge = window?.members.find(member => member.name?.getText() === 'lexicon')
   assert.ok(bridge && ts.isPropertySignature(bridge) && bridge.type && ts.isTypeLiteralNode(bridge.type))
   const signature = new Map(bridge.type.members.map(member => {

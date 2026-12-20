@@ -20,14 +20,16 @@ export function editDistance(a: string, b: string): number {
   // Optimal string alignment only reads the two preceding rows.
   if (n > m) return editDistance(b, a)
   let older = new Uint32Array(n + 1)
-  let previous = Uint32Array.from({ length: n + 1 }, (_, j) => j)
+  let previous = new Uint32Array(n + 1)
+  for (let j = 1; j <= n; j++) previous[j] = j
   let current = new Uint32Array(n + 1)
   for (let i = 1; i <= m; i++) {
     current[0] = i
+    const unit = a.charCodeAt(i - 1)
     for (let j = 1; j <= n; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      const cost = unit === b.charCodeAt(j - 1) ? 0 : 1
       current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+      if (i > 1 && j > 1 && unit === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === b.charCodeAt(j - 1)) {
         current[j] = Math.min(current[j], older[j - 2] + 1)
       }
     }
@@ -47,8 +49,9 @@ function longestCommonSubstring(a: string, b: string): number {
   const lengths = new Uint32Array(n + 1)
   let best = 0
   for (let i = 1; i <= m; i++) {
+    const unit = a.charCodeAt(i - 1)
     for (let j = n; j >= 1; j--) {
-      lengths[j] = a[i - 1] === b[j - 1] ? lengths[j - 1] + 1 : 0
+      lengths[j] = unit === b.charCodeAt(j - 1) ? lengths[j - 1] + 1 : 0
       if (lengths[j] > best) best = lengths[j]
     }
   }
@@ -108,12 +111,19 @@ function prefixBoost(base: number, sharedStart: number, length: number) {
     : base
 }
 
-function commonUnits(a: string, b: string) {
+// Either sorted suffix can run out of units needed to reach the floor.
+function commonUnits(a: string, b: string, required: number) {
   let i = 0, j = 0, count = 0
   while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { i++; j++; count++ }
-    else if (a[i] < b[j]) i++
-    else j++
+    const left = a.charCodeAt(i), right = b.charCodeAt(j)
+    if (left === right) { i++; j++; count++ }
+    else if (left < right) {
+      i++
+      if (count + a.length - i < required) return 0
+    } else {
+      j++
+      if (count + b.length - j < required) return 0
+    }
   }
   return count
 }
@@ -123,30 +133,33 @@ export function similarityScore(left: Spelling, right: Spelling, minimum = 0): n
   if (equalSpellingOrSound(left, right)) return 1
   const a = left.text, b = right.text
   const maxLen = Math.max(a.length, b.length)
-  if (minimum > 0) {
-    // Every matching run and each edge fit inside the common multiset. Each edit can
-    // supply at most one absent unit. Apply the same prefix boost to this upper bound.
-    const shorter = Math.min(a.length, b.length)
-    if (prefixBoost(shorter / maxLen, shorter, maxLen) + Number.EPSILON < minimum) return 0
-    if (left.ordered !== undefined && right.ordered !== undefined) {
-      const common = commonUnits(left.ordered, right.ordered)
-      if (prefixBoost(common / maxLen, common, maxLen) + Number.EPSILON < minimum) return 0
-    }
-  }
-  const levSim = 1 - editDistance(a, b) / maxLen
-  const lcsRatio = longestCommonSubstring(a, b) / maxLen
   const prefix = commonPrefix(a, b)
-  const edge = (prefix + commonSuffix(a, b)) / (2 * maxLen)
-
-  // Edit similarity sets the floor ("one letter off" in a 5-letter word is
-  // already 0.8); shared runs & shared edges push look-alikes higher.
-  const blend = 0.62 * levSim + 0.23 * lcsRatio + 0.15 * edge
   // Compare substantial shared beginnings, allowing a single extra letter
   // after the first two characters (e.g. leth- and leath-).
   const sharedStart = prefix < 2 ? prefix : prefix + Math.max(
     commonPrefix(a, b, prefix + 1, prefix),
     commonPrefix(a, b, prefix, prefix + 1),
   )
+  if (minimum > 0) {
+    // Every matching run and each edge fit inside the common multiset. Each edit can
+    // supply at most one absent unit. Apply the same prefix boost to this upper bound.
+    const shorter = Math.min(a.length, b.length)
+    if (prefixBoost(shorter / maxLen, sharedStart, maxLen) + Number.EPSILON < minimum) return 0
+    if (left.ordered !== undefined && right.ordered !== undefined) {
+      // Without a shared start no boost is possible. Leave room for rounding
+      // both the original score and the conversion from ratio to units.
+      const required = sharedStart ? 0 : (minimum - 2 * Number.EPSILON) * maxLen
+      const common = commonUnits(left.ordered, right.ordered, required)
+      if (prefixBoost(common / maxLen, sharedStart, maxLen) + Number.EPSILON < minimum) return 0
+    }
+  }
+  const levSim = 1 - editDistance(a, b) / maxLen
+  const lcsRatio = longestCommonSubstring(a, b) / maxLen
+  const edge = (prefix + commonSuffix(a, b)) / (2 * maxLen)
+
+  // Edit similarity sets the floor ("one letter off" in a 5-letter word is
+  // already 0.8); shared runs & shared edges push look-alikes higher.
+  const blend = 0.62 * levSim + 0.23 * lcsRatio + 0.15 * edge
   const score = Math.max(prefixBoost(levSim, sharedStart, maxLen), blend)
   return score >= minimum ? score : 0
 }

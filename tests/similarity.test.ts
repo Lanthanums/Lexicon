@@ -24,6 +24,24 @@ test('pruning preserves every qualifying exact score including repeats and the s
   }
 })
 
+test('thresholds include exact UTF-16, transposition and prefix scores from the original ranking', () => {
+  for (const [first, second, expected] of [
+    ['lethal', 'leather', 0.7183673469387755],
+    ['cat', 'bat', 0.6666666666666667],
+    ['aaaxb', 'xaaaa', 0.4],
+    ['coo-op', 'ocoo-p', 0.6666666666666667],
+    ['x🐈', 'a🐈', 0.6666666666666667],
+    ['BA', 'ba', 0],
+  ] as const) {
+    const a = prepareSpelling({ text: first })
+    const b = prepareSpelling({ text: second })
+    assert.equal(similarityScore(a, b), expected)
+    assert.equal(similarityScore(a, b, expected), expected)
+    assert.equal(similarityScore(b, a, expected), expected)
+    assert.equal(similarityScore(a, b, expected + Number.EPSILON), 0)
+  }
+})
+
 test('legacy long spelling limits are specific to auto-grouping and exempt identical spellings and sound', () => {
   const a = prepareSpelling({ text: 'a'.repeat(257) })
   const b = prepareSpelling({ text: 'a'.repeat(256) + 'b' })

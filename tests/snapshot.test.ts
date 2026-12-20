@@ -132,6 +132,34 @@ test('desktop store keeps first daily and separate recovery files across restart
   assert.equal(await reopened.load(), last)
 })
 
+test('recovery reads observe the queued save or rollback before them, including after an error', async t => {
+  const profile = await mkdtemp(join(tmpdir(), 'lexicon-recovery-queue-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  let timestamp = 1000
+  t.mock.method(Date, 'now', () => ++timestamp)
+  const raw = (note: string) => JSON.stringify({ words: {}, groups: {}, note })
+  for (const previous of [null, raw('previous')]) {
+    const store = createSnapshotStore(profile)
+    if (previous) await store.finishBeforeImport({ ticket: await store.saveBeforeImport(previous), keep: true })
+    const [ticket, present, saved] = await Promise.all([
+      store.saveBeforeImport(raw('staged')), store.hasBeforeImport(), store.loadBeforeImport(),
+    ])
+    assert.equal(present, true)
+    assert.equal(saved, raw('staged'))
+
+    const [prior, , restored, exists] = await Promise.all([
+      store.loadBeforeImport(), store.finishBeforeImport({ ticket, keep: false }),
+      store.loadBeforeImport(), store.hasBeforeImport(),
+    ])
+    assert.equal(prior, raw('staged'))
+    assert.equal(restored, previous)
+    assert.equal(exists, !!previous)
+    const invalid = assert.rejects(store.finishBeforeImport({ ticket, keep: true }), /失效/)
+    assert.equal(await store.loadBeforeImport(), previous)
+    await invalid
+  }
+})
+
 test('a reloading renderer sees the newest queued desktop save even without a browser mirror', async t => {
   const profile = await mkdtemp(join(tmpdir(), 'lexicon-reload-'))
   t.after(() => rm(profile, { recursive: true, force: true }))

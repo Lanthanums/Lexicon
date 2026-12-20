@@ -88,12 +88,14 @@ function createSnapshotStore(profile) {
   const latest = path.join(directory, 'latest.json')
   const recovery = path.join(directory, 'before-import-latest.json')
   let latestWrite = Promise.resolve()
-  let recoveryWrites = Promise.resolve()
+  let recoveryQueue = Promise.resolve()
   let pendingRecovery
 
+  // Keep incoming reads in order with staging and rollback. The queue retains neither
+  // a returned file nor a rejection that could block the next operation.
   function enqueueRecovery(operation) {
-    const result = recoveryWrites.then(operation)
-    recoveryWrites = result.then(() => {}, () => {})
+    const result = recoveryQueue.then(operation)
+    recoveryQueue = result.then(() => {}, () => {})
     return result
   }
 
@@ -151,13 +153,13 @@ function createSnapshotStore(profile) {
     save,
     saveBeforeImport: raw => enqueueRecovery(() => saveBeforeImport(raw)),
     finishBeforeImport: request => enqueueRecovery(() => finishBeforeImport(request)),
-    settled: () => Promise.all([latestWrite, recoveryWrites]),
+    settled: () => Promise.all([latestWrite, recoveryQueue]),
     // A renderer reload can overtake its own exit save, especially when the mirror is full.
     load: () => latestWrite.then(() => readOptional(latest, 'utf8')),
-    loadBeforeImport: () => readOptional(recovery, 'utf8'),
-    async hasBeforeImport() {
+    loadBeforeImport: () => enqueueRecovery(() => readOptional(recovery, 'utf8')),
+    hasBeforeImport: () => enqueueRecovery(async () => {
       try { await fs.access(recovery); return true } catch { return false }
-    },
+    }),
   }
 }
 

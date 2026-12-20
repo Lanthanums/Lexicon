@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { EntryReviewTask, EntryReviewAnswer } from '@/lib/batchEntry'
+import type { EntryPrompt } from './entrySession'
 
 interface EntryReviewProps {
-  task: (EntryReviewTask & { step: number }) | null
+  task: EntryPrompt | null
   busy: boolean
   progress: string
-  onAnswer: (answer: EntryReviewAnswer) => void
+  onAnswered: () => void
   onCancel: () => void
   onCloseAutoFocus?: () => void
 }
@@ -52,7 +53,7 @@ function GroupCandidates({ task, choice, onSelect, onConfirm }: {
 
 function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
   task: EntryReviewTask; busy: boolean; progress: string
-  onAnswer: EntryReviewProps['onAnswer']; onCancel: () => void
+  onAnswer: (answer: EntryReviewAnswer) => void; onCancel: () => void
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const fields = useRef<HTMLDivElement>(null)
@@ -116,14 +117,15 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
   </>
 }
 
-export default function EntryReview({ task, busy, progress, onAnswer, onCancel, onCloseAutoFocus }: EntryReviewProps) {
+export default function EntryReview({ task, busy, progress, onAnswered, onCancel, onCloseAutoFocus }: EntryReviewProps) {
   return <Dialog open={task !== null} onOpenChange={open => { if (!open) onCancel() }}>
     <DialogContent className="entry-review-dialog flex max-h-[85svh] flex-col gap-6 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
       onOpenAutoFocus={event => event.preventDefault()}
       onInteractOutside={event => event.preventDefault()}
       onCloseAutoFocus={onCloseAutoFocus ? event => { event.preventDefault(); onCloseAutoFocus() } : undefined}>
       {task && <ReviewStep key={task.step}
-        task={task} busy={busy} progress={progress} onAnswer={onAnswer} onCancel={onCancel} />}
+        task={task} busy={busy} progress={progress} onCancel={onCancel}
+        onAnswer={answer => { if (task.answer(answer)) onAnswered() }} />}
     </DialogContent>
   </Dialog>
 }

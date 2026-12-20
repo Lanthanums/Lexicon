@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { CircleMinus, Trash2 } from '@/components/ui/icons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { WordSnapshot } from '@/types'
-import { useManagementConfirmation, type ManagementUndo } from './managementFeedback'
+import { memberRemoval, useManagementConfirmation, type ManagementUndo } from './managementFeedback'
 import MasteryControl from './MasteryControl'
 
 /** A field edit in a different row must not rebuild both popovers for every member. */
@@ -25,21 +25,25 @@ export default memo(function MemberActions({
   onDelete: (word: WordSnapshot) => ManagementUndo
 }) {
   const [menu, setMenu] = useState<'closed' | 'choose' | 'remove' | 'delete'>('closed')
-  const pending = menu === 'remove' || menu === 'delete' ? menu : null
+  const pending = menu === 'remove'
+    ? {
+        ...memberRemoval(groupLabel, word.text),
+        description: '只解除这一个词与本组的关系；单词、笔记和学习记录都会保留。可在提示中撤销。',
+        apply: onRemove,
+      }
+    : menu === 'delete'
+      ? {
+          title: `删除「${word.text}」？`,
+          successMessage: `已删除「${word.text}」`,
+          confirmText: '删除单词',
+          description: '单词、笔记、学习记录和它在所有关系组中的成员身份都会被删除。可在提示中撤销。',
+          apply: onDelete,
+        }
+      : null
   const confirm = useManagementConfirmation(!!pending, () => setMenu('closed'))
-  const removeTitle = `从${groupLabel}移出「${word.text}」？`
-  const deleteTitle = `删除「${word.text}」？`
-  const title = pending === 'delete' ? deleteTitle : removeTitle
-  const description =
-    pending === 'delete'
-      ? '单词、笔记、学习记录和它在所有关系组中的成员身份都会被删除。可在提示中撤销。'
-      : '只解除这一个词与本组的关系；单词、笔记和学习记录都会保留。可在提示中撤销。'
 
   function finish() {
-    if (!pending) return
-    const remove = pending === 'remove'
-    const message = remove ? `已从${groupLabel}移出「${word.text}」` : `已删除「${word.text}」`
-    confirm(message, () => (remove ? onRemove(word) : onDelete(word)))
+    if (pending) confirm(pending.successMessage, () => pending.apply(word))
   }
 
   return (
@@ -66,8 +70,8 @@ export default memo(function MemberActions({
           <PopoverContent align="end" className="member-menu w-72">
             {pending ? (
               <div className="p-3">
-                <p className="break-words text-sm font-medium">{title}</p>
-                <p className="mt-2 text-sm leading-5 text-muted-foreground">{description}</p>
+                <p className="break-words text-sm font-medium">{pending.title}</p>
+                <p className="mt-2 text-sm leading-5 text-muted-foreground">{pending.description}</p>
                 <div className="mt-5 flex justify-end gap-3">
                   <Button
                     type="button"
@@ -78,7 +82,7 @@ export default memo(function MemberActions({
                     取消
                   </Button>
                   <Button type="button" size="sm" variant="destructive" onClick={finish}>
-                    {pending === 'remove' ? '移出本组' : '删除单词'}
+                    {pending.confirmText}
                   </Button>
                 </div>
               </div>

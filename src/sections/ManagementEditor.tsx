@@ -21,7 +21,7 @@ import { memberWords, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
 import WordFields from './WordFields'
-import { useManagementConfirmation, useDraftUndo, type ManagementUndo } from './managementFeedback'
+import { memberRemoval, useManagementConfirmation, useDraftUndo, type ManagementUndo } from './managementFeedback'
 import {
   Dialog,
   DialogContent,
@@ -79,9 +79,12 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const { initial } = draft
   const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } =
     inspectManagementDraft(state, draft)
-  const anchorWord = target.kind === 'isolated' ? state.words[target.id] : undefined
+  const anchorId = target.kind === 'isolated' ? target.id : undefined
+  const anchorWord = anchorId ? state.words[anchorId] : undefined
+  // The member list needs a word to edit. A picker may uncheck its last unsaved selection.
+  const requiredId = draft.ids.length === 1 ? draft.ids[0] : anchorId
   const [picking, setPicking] = useState(() => !target.id)
-  const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? (target.kind==='isolated'?target.id:null))
+  const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? anchorId ?? null)
   const [discardOpen, setDiscardOpen] = useState(false)
   const addSearch = useRef<HTMLInputElement>(null)
   const memberSection = useRef<HTMLElement>(null)
@@ -184,16 +187,15 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
 
   const deleteWord = useCallback((word: WordSnapshot): (() => void) | void => {
     const index = draft.ids.indexOf(word.id)
-    const closing = (target.kind === 'isolated' && target.id === word.id) || draft.ids.length <= 1
     const undo = deleteManaged('word', word.id)
-    if (closing) {
+    if (word.id === requiredId) {
       onClose()
       return undo
     }
     setDraft(current => removeDraftMember(current, word.id, 'delete'))
     setAnnounce(`已删除「${word.text}」，可在提示中撤销。`)
     return () => { if (undo() === 'restored') restoreLocalMember(word.id, index) }
-  }, [draft.ids, target, deleteManaged, onClose, restoreLocalMember, setDraft, setAnnounce])
+  }, [draft.ids, requiredId, deleteManaged, onClose, restoreLocalMember, setDraft, setAnnounce])
 
   function dissolve(): (() => void) | void {
     const kind = target.kind
@@ -224,7 +226,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }
 
   function chip(word: WordSnapshot) {
-    const anchor = target.kind === 'isolated' && target.id === word.id
     const persisted = persistedIds.has(word.id)
     const remove = () => {
       const undo = removeMember(word)
@@ -237,9 +238,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       <button type="button" className="font-word truncate" data-hint-overflow="" data-hint={word.text} aria-label={`编辑「${word.text}」`}
         onClick={() => inspectMember(word.id)}
         onKeyDown={event => order.onKeyDown(event, word.id)}>{word.text}</button>
-      {!anchor && !(persisted && draft.ids.length === 1) && (persisted
-        ? <ConfirmManagement title={`从${groupLabel}移出「${word.text}」？`} description="保留单词与学习记录。"
-            successMessage={`已从${groupLabel}移出「${word.text}」`} confirmText="移出本组" onConfirm={remove}>{close}</ConfirmManagement>
+      {word.id !== (persisted ? requiredId : anchorId) && (persisted
+        ? <ConfirmManagement {...memberRemoval(groupLabel, word.text)} description="保留单词与学习记录。"
+            onConfirm={remove}>{close}</ConfirmManagement>
         : close)}
     </span>
   }
@@ -325,20 +326,17 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                 editor={{ expandedId, fields, toggle(id) {
                   setExpandedId(current => current === id ? null : id)
                 } }}
-                actions={(word, level) => {
-                  const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
-                  return (
-                    <MemberActions
-                      word={word}
-                      groupLabel={groupLabel}
-                      canRemove={canRemove}
-                      onRemove={removeMember}
-                      onDelete={deleteWord}
-                      level={level}
-                      onRate={rateMember}
-                    />
-                  )
-                }}
+                actions={(word, level) => (
+                  <MemberActions
+                    word={word}
+                    groupLabel={groupLabel}
+                    canRemove={word.id !== requiredId}
+                    onRemove={removeMember}
+                    onDelete={deleteWord}
+                    level={level}
+                    onRate={rateMember}
+                  />
+                )}
               />
             )}
           </section>

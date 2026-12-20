@@ -94,6 +94,32 @@ console.log('A membership undo restores focus only in the editor that removed th
 
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin)
+  const button = name => dialog.getByRole('button', { name, exact: true })
+  const popover = page.locator('[data-slot=popover-content]')
+  const title = '从「形近组 · adapt / adept / adopt」移出「adapt」？'
+  await button('添加成员').click()
+  await button('移出「adapt」').click()
+  await popover.getByText(title, { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await button('管理成员').click()
+  await button('管理「adapt」的成员操作').click()
+  await popover.getByRole('button', { name: /^移出本组/ }).click()
+  await popover.getByText(title, { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await button('取消').click()
+  await page.getByRole('button', { name: '编辑 adage', exact: true }).click()
+  await button('添加成员').click()
+  await button('添加 adapt').click()
+  assert.equal(await button('移出「adage」').count(), 0)
+  await button('移出「adapt」').waitFor()
+  await button('管理成员').click()
+  await button('管理「adage」的成员操作').click()
+  assert.equal(await popover.getByRole('button', { name: /^移出本组/ }).isDisabled(), true)
+}, { pageOptions: { reducedMotion: 'reduce' } })
+console.log('Both member views identify the same removal and protect the isolated word that started a group.')
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
   const name = dialog.getByLabel('组名', { exact: true })
   const notes = dialog.getByLabel('笔记', { exact: true })
   const submit = dialog.getByRole('button', { name: '保存修改' })

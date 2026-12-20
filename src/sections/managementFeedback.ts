@@ -50,6 +50,11 @@ export function notifyManagementChange(library: AbortSignal, title: string, undo
   })
 }
 
+export function memberRemoval(groupLabel: string, text: string) {
+  const action = `从${groupLabel}移出「${text}」`
+  return { title: `${action}？`, successMessage: `已${action}`, confirmText: '移出本组' }
+}
+
 function reportFailure(error: unknown) {
   toast.error(error instanceof Error ? error.message : '操作未完成')
 }

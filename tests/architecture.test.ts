@@ -23,14 +23,15 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('tsconfig.app.json', JSON.stringify({ include: ['src'], compilerOptions: {
     module: 'esnext', moduleResolution: 'bundler', paths: { '@/*': ['./src/*'] }, resolveJsonModule: true,
   } }))
-  put('package.json', JSON.stringify({
+  const manifest = {
     main: 'electron/main.cjs',
     scripts: { check: 'node scripts/check-architecture.mjs', build: 'node scripts/data.cjs' },
     devDependencies: {
       'reicon-react': '1', postcss: '1', typescript: '1', tsx: '1',
       '@radix-ui/react-dialog': '1', clsx: '1', 'tailwind-merge': '1',
     },
-  }))
+  }
+  put('package.json', JSON.stringify(manifest))
   put('vite.config.ts', "import './scripts/notices'")
   put('scripts/notices.ts', "import 'node:fs/promises'")
   put('scripts/data.cjs', "require('tsx/cjs/api').require('../src/lib/words.ts', __filename)")
@@ -38,7 +39,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('tests/scene.e2e.mjs', "import './fixture.cjs'")
   put('tests/fixture.cjs', "require('../package.json')")
   put('src/components/ui/classNames.ts', "import { clsx } from 'clsx'; import { twMerge } from 'tailwind-merge'")
-  put('src/components/ui/dialog.tsx', "import '@radix-ui/react-dialog'; import './classNames'")
+  put('src/components/ui/icons.tsx', "import Check from 'reicon-react/icons/Check'")
+  put('src/components/ui/dialog.tsx', "import '@radix-ui/react-dialog'; import './classNames'; import './icons'")
   put('src/main.tsx', `import './base.css'; import('./components/ui/dialog'); import('@/pages/Home')
     const pin = <path fill="url(#abc)" style={{ border: '1px solid hsl(var(--border))' }} />
     const url = { href: '#abcdef' }`)
@@ -72,6 +74,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(graph.packageImports['@radix-ui/react-dialog'], ['src/components/ui/dialog.tsx'])
   assert.deepEqual(graph.packageImports.clsx, ['src/components/ui/classNames.ts'])
   assert.ok(!graph.external.includes('tsx'))
+  put('package.json', JSON.stringify({ ...manifest, dependencies: { '@radix-ui/react-slot': '1' } }))
   put('tests/probe.test.ts', "import '../src/lib/dead'")
   put('src/lib/dead.ts', "export const dead = 42")
   put('src/lib/missed.js', "export const bypass = true")
@@ -103,6 +106,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.equal(bad.status, 1)
   const failures = JSON.parse(bad.stdout).failures.join('\n')
   for (const message of [
+    'Unused UI dependency: @radix-ui/react-slot',
     'Unreachable module: src/lib/dead.ts', 'src/lib/missed.js is outside tsconfig.app.json',
     'Unreachable module: tests/orphan.cjs', 'Dependency cycle: scripts/extra.ts',
     'scripts/more.ts may not depend on tests/fixture.cjs', 'scripts/extra.ts cannot import undeclared',

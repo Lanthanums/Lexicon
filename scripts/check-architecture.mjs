@@ -239,6 +239,9 @@ function checkRoots(roots, sources) {
 }
 checkRoots(entries, application)
 checkRoots(developmentEntries, development)
+for (const pkg of packages) {
+  if (uiPackage.test(pkg) && !importers.has(pkg)) failures.push(`Unused UI dependency: ${pkg}`)
+}
 for (const file of unreachable) failures.push(`Unreachable module: ${file}`)
 for (const file of graph.keys()) walk(file) // Also detect cycles isolated from the entries.
 

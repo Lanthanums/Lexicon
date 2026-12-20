@@ -20,7 +20,7 @@ export default function QuickMenu({ onSettings, onGuide }: {
   onSettings: (section: SettingsSection) => void
   onGuide: () => void
 }) {
-  const { appearance } = useSyncExternalStore(subscribeAppearance, getAppearance)
+  const appearance = useSyncExternalStore(subscribeAppearance, getAppearance)
   const [open, setOpen] = useState(false)
   const [branch, setBranch] = useState(-1)
   const host = useRef<HTMLDivElement>(null)

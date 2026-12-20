@@ -330,13 +330,42 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.getByRole('button', { name: '退出教学' }).count(), 0)
   assert.equal(await page.getByRole('button', { name: /^跟随系统 / }).getAttribute('aria-pressed'), 'true')
   await page.getByRole('button', { name: /^浅色 / }).click()
-  await page.getByText('外观设置未保存，请检查设备存储', { exact: true }).waitFor()
+  await page.locator('[data-sonner-theme=dark]').getByText('外观设置未保存，请检查设备存储', { exact: true }).waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.classList.contains('dark')))
   await page.getByRole('button', { name: '互动使用教学' }).click()
   await page.getByRole('button', { name: '退出教学' }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
 }, { firstRun: true, pageOptions: { colorScheme: 'dark' } })
 console.log('Blocked optional preferences preserve system appearance and manual guide access.')
+
+await withBrowser(async (page, origin) => {
+  await page.goto(origin)
+  await page.getByRole('button', { name: '设置与备份' }).click()
+  const selected = page.getByRole('group', { name: '主题模式' }).locator('[aria-pressed=true]')
+  async function check(label, scheme) {
+    await page.waitForFunction(expected => document.documentElement.style.colorScheme === expected, scheme)
+    await selected.filter({ hasText: label }).waitFor()
+    assert.equal(await selected.innerText(), label)
+    assert.equal(await page.locator('html').evaluate(node => node.classList.contains('dark')), scheme === 'dark')
+  }
+  await check('跟随系统', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await check('跟随系统', 'dark')
+  await page.getByRole('button', { name: /^浅色 / }).click()
+  await check('浅色', 'light')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await check('浅色', 'light')
+  // A second document in the same origin delivers a real storage event.
+  await page.evaluate(() => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    frame.contentWindow.localStorage.removeItem('lexicon-appearance')
+    frame.remove()
+  })
+  await check('跟随系统', 'dark')
+}, { pageOptions: { colorScheme: 'light' } })
+console.log('An explicit preference survives OS changes. Removing it restores system appearance across documents.')
 
 await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(5000)

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { Toaster as Sonner } from 'sonner'
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, X } from '@/components/ui/icons'
-import { getAppearance, subscribeAppearance } from '@/platform/preferences'
+import { getResolvedAppearance, subscribeAppearance } from '@/platform/preferences'
 import './notifications.css'
 
 export function Toaster() {
-  const { resolved } = useSyncExternalStore(subscribeAppearance, getAppearance)
+  const resolved = useSyncExternalStore(subscribeAppearance, getResolvedAppearance)
   return (
     <Sonner
       theme={resolved}

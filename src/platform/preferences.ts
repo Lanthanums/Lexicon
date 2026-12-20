@@ -16,16 +16,9 @@ export const APPEARANCES = Object.freeze(Object.keys(backgrounds) as Appearance[
 const APPEARANCE_KEY = 'lexicon-appearance'
 const EVENT = 'lexicon-appearance-change'
 const media = window.matchMedia('(prefers-color-scheme: dark)')
-const selections = {
-  light: { appearance: 'light', resolved: 'light' },
-  dark: { appearance: 'dark', resolved: 'dark' },
-  system: {
-    light: { appearance: 'system', resolved: 'light' },
-    dark: { appearance: 'system', resolved: 'dark' },
-  },
-} as const
 
-function preference(): Appearance {
+// Selection drives the controls. A change in system colors can affect the theme alone.
+export function getAppearance(): Appearance {
   try {
     const value = localStorage.getItem(APPEARANCE_KEY)
     return APPEARANCES.find(mode => mode === value) ?? 'system'
@@ -33,13 +26,14 @@ function preference(): Appearance {
   return 'system'
 }
 
-export function getAppearance() {
-  const selected = preference()
-  return selected === 'system' ? selections.system[media.matches ? 'dark' : 'light'] : selections[selected]
+export function getResolvedAppearance(selected = getAppearance()) {
+  if (selected !== 'system') return selected
+  return media.matches ? 'dark' : 'light'
 }
 
 function applyAppearance() {
-  const { appearance, resolved } = getAppearance()
+  const appearance = getAppearance()
+  const resolved = getResolvedAppearance(appearance)
   document.documentElement.classList.toggle('dark', resolved === 'dark')
   document.documentElement.style.colorScheme = resolved
   void getDesktopBridge()?.setTheme(appearance).catch(() => { /* CSS remains usable. */ })

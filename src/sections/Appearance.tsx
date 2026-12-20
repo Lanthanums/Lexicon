@@ -5,7 +5,7 @@ import { getAppearance, setAppearance, subscribeAppearance } from '@/platform/pr
 import { APPEARANCE_CHOICES } from './navigation'
 
 export default function Appearance() {
-  const { appearance } = useSyncExternalStore(subscribeAppearance, getAppearance)
+  const appearance = useSyncExternalStore(subscribeAppearance, getAppearance)
   return <section className="settings-card settings-row" aria-labelledby="appearance-title">
     <h3 id="appearance-title" className="settings-title"><Sun />外观</h3>
     <div role="group" aria-label="主题模式" className="settings-control segment">

@@ -29,4 +29,6 @@ const appearanceLabels = {
   light: { label: '浅色', description: '固定浅色外观', icon: Sun },
   dark: { label: '深色', description: '固定深色外观', icon: Moon },
 }
-export const APPEARANCE_CHOICES = APPEARANCES.map(value => ({ value, ...appearanceLabels[value] }))
+export const APPEARANCE_CHOICES = Object.freeze(
+  APPEARANCES.map(value => Object.freeze({ value, ...appearanceLabels[value] })),
+)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activityHistory, reviewedDates, reviewCounts } from '../src/lib/studyHistory'
+import { activityHistory, reviewCounts, studyMonth } from '../src/lib/studyHistory'
 import { dayKey, localDayStart } from '../src/lib/localCalendar'
 import { DAY } from '../src/lib/memorySchedule'
 
@@ -27,12 +27,18 @@ test('today separates due, unstudied and ahead-of-schedule words using the quiz 
 })
 
 test('a legacy review marks the calendar but does not synthesize activity or double count actual reviews', () => {
-  const dates = reviewedDates(activity, {
+  const stats = {
     a: { ...stat, lastSeen: localDayStart(today, -1) },
     b: { ...stat, lastSeen: today },
     c: stat,
-  })
-  assert.deepEqual(dates, new Set(['2024-02-28', '2024-02-29', '2024-03-01', '2024-03-02']))
+  }
+  const { days: february, firstColumn } = studyMonth('2024-02-29', activity, stats)
+  assert.equal(firstColumn, 4)
+  assert.equal(february.length, 29)
+  assert.equal(february.find(d => d.current)?.day, 29)
+  assert.deepEqual(february.filter(d => d.reviewed).map(d => d.key), ['2024-02-28', '2024-02-29'])
+  const march = studyMonth('2024-03-01', activity, stats)
+  assert.deepEqual(march.days.filter(d => d.reviewed).map(d => d.key), ['2024-03-01', '2024-03-02'])
   const { days, totalAdded, totalReviewed, activeDays } = activityHistory(activity, dayKey(new Date(today)), 14)
   assert.deepEqual([days.length, days[0].key], [14, '2024-02-17'])
   assert.deepEqual(days.at(-2), { key: '2024-02-29', label: '2/29', added: 0, reviewed: 0 })
@@ -53,4 +59,18 @@ test('calendar offsets include every local date across a change in year or UTC o
     assert.equal(new Set(days.map(d => d.key)).size, 14)
     assert.deepEqual([days[0].key, days.at(-2)?.key, days.at(-1)?.key], [start, end, today])
   }
+})
+
+test('calendar defers review marks until history is ready and excludes adjacent months', () => {
+  const pending = studyMonth('2024-03-01', activity)
+  assert.equal(pending.days[0].added, true)
+  assert.ok(pending.days.every(day => !day.reviewed))
+  const { days, year, month, firstColumn } = studyMonth('2024-12-20', {}, {
+    before: { ...stat, lastSeen: new Date(2024, 11, 1).getTime() - 1 },
+    start: { ...stat, lastSeen: new Date(2024, 11, 1).getTime() },
+    end: { ...stat, lastSeen: new Date(2025, 0, 1).getTime() - 1 },
+    next: { ...stat, lastSeen: new Date(2025, 0, 2).getTime() },
+  })
+  assert.deepEqual([year, month, firstColumn], [2024, 12, 7])
+  assert.deepEqual(days.filter(d => d.reviewed).map(d => d.day), [1, 31])
 })

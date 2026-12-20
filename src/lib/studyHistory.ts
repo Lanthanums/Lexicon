@@ -1,5 +1,5 @@
 import type { LibrarySnapshot } from '../types'
-import { dayKey, localDayStart } from './localCalendar'
+import { dayKey, localDayStart, localNoon } from './localCalendar'
 import { reviewTier } from './memorySchedule'
 
 type Activity = LibrarySnapshot['activity']
@@ -15,18 +15,37 @@ export function reviewCounts(words: readonly { id: string }[], stats: Stats, now
   return { unstudied, due }
 }
 
-/** Older libraries can have review dates without activity counters. Mark the calendar without inventing counts. */
-export function reviewedDates(activity: Activity, stats: Stats) {
-  const dates = new Set<string>()
-  for (const [key, day] of Object.entries(activity)) if (day.reviewed) dates.add(key)
-  for (const stat of Object.values(stats)) if (stat.lastSeen) dates.add(dayKey(new Date(stat.lastSeen)))
-  return dates
+/** Monday-first month. Older review dates can mark the calendar but never add to the activity totals. */
+export function studyMonth(today: string, activity: Activity, stats?: Stats) {
+  const date = localNoon(today)
+  const year = date.getFullYear()
+  const month = date.getMonth()
+  const first = new Date(year, month, 1)
+  const start = first.getTime()
+  const end = new Date(year, month + 1, 1).getTime()
+  const legacyDays = new Set<number>()
+  if (stats) {
+    for (const { lastSeen } of Object.values(stats)) {
+      if (lastSeen && lastSeen >= start && lastSeen < end) legacyDays.add(new Date(lastSeen).getDate())
+    }
+  }
+
+  const length = new Date(year, month + 1, 0).getDate()
+  const days = Array.from({ length }, (_, index) => {
+    const day = index + 1
+    const local = new Date(year, month, day)
+    const key = dayKey(local)
+    const recorded = activity[key]
+    const reviewed = !!stats && (!!recorded?.reviewed || legacyDays.has(local.getDate()))
+    return { key, day, current: day === date.getDate(), added: !!recorded?.added, reviewed }
+  })
+  return { year, month: month + 1, firstColumn: ((first.getDay() + 6) % 7) + 1, days }
 }
 
 export const ACTIVITY_RANGES = [14, 30] as const
 
 export function activityHistory(activity: Activity, today: string, range: (typeof ACTIVITY_RANGES)[number]) {
-  const anchor = new Date(today + 'T12:00:00').getTime()
+  const anchor = localNoon(today).getTime()
   let totalAdded = 0, totalReviewed = 0, activeDays = 0
   const days = Array.from({ length: range }, (_, index) => {
     const offset = index + 1 - range

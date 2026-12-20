@@ -9,7 +9,7 @@ import { useLearningTime } from '@/hooks/useLearningTime'
 import { dailyDefinitions } from '@/lib/dailySelection'
 import { findEntryWord } from '@/lib/entryText'
 import { dayKey } from '@/lib/localCalendar'
-import { reviewCounts, reviewedDates } from '@/lib/studyHistory'
+import { reviewCounts, studyMonth } from '@/lib/studyHistory'
 import { useDailyWord } from './useDailyWord'
 import { Button } from '@/components/ui/button'
 
@@ -200,14 +200,13 @@ export default function Welcome({
   const { state, librarySignal } = useLibrary()
   const locate = (id: string) => onLocateWord({ id, owner: librarySignal })
   const time = useLearningTime()
-  const now = new Date(time)
-  const today = dayKey(now)
+  const today = dayKey(new Date(time))
   const daily = useDailyWord(today)
   const words = useMemo(() => Object.values(state.words), [state.words])
   // Home stays mounted for drafts. Avoid scanning the library while the user is working on another tab.
-  const reviewedDays = useMemo(
-    () => (active && historyReady ? reviewedDates(state.activity, state.stats) : undefined),
-    [active, historyReady, state.activity, state.stats],
+  const calendar = useMemo(
+    () => (active ? studyMonth(today, state.activity, historyReady ? state.stats : undefined) : undefined),
+    [active, historyReady, today, state.activity, state.stats],
   )
   const counts = useMemo(
     () => (active ? reviewCounts(words, state.stats, time) : undefined),
@@ -218,10 +217,10 @@ export default function Welcome({
     <div className="today-grid" data-empty={!daily.word || undefined}>
       <DailyCard daily={daily} words={words} active={active} locate={locate} />
 
-      {active && (
+      {calendar && (
         <section aria-label="学习日历" className="calendar">
           <h2>
-            {now.getFullYear()} 年 {now.getMonth() + 1} 月
+            {calendar.year} 年 {calendar.month} 月
           </h2>
           <div className="month">
             {Array.from('一二三四五六日', (d) => (
@@ -229,20 +228,16 @@ export default function Welcome({
                 {d}
               </span>
             ))}
-            {Array.from({ length: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() }, (_, i) => {
-              const date = new Date(now.getFullYear(), now.getMonth(), i + 1)
-              const key = dayKey(date)
-              const added = !!state.activity[key]?.added
-              const reviewed = reviewedDays?.has(key)
+            {calendar.days.map(({ day, current, added, reviewed }) => {
               const label = [added && '当天有录入', reviewed && '当天已复习'].filter(Boolean).join(' · ')
               return (
                 <span
-                  key={key}
-                  style={!i ? { gridColumnStart: ((date.getDay() + 6) % 7) + 1 } : undefined}
-                  aria-current={i + 1 === now.getDate() ? 'date' : undefined}
+                  key={day}
+                  style={day === 1 ? { gridColumnStart: calendar.firstColumn } : undefined}
+                  aria-current={current ? 'date' : undefined}
                   data-hint={label}
                 >
-                  {i + 1}
+                  {day}
                   <span className="marks">
                     {added && <i aria-label="当天有录入" />}
                     {reviewed && <i aria-label="当天已复习" />}

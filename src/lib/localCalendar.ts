@@ -5,6 +5,11 @@ export function dayKey(date = new Date()): string {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
+/** A date-only ISO string parses as UTC. Local noon also avoids most midnight clock changes. */
+export function localNoon(day: string) {
+  return new Date(day + 'T12:00:00')
+}
+
 /** Use calendar offsets across daylight saving transitions. Review intervals still use elapsed time. */
 export function localDayStart(timestamp: number, offset = 0) {
   const date = new Date(timestamp)

@@ -58,10 +58,24 @@ async function editAndWaitForMirror(page, edit) {
   return readMirror(page)
 }
 
-/** Negative cases need an observation window beyond the normal save debounce. */
+/** Call after the action or late response has settled. Flush pending edits even if autosave is delayed. */
 async function checkMirrorUnchanged(page, expected) {
-  await page.waitForTimeout(480)
+  await page.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')))
   assert.deepEqual(await readMirror(page), expected)
+}
+
+/** Await each IPC result before testing it. Playwright can treat a pending promise as a truthy predicate. */
+async function waitForDiskSnapshot(page, ready, expected = 'the expected revision') {
+  const deadline = performance.now() + 30000
+  do {
+    const raw = await page.evaluate(() => globalThis.lexicon.loadSnapshot())
+    if (raw) {
+      const state = JSON.parse(raw)
+      if (ready(state, raw)) return state
+    }
+    await new Promise(resolve => setTimeout(resolve, 150))
+  } while (performance.now() < deadline)
+  throw new Error('Disk snapshot did not reach ' + expected)
 }
 
 /** Import a small fixture and wait until its new snapshot is visible in the browser mirror. */
@@ -99,5 +113,5 @@ async function dragMemberAfter(page, grip, target) {
 module.exports = {
   dragMemberAfter,
   checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
-  readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror,
+  readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForDiskSnapshot,
 }

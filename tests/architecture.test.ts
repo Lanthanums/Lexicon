@@ -156,6 +156,21 @@ test('project guides link to live documents, modules and npm commands', () => {
   }
 })
 
+test('browser and desktop waitForFunction checks must evaluate synchronous conditions', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const sample = [
+    'page.waitForFunction(async () => await ready())',
+    'page.waitForFunction(async function () { return await ready() })',
+    'page.waitForFunction(() => document.title === "ready")',
+    'page.evaluate(async () => await ready())',
+  ].join('\n')
+  for (const filePath of ['tests/browser.e2e.mjs', 'tests/backup.e2e.cjs']) {
+    const [report] = await lint.lintText(sample, { filePath })
+    const blocked = report.messages.filter(message => message.ruleId === 'no-restricted-syntax')
+    assert.deepEqual(blocked.map(message => message.line), [1, 2], filePath)
+  }
+})
+
 test('new features and adapters must go through the platform owners for effects', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   const attempts = [

@@ -375,6 +375,8 @@ async function checkEntryAndRetry(input) {
   saved = await readMirror(page)
   await page.evaluate(() => window._releaseDelayedLookup())
   await page.waitForFunction(() => window._delayedLookupReturned)
+  // The mock has returned, but the cancelled pipeline can still be processing the response.
+  await page.waitForTimeout(480)
   await checkMirrorUnchanged(page, saved)
   assert.ok(!Object.values(saved.words).some((w) => ['meandering', 'delayedword'].includes(w.text)))
   assert.equal(await page.getByRole('button', { name: '取消查询', exact: true }).count(), 0)

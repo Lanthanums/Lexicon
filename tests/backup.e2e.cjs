@@ -1,6 +1,6 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const {
-  checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, skipGuide,
+  checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, skipGuide, waitForDiskSnapshot,
 } = require('./pageFixture.cjs')
 const { report, run, launchDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
@@ -130,7 +130,7 @@ run(async () => {
   await page.waitForFunction(enabled =>
     JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.enabled === enabled, !originalSetting)
   const mirror = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
-  await page.waitForFunction(async raw => await window.lexicon.loadSnapshot() === raw, mirror)
+  await waitForDiskSnapshot(page, (_, raw) => raw === mirror)
   const newer = JSON.parse(mirror)
   newer.snapshotAt += 1000
   newer.words.old.gloss = '较新的磁盘副本'
@@ -156,7 +156,7 @@ run(async () => {
 
   // Reverse the fault. A newer browser copy must also survive an inaccessible first read.
   const disk = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
-  await page.waitForFunction(async raw => await window.lexicon.loadSnapshot() === raw, disk)
+  await waitForDiskSnapshot(page, (_, raw) => raw === disk)
   const local = JSON.parse(disk)
   local.snapshotAt += 1000
   local.words.old.gloss = '较新的浏览器副本'
@@ -181,7 +181,6 @@ run(async () => {
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), protectedMirror)
   assert.equal(await fs.readFile(latest, 'utf8'), disk)
   await page.reload()
-  await page.waitForFunction(async () =>
-    JSON.parse(await window.lexicon.loadSnapshot()).words.old.gloss === '较新的浏览器副本')
+  await waitForDiskSnapshot(page, state => state.words.old.gloss === '较新的浏览器副本')
   report.checks.push('A blocked browser mirror is reported, remains intact and wins on a later read')
 })

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { editAndWaitForMirror, importAndWaitForMirror } from './pageFixture.cjs'
+import { checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function downloadJson(page, button, expectedName) {
@@ -702,6 +702,27 @@ await withBrowser(async (page, origin) => {
   assert.deepEqual(await page.evaluate(() => window.writes.map(state => state.learning.enabled)), [!initial])
 })
 console.log('A failed desktop read does not write a fresh library until the user edits it.')
+
+await withBrowser(async (page, origin) => {
+  const start = new Date('2025-04-25T09:00:00Z')
+  await page.clock.install({ time: start })
+  await page.goto(origin)
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
+  await toggle.waitFor()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.snapshotAt > 0)
+  await page.clock.pauseAt(new Date(start.getTime() + 60000))
+  const before = await readMirror(page)
+  await checkMirrorUnchanged(page, before)
+  await toggle.click()
+  assert.deepEqual(await readMirror(page), before)
+  await assert.rejects(checkMirrorUnchanged(page, before), { code: 'ERR_ASSERTION' })
+  const after = await readMirror(page)
+  assert.equal(after.learning.enabled, !before.learning.enabled)
+  assert.ok(after.snapshotAt > before.snapshotAt)
+  await checkMirrorUnchanged(page, after)
+})
+console.log('Exit flush exposes an edit even while the autosave clock is paused.')
 
 await withBrowser(async (page, origin) => {
   await page.clock.setFixedTime(new Date('2025-05-10T11:00:00Z'))

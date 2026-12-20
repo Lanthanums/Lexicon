@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { skipGuide } = require('./pageFixture.cjs')
+const { skipGuide, waitForDiskSnapshot } = require('./pageFixture.cjs')
 const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
@@ -52,15 +52,8 @@ async function importFixture(data) {
   await page.getByText('备份已导入', { exact: true }).last().waitFor({ timeout: 30000 })
 }
 
-async function persisted(count, accept = () => true) {
-  const deadline = Date.now() + 30000
-  while (Date.now() < deadline) {
-    const raw = await page.evaluate(() => window.lexicon.loadSnapshot())
-    const state = raw && JSON.parse(raw)
-    if (state && Object.keys(state.words).length === count && accept(state)) return state
-    await new Promise(resolve => setTimeout(resolve, 150))
-  }
-  throw new Error('Disk snapshot did not reach ' + count + ' words')
+function persisted(count, accept = () => true) {
+  return waitForDiskSnapshot(page, state => Object.keys(state.words).length === count && accept(state), count + ' words')
 }
 
 async function mockDictionary() {

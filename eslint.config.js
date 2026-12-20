@@ -83,6 +83,15 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['tests/**/*.{cjs,mjs}'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.property.name='waitForFunction'] > [async=true]",
+        message: 'Poll asynchronous results explicitly. A pending Promise can stop waitForFunction on the first attempt.',
+      }],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.cjs'],
     ignores: ['src/platform/startup.ts', 'electron/main.cjs'],
     rules: { 'no-console': 'error' },

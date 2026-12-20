@@ -1,5 +1,6 @@
 import { isMemoryPlan, MAX_MASTERY_LEVEL } from './memorySchedule'
 import { copyLibrary, emptyLibrary, isSynonymKey } from './libraryDefaults'
+import { isStoredProvider } from './dictionaryProviders'
 import { isWordNetSource } from './groupNames'
 import { repairRelations } from './relations'
 import { isShapeThreshold } from './similarity'
@@ -112,9 +113,7 @@ function readSettings(value: unknown, defaults: Settings): Settings {
   if (threshold !== undefined && !isShapeThreshold(threshold)) {
     throw new Error('阈值格式错误')
   }
-  if (dictProviders !== undefined && (!Array.isArray(dictProviders) || !dictProviders.every(p =>
-    isRecord(p) && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.enabled === 'boolean' &&
-    ['appId', 'apiKey', 'endpoint', 'glossPath'].every(k => p[k] === undefined || typeof p[k] === 'string')))) {
+  if (dictProviders !== undefined && (!Array.isArray(dictProviders) || !dictProviders.every(isStoredProvider))) {
     throw new Error('词典配置错误')
   }
   return { ...defaults, ...settings }

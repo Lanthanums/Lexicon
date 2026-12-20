@@ -21,6 +21,27 @@ test('invalid relationship fails before current data can be replaced', () => {
 test('malformed stats, settings and learning records are rejected', () => {
   for (const patch of [{ stats: { a: { correct: '2', wrong: 0, level: 0 } } }, { settings: { threshold: 3 } }, { settings: { dictProviders: [{ id: 'custom', label: 'bad', enabled: 'yes' }] } }, { learning: { enabled: true, addCount: 0, traces: [null] } }]) assert.throws(() => normalizeState({ ...legacy, ...patch }))
 })
+test('saved dictionary rows keep their IDs, extra metadata and optional strings without applying form rules', () => {
+  const read = (dictProviders: unknown) => normalizeState({ ...legacy, settings: { dictProviders } }).settings.dictProviders
+  const row = { id: 'legacy', label: '未改名', enabled: false }
+  const custom = {
+    ...row, endpoint: 'old template', appId: ' id ', apiKey: '', glossPath: 'entry.text', extra: { version: 2 },
+  }
+  const omitted = decodeLibrary(JSON.stringify({ ...legacy, settings: {} })).state.settings
+  assert.deepEqual(omitted.dictProviders, emptyLibrary().settings.dictProviders)
+  assert.deepEqual(read([]), [])
+  assert.deepEqual(read([row, custom, row]), [row, custom, row])
+  for (const field of ['appId', 'apiKey', 'endpoint', 'glossPath']) {
+    assert.deepEqual(read([{ ...row, [field]: undefined }]), [{ ...row, [field]: undefined }])
+    for (const invalid of [null, 1, false, {}, []]) {
+      assert.throws(() => read([row, { ...custom, [field]: invalid }]), /词典配置错误/)
+    }
+  }
+  for (const invalid of [null, {}, [null], [{ ...row, id: 1 }], [{ ...row, label: null }], [{ ...row, enabled: 1 }]]) {
+    assert.throws(() => read(invalid), /词典配置错误/)
+  }
+})
+
 test('import keeps historical memory bounds and rejects malformed plans as a unit', () => {
   const plan = { stability: 3, difficulty: 5, lapses: 1 }
   const snapshot = (memory: unknown) => ({

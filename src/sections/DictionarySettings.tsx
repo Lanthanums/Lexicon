@@ -7,14 +7,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { dictionarySettings, type DictionaryChange, type DictionaryCredentials } from '@/lib/dictionaryProviders'
+import {
+  dictionarySettings, EMPTY_CUSTOM_FIELDS, type DictionaryChange, type DictionaryCredentials,
+} from '@/lib/dictionaryProviders'
 import { useLibrary } from '@/store/libraryContext'
 
 type ProviderRow = ReturnType<typeof dictionarySettings>['rows'][number]
 
 type ApplyChange = (change: DictionaryChange, invalidMessage?: string) => boolean
-
-const blankCustom = { label: '', endpoint: '', appId: '', apiKey: '', glossPath: '' }
 
 export default memo(function DictionarySettings() {
   const { state, changeDictionary, dictionarySignal } = useLibrary()
@@ -203,15 +203,15 @@ function CredentialForm({ target, apply, close }: {
 // A custom template survives cancellation within this library, until added or the settings unmount.
 function CustomProvider({ apply }: { apply: ApplyChange }) {
   const [open, setOpen] = useState(false)
-  const [custom, setCustom] = useState(blankCustom)
-  const change = (field: keyof typeof blankCustom) => (value: string) =>
+  const [custom, setCustom] = useState(EMPTY_CUSTOM_FIELDS)
+  const change = (field: keyof typeof EMPTY_CUSTOM_FIELDS) => (value: string) =>
     setCustom(current => ({ ...current, [field]: value }))
 
   function saveCustom() {
     if (!apply({ type: 'custom', fields: custom }, '接口地址必须包含 {word} 占位符')) return
     toast.success('自定义 API 已添加')
     setOpen(false)
-    setCustom(blankCustom)
+    setCustom(EMPTY_CUSTOM_FIELDS)
   }
 
   return (

@@ -1,4 +1,15 @@
-import type { DictProviderConfig } from '../types'
+import { isRecord, type DictProviderConfig } from '../types'
+
+type CustomFields = Required<Omit<DictProviderConfig, 'id' | 'enabled'>>
+const optionalText = { endpoint: '', appId: '', apiKey: '', glossPath: '' } satisfies Omit<CustomFields, 'label'>
+const optionKeys = Object.keys(optionalText)
+export const EMPTY_CUSTOM_FIELDS = Object.freeze<CustomFields>({ label: '', ...optionalText })
+
+/** Import validates stored types. Service IDs, extra metadata and old templates must survive unchanged. */
+export function isStoredProvider(row: unknown): row is DictProviderConfig {
+  return isRecord(row) && typeof row.id === 'string' && typeof row.label === 'string' &&
+    typeof row.enabled === 'boolean' && optionKeys.every(key => row[key] === undefined || typeof row[key] === 'string')
+}
 
 export const YOUDAO_WEB = Object.freeze({
   configured: Object.freeze({ id: 'youdao-web', label: '网易有道（免费 · 快速）', enabled: true }),
@@ -88,10 +99,6 @@ function customId(providers: readonly DictProviderConfig[]) {
   while (used.has(CUSTOM_PREFIX + candidate.toString(36))) candidate++
   return CUSTOM_PREFIX + candidate.toString(36)
 }
-
-type CustomFields = Required<
-  Pick<DictProviderConfig, 'label' | 'endpoint' | 'appId' | 'apiKey' | 'glossPath'>
->
 
 export type DictionaryChange =
   | ({ type: 'credentials' } & DictionaryCredentials)

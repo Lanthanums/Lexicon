@@ -40,7 +40,7 @@ export function openLibrary(input: LibraryBootstrap | { practice: LibraryState }
     return { session: createLibrarySession(input.practice, feedback), watch: undefined }
   }
   const { state, snapshotAt, readIssue } = input
-  const session = createLibrarySession(state, feedback, libraryRecovery)
+  const session = createLibrarySession({ owned: state }, feedback, libraryRecovery)
   function watch() {
     const notice = { id: 'load-error', duration: 15000 }
     if (readIssue === 'unreadable') toast.error('未能读取词库，请在设置中检查备份。', notice)

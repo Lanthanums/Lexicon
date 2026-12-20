@@ -73,6 +73,21 @@ test('each provider has one current snapshot, synchronous results, isolated subs
   assert.equal(renders, 3)
 })
 
+test('a freshly decoded library transfers ownership once while a borrowed library stays editable', () => {
+  const source = fixture()
+  const { state } = decodeLibrary(JSON.stringify(source))
+  const live = createLibrarySession({ owned: state }, feedback()).actions
+  assert.equal(live.getCurrentState(), state)
+  assert.ok(Object.isFrozen(state.words.a.meanings))
+  assert.ok(Object.isFrozen(state.settings.dictProviders))
+  const borrowed = createLibrarySession(source, feedback()).actions
+  source.words.a.gloss = '外部修改'
+  assert.equal(borrowed.getCurrentState().words.a.gloss, '能够')
+  live.clearAll()
+  assert.equal(live.getCurrentState().words.a, undefined)
+  assert.equal(borrowed.getCurrentState().words.a.gloss, '能够')
+})
+
 test('published snapshots and references retained by edits cannot change between notifications', () => {
   const source = fixture()
   const { actions, subscribe } = createLibrarySession(source, feedback())

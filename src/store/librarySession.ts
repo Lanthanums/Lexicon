@@ -55,9 +55,11 @@ function snapshot(state: LibrarySnapshot, previous?: LibrarySnapshot) {
   return state
 }
 
-/** One private snapshot per provider. Reads during the same event see every committed change immediately. */
-export function createLibrarySession(initialState: LibrarySnapshot, feedback: Feedback, recovery?: Recovery) {
-  let current = snapshot(copyLibrary(initialState))
+/** The decoder may transfer its private graph. Copy borrowed inputs before freezing anything. */
+export function createLibrarySession(
+  initial: LibrarySnapshot | { owned: LibraryState }, feedback: Feedback, recovery?: Recovery,
+) {
+  let current = snapshot('words' in initial ? copyLibrary(initial) : initial.owned)
   // A replacement ends the lifetime of work issued against the previous library, even if IDs match.
   let lifetime = new AbortController()
   let dictionaryLifetime = new AbortController()

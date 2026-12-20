@@ -130,6 +130,7 @@ async function checkReleasedLibrary(page, origin, article) {
   const button = name => page.getByRole('button', { name, exact: true })
   await page.goto(origin)
   await page.locator('.headword').filter({ hasText: article ? 'today' : 'calm' }).waitFor()
+  assert.equal(await page.evaluate(() => window.decoded.deref() === window.initialRows[0].deref()), true)
   if (article) {
     await button('综合抽查').click()
     await button('开始抽查').click()

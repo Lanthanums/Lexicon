@@ -123,8 +123,9 @@ html body svg.reicon { width: 24px; height: 24px; flex: none; background: transp
 .card-heading .row-tools { margin-left:auto; }
 .card-heading h3 { min-width:0; overflow-wrap:anywhere; }
 [data-card-kind=isolated] .card-heading { position:absolute; right:16px; top:20px; z-index:1; margin:0; }
-[data-card-kind=isolated] .management-word > div:first-child { padding-right:36px; }
-[data-card-kind=isolated]:has(.row-tools button + button) .management-word > div:first-child { padding-right:72px; }
+/* Reserve horizontal room only while the actions share the headword's row. */
+[data-card-kind=isolated]:has(.row-tools button + button) { --word-actions-width:72px; }
+[data-card-kind=isolated] .management-word > div:first-child { padding-right:var(--word-actions-width, 36px); }
 .relation-tag { padding:0; color:hsl(var(--muted-foreground)); }
 .management-mastery-readonly { flex-shrink:0; }
 

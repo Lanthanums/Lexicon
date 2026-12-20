@@ -25,6 +25,8 @@ await withBrowser(async (page, origin) => {
       state.groups[groupId].wordIds.push(id)
       state.stats[id]={level:i%6,correct:2,wrong:0,lastSeen:Date.now()-86400000,dueAt:Date.now()}
     }
+    // A provider entry with no pronunciation or English evidence also has a retry button.
+    state.words.w5.source = 'api'
     state.synonymSets.quiet={id:'quiet',name:'平静',nameSource:'manual',wordIds:['w2','w3'],notes:'',createdAt:1}
     for(let i=0;i<14;i++){
       const d=new Date()
@@ -95,6 +97,17 @@ await withBrowser(async (page, origin) => {
       if(mode==='manage'){
         assert.equal(audit.sortOverflow,0, 'sort text clipped at '+width+'px')
         assert.equal(audit.columns,columns)
+        const retry = page.getByRole('button', { name: '重试 resolve 的释义', exact: true })
+        const label = await retry.evaluate(button => {
+          const word = button.closest('.management-card').querySelector('.word-headword')
+          const text = word.getBoundingClientRect()
+          const tools = button.closest('.row-tools').getBoundingClientRect()
+          return {
+            lines: word.getClientRects().length,
+            overlap: text.left < tools.right && tools.left < text.right && text.top < tools.bottom && tools.top < text.bottom,
+          }
+        })
+        assert.deepEqual(label, { lines: 1, overlap: false }, 'isolated word with retry at ' + width + 'px')
         if (width === 320) {
           const sort = page.getByRole('combobox', { name: '排序方式' })
           for (const direction of ['早 → 晚', '晚 → 早']) {

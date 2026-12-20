@@ -42,7 +42,7 @@ interface Props {
 
 /** One mounted question owns its inputs, feedback and automatic advance. */
 export default function QuizQuestion({ q, index, total, correctSoFar, onNext, onExit }: Props) {
-  const { state, recordAnswers, librarySignal } = useLibrary()
+  const { state, getCurrentState, recordAnswers, librarySignal } = useLibrary()
   const workspaceRef = useRef<HTMLDivElement>(null)
   const spellRef = useRef<HTMLInputElement>(null)
   const [spellInput, setSpellInput] = useState('')
@@ -51,6 +51,8 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
   const membersForQuestion = q.mode === 'synonym' ? q.members : []
   const [synonymInputs, setSynonymInputs] = useState<string[]>(() => Array(membersForQuestion.length).fill(''))
   const [pending, setPending] = useState<AnswerRec | null>(null)
+  // Input events can share a render. Claim this question before publishing any credit.
+  const submitted = useRef(false)
 
   const feedback = !pending ? 'idle' : pending.correct ? 'correct' : 'wrong'
   const isStale = !pending && questionIsStale(state, q)
@@ -71,7 +73,8 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
   }, [pending, onNext])
 
   function score(record: AnswerRec) {
-    if (pending || isStale || librarySignal.aborted) return
+    if (submitted.current || librarySignal.aborted || questionIsStale(getCurrentState(), record.q)) return
+    submitted.current = true
     setPending(record)
     recordAnswers(masteryResults(record))
   }

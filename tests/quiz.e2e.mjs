@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
+// Two deliveries in the same task see the same React render. Both are fresh events.
+async function doubleEnter(field) {
+  await field.evaluate(node => {
+    for (let i = 0; i < 2; i++) {
+      node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    }
+  })
+}
+
 await withBrowser(async (page, origin) => {
   const spellings = ['adapt', 'adept', 'adopt', 'apple', 'baker']
   await page.addInitScript(ids => {
@@ -40,7 +49,7 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('alertdialog').waitFor({ state: 'detached' })
   assert.equal(await boxes.first().inputValue(), 'adapt')
   for (let i = 1; i < 4; i++) await boxes.nth(i).fill(spellings[i])
-  await button('提交答案').click()
+  await doubleEnter(boxes.last())
   await page.getByText('本题通过', { exact: true }).waitFor()
   await page.getByText('漏写', { exact: true }).waitFor()
   await button('查看本轮结果').click()
@@ -63,22 +72,35 @@ await withBrowser(async (page, origin) => {
   await button('看中文 · 选英文 再认练习').click()
   await button('开始抽查').click()
   const options = page.locator('.quiz-option')
+  const promptedWord = async () => spellings[Number((await page.locator('.quiz-prompt-text').textContent()).slice(-1)) - 1]
   const answerFor = async () => {
-    const prompt = await page.locator('.quiz-prompt-text').textContent()
-    const answer = spellings[Number(prompt.slice(-1)) - 1]
+    const answer = await promptedWord()
     const index = (await options.allTextContents()).findIndex(label => label.endsWith(answer))
     assert.ok(index >= 0)
     return index
   }
-  const wrong = ((await answerFor()) + 1) % 4
+  const firstAnswer = await answerFor()
+  const wrong = (firstAnswer + 1) % 4
   await checkComposition(options.first(), String(wrong + 1))
   await button('今日学习').click()
   await page.keyboard.press(String(wrong + 1))
   await button('开始复习').click()
   await options.first().waitFor()
   assert.ok(await options.first().isEnabled())
-  await page.keyboard.press(String(wrong + 1))
+  // An immediate click on the right option must not replace or credit the wrong keypress.
+  await options.evaluateAll((buttons, { firstAnswer, wrong }) => {
+    buttons[wrong].dispatchEvent(new KeyboardEvent('keydown', {
+      key: String(wrong + 1), bubbles: true, cancelable: true,
+    }))
+    buttons[firstAnswer].click()
+  }, { firstAnswer, wrong })
   await page.locator('.quiz-feedback-note').waitFor()
+  const id = await promptedWord()
+  await page.waitForFunction(({ id, before }) =>
+    JSON.parse(localStorage.getItem('lexicon-state-v1')).stats[id].wrong > before, { id, before: stats[id].wrong })
+  const graded = await page.evaluate(id => JSON.parse(localStorage.getItem('lexicon-state-v1')).stats[id], id)
+  assert.equal(graded.wrong, stats[id].wrong + 1)
+  assert.equal(graded.correct, stats[id].correct)
   await button('下一题（Enter）').click()
   const second = await answerFor()
   await page.keyboard.press('abcd'[second])
@@ -147,7 +169,7 @@ await withBrowser(async (page, origin) => {
   assert.equal((await stats()).a.wrong, 1)
   await button('错题重练（1）').click()
   await input.fill('bad')
-  await input.press('Enter')
+  await doubleEnter(input)
   await button('查看本轮结果').waitFor()
   await button('查看本轮结果').click()
   await button('错题重练（1）').click()

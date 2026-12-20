@@ -2,6 +2,10 @@ import type { LibrarySnapshot, LibraryState, WordStats } from '../types/index'
 import { dayKey } from './localCalendar'
 
 export const DAY = 86_400_000
+// A saved plan can predate the lower bound used after an answer.
+export const STABILITY_DAYS = Object.freeze({ legacyMin: 0.1, answerMin: 0.25, max: 365 })
+export const DIFFICULTY = Object.freeze({ min: 1, initial: 5, max: 10 })
+
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 const LEGACY_DAYS = [1, 3, 7, 14, 30, 60] as const
 export const MAX_MASTERY_LEVEL = LEGACY_DAYS.length - 1
@@ -15,7 +19,7 @@ export function clampMasteryLevel(level: number | undefined): number {
 export function stabilityOf(stat?: WordStats): number {
   if (stat?.memory) return stat.memory.stability
   if (stat?.lastSeen && stat.dueAt && stat.dueAt > stat.lastSeen)
-    return clamp((stat.dueAt - stat.lastSeen) / DAY, .1, 365)
+    return clamp((stat.dueAt - stat.lastSeen) / DAY, STABILITY_DAYS.legacyMin, STABILITY_DAYS.max)
   return LEGACY_DAYS[clampMasteryLevel(stat?.level)]
 }
 
@@ -48,15 +52,17 @@ export function scheduleAnswer(
   previous: WordStats | undefined, correct: boolean, now = Date.now(),
 ): WordStats & { dueAt: number } {
   const old = previous ?? { correct: 0, wrong: 0, level: 0 }
-  const difficulty = clamp((old.memory?.difficulty ?? 5) + (correct ? -.2 : .8), 1, 10)
+  const difficulty = clamp(
+    (old.memory?.difficulty ?? DIFFICULTY.initial) + (correct ? -0.2 : 0.8),
+    DIFFICULTY.min, DIFFICULTY.max,
+  )
   const elapsed = old.lastSeen ? Math.max(0, now - old.lastSeen) / DAY : 0
   const oldStability = stabilityOf(old)
   // Repeating immediately is practice, not evidence for a longer interval.
   const growth = elapsed >= Math.max(.25, oldStability * .2)
     ? 1 + (11 - difficulty) / 5 * (.7 + 2 * (1 - recallProbability(old, now))) : 1
-  const stability = correct
-    ? (old.lastSeen ? clamp(oldStability * growth, .25, 365) : 1)
-    : clamp(oldStability * .35, .25, 365)
+  const next = correct ? (old.lastSeen ? oldStability * growth : 1) : oldStability * 0.35
+  const stability = clamp(next, STABILITY_DAYS.answerMin, STABILITY_DAYS.max)
   return {
     ...old, correct: old.correct + Number(correct), wrong: old.wrong + Number(!correct),
     level: clamp(old.level + (correct ? 1 : -1), 0, MAX_MASTERY_LEVEL), lastSeen: now, lastResult: correct,
@@ -72,7 +78,7 @@ export function rateMastery(previous: WordStats | undefined, level: number, now 
   const stability = LEGACY_DAYS[rating]
   return {
     ...old, level: rating, lastSeen: rating ? now : old.lastSeen, dueAt: rating ? now + stability * DAY : now,
-    memory: { stability, difficulty: old.memory?.difficulty ?? 5, lapses: old.memory?.lapses ?? 0 },
+    memory: { stability, difficulty: old.memory?.difficulty ?? DIFFICULTY.initial, lapses: old.memory?.lapses ?? 0 },
   }
 }
 

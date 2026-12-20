@@ -19,6 +19,27 @@ test('invalid relationship fails before current data can be replaced', () => {
 test('malformed stats, settings and learning records are rejected', () => {
   for (const patch of [{ stats: { a: { correct: '2', wrong: 0, level: 0 } } }, { settings: { threshold: 3 } }, { settings: { dictProviders: [{ id: 'custom', label: 'bad', enabled: 'yes' }] } }, { learning: { enabled: true, addCount: 0, traces: [null] } }]) assert.throws(() => normalizeState({ ...legacy, ...patch }))
 })
+test('import keeps historical memory bounds and rejects malformed plans as a unit', () => {
+  const plan = { stability: 3, difficulty: 5, lapses: 1 }
+  const snapshot = (memory: unknown) => ({
+    ...legacy, stats: { a: { ...legacy.stats.a, lastSeen: 100, dueAt: 200, memory } },
+  })
+  for (const memory of [plan, { ...plan, stability: 0.1, difficulty: 1 }, { ...plan, stability: 365, difficulty: 10 }]) {
+    const data = snapshot(memory)
+    assert.deepEqual(normalizeState(data).stats.a, data.stats.a)
+  }
+  for (const [key, values] of Object.entries({
+    stability: [-1, NaN, Infinity, 366, 0.0999, 365.1],
+    difficulty: [0.999, 10.001, NaN, Infinity],
+    lapses: [-1, 0.1, '1', NaN, Infinity],
+  })) {
+    for (const value of values) {
+      assert.throws(() => normalizeState(snapshot({ ...plan, [key]: value })), /复习计划格式错误/)
+    }
+  }
+  assert.throws(() => normalizeState(snapshot(null)), /复习计划格式错误/)
+})
+
 test('v2 relationships, due dates and per-word notes survive round trip', () => {
   const v2 = { ...legacy, words: { a: { ...legacy.words.a, usageNote: 'take something offered', example: 'I accept your offer.' } }, groups: { g: { ...legacy.groups.g, kind: 'single' } }, synonymSets: { s: { id: 's', name: 'accept', notes: 'draft', wordIds: ['a'], createdAt: 2 } }, stats: { a: { ...legacy.stats.a, dueAt: 100000 } } }
   const result = normalizeState(JSON.parse(JSON.stringify(v2)))

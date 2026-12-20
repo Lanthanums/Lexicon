@@ -31,6 +31,21 @@ test('lapse schedules five-minute relearning without losing counters or exceedin
   assert.ok(stabilityOf(s)>=.25&&stabilityOf(s)<=365)
   assert.ok(s.memory!.difficulty>=1&&s.memory!.difficulty<=10)
 })
+test('legacy intervals can be shorter than a new answer plan', () => {
+  const old = { correct: 2, wrong: 1, level: 1, lastSeen: now, dueAt: now + 1 }
+  assert.equal(stabilityOf(old), 0.1)
+  assert.equal(stabilityOf({ ...old, dueAt: now + 400 * DAY }), 365)
+  const small = { ...old, memory: { stability: 0.1, difficulty: 1, lapses: 0 } }
+  const large = { ...old, memory: { stability: 365, difficulty: 10, lapses: 0 } }
+  assert.equal(stabilityOf(small), 0.1)
+  assert.deepEqual(scheduleAnswer(small, true, now).memory, { stability: 0.25, difficulty: 1, lapses: 0 })
+  assert.equal(scheduleAnswer(small, false, now).memory?.stability, 0.25)
+  assert.equal(scheduleAnswer(large, true, now + 400 * DAY).memory?.stability, 365)
+  assert.equal(scheduleAnswer(large, false, now).memory?.difficulty, 10)
+  assert.equal(rateMastery(old, 2, now).memory?.difficulty, 5)
+  assert.equal(scheduleAnswer(old, true, now).memory?.difficulty, 4.8)
+})
+
 test('due, new and advance practice have strict priority, including synonym member groups',()=>{
   const base={correct:1,wrong:0,level:1,lastSeen:now-DAY}
   const entries=[{id:'future',stats:[{...base,dueAt:now+DAY}]},{id:'new',stats:[undefined]},{id:'due',stats:[{...base,dueAt:now-1}]},{id:'group',stats:[{...base,dueAt:now+DAY},{...base,dueAt:now-10}]}]

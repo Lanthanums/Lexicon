@@ -1,4 +1,4 @@
-import { MAX_MASTERY_LEVEL } from './memorySchedule'
+import { DIFFICULTY, MAX_MASTERY_LEVEL, STABILITY_DAYS } from './memorySchedule'
 import { copyLibrary, emptyLibrary, SYNONYM_KEY_LIMIT } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
 import { repairRelations } from './relations'
@@ -78,26 +78,30 @@ function readSets(table: unknown, words: LibraryState['words'], kind: 'synonym' 
   return sets
 }
 
+function validateStats(stat: unknown): asserts stat is WordStats {
+  if (!isRecord(stat) || !finite(stat.correct) || !finite(stat.wrong) || !finite(stat.level) ||
+      stat.correct < 0 || stat.wrong < 0 || stat.level < 0 || stat.level > MAX_MASTERY_LEVEL ||
+      (stat.lastSeen !== undefined && !finite(stat.lastSeen)) || (stat.dueAt !== undefined && !finite(stat.dueAt)) ||
+      (stat.lastResult !== undefined && typeof stat.lastResult !== 'boolean')) {
+    throw new Error('学习记录格式错误')
+  }
+  const memory = stat.memory
+  if (memory !== undefined && (!isRecord(memory) || !finite(memory.stability) ||
+      memory.stability < STABILITY_DAYS.legacyMin || memory.stability > STABILITY_DAYS.max ||
+      !finite(memory.difficulty) || memory.difficulty < DIFFICULTY.min || memory.difficulty > DIFFICULTY.max ||
+      !finite(memory.lapses) || !Number.isInteger(memory.lapses) || memory.lapses < 0)) {
+    throw new Error('复习计划格式错误')
+  }
+}
+
 function readStats(table: unknown, words: LibraryState['words']) {
   const stats: LibraryState['stats'] = {}
   if (table !== undefined && !isRecord(table)) throw new Error('学习记录格式错误')
   for (const [id, stat] of Object.entries(table ?? {})) {
     // Legacy snapshots can retain counters for words deleted long ago.
     if (!Object.hasOwn(words, id)) continue
-    if (!isRecord(stat) || !finite(stat.correct) || !finite(stat.wrong) || !finite(stat.level) ||
-        stat.correct < 0 || stat.wrong < 0 || stat.level < 0 || stat.level > MAX_MASTERY_LEVEL ||
-        (stat.lastSeen !== undefined && !finite(stat.lastSeen)) || (stat.dueAt !== undefined && !finite(stat.dueAt)) ||
-        (stat.lastResult !== undefined && typeof stat.lastResult !== 'boolean')) {
-      throw new Error('学习记录格式错误')
-    }
-    const memory = stat.memory
-    if (memory !== undefined && (!isRecord(memory) || !finite(memory.stability) ||
-        memory.stability < .1 || memory.stability > 365 || !finite(memory.difficulty) ||
-        memory.difficulty < 1 || memory.difficulty > 10 || !finite(memory.lapses) ||
-        !Number.isInteger(memory.lapses) || memory.lapses < 0)) {
-      throw new Error('复习计划格式错误')
-    }
-    stats[id] = stat as unknown as WordStats
+    validateStats(stat)
+    stats[id] = stat
   }
   return stats
 }

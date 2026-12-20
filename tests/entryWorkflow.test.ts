@@ -97,6 +97,45 @@ test('review progress and a change of learning mode survive an in-flight inserti
   assert.equal(state.learning.addCount, 0)
 })
 
+test('duplicates and skipped definitions need neither a writable library nor a plan', async t => {
+  const { options, actions, published } = fixture('shore', 'bank')
+  const submitted = batch('bank', 'absent', 'shore')
+  delete submitted.items[1].input
+  options.review = async task => {
+    assert.equal(task.kind, 'gloss')
+    return { kind: 'gloss', values: {} }
+  }
+  options.planning = () => assert.fail('there is nothing to group')
+  const before = actions.getCurrentState()
+  const copies = t.mock.method(globalThis, 'structuredClone', globalThis.structuredClone)
+  const result = await actions.saveEntryBatch(submitted, options)
+  assert.equal(result?.target, 'bank')
+  assert.equal(result?.duplicates, 2)
+  assert.deepEqual(result?.missing, ['absent'])
+  assert.equal(copies.mock.callCount(), 0)
+  assert.equal(published.mock.callCount(), 0)
+  assert.equal(actions.getCurrentState(), before)
+})
+
+test('a settings-only replan discards the index of staged words', async () => {
+  const { options, actions } = fixture()
+  const originalWords = actions.getCurrentState().words
+  const lookups: string[] = []
+  options.evidence.lookup = async text => {
+    lookups.push(text)
+    if (lookups.length === 2) {
+      actions.setThreshold(.77)
+      assert.equal(actions.getCurrentState().words, originalWords)
+    }
+    return []
+  }
+  const result = await actions.saveEntryBatch(batch('bank', 'rose'), options)
+  assert.deepEqual(lookups, ['bank', 'rose', 'bank', 'rose'])
+  assert.equal(result?.added, 2)
+  assert.equal(result?.duplicates, 0)
+  assert.equal(actions.getCurrentState().settings.threshold, .77)
+})
+
 test('a review is reused only while the visible group membership and definitions still match', async () => {
   const { options, actions } = fixture('dare', 'care')
   const decisions: [boolean, string][] = []

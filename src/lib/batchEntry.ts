@@ -103,7 +103,7 @@ function reviewCandidates(plan: EntryPlan, draft: LibraryState): Candidate[] {
 function entryResult(saved: LibrarySnapshot, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
   const ids = new Set(entries.map(entry => entry.id))
   const nearCounts = new Map<string, number>()
-  const nearGroups = Object.values(saved.synonymSets).filter(group => {
+  const nearGroups = entries.length ? Object.values(saved.synonymSets).filter(group => {
     let matched = false
     for (const id of group.wordIds) {
       if (!ids.has(id)) continue
@@ -111,7 +111,7 @@ function entryResult(saved: LibrarySnapshot, entries: PlannedEntry[], duplicates
       nearCounts.set(id, (nearCounts.get(id) ?? 0) + 1)
     }
     return matched
-  })
+  }) : []
   let shapes = 0, isolated = 0
   const multiple: { id: string; text: string; count: number }[] = []
   for (const { id, input } of entries) {
@@ -140,8 +140,9 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
   const { signal, evidence, getCurrentState, commit, review, planning } = options
   signal.throwIfAborted()
   const items = batch.items.map(item => ({ ...item }))
-  const currentWords = indexEntryWords(getCurrentState())
-  const missingGlosses = items.filter(item => !item.input && !currentWords.has(item.text))
+  let baseline = getCurrentState()
+  let words = indexEntryWords(baseline)
+  const missingGlosses = items.filter(item => !item.input && !words.has(item.text))
   if (missingGlosses.length) {
     const answer = await review({ kind: 'gloss', words: missingGlosses })
     signal.throwIfAborted()
@@ -154,22 +155,29 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
 
   const choices = new Map<string, { id: string; signature: string }>()
   while (!signal.aborted) {
-    const baseline = getCurrentState()
-    let draft = copyLibrary(baseline)
-    const words = indexEntryWords(draft)
-    const planner = createEntryPlanner(draft, signal, evidence)
+    // This index also tracks staged words. Discard it on every replan, even if
+    // only settings changed and the published words are still the same object.
+    const current = getCurrentState()
+    if (current !== baseline) {
+      baseline = current
+      words = indexEntryWords(baseline)
+    }
+    let draft: LibraryState | undefined
+    let planner: ReturnType<typeof createEntryPlanner> | undefined
     const excludedShape = new Set<string>()
     const entries: PlannedEntry[] = []
     const duplicates: string[] = [], missing: string[] = []
 
     for (const [index, item] of items.entries()) {
-      if (index > 0 && index % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0))
+      if (draft && index % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
       const existing = words.get(item.text)
       if (existing) { duplicates.push(existing.id); continue }
       const { id, input } = item
       if (!input) { missing.push(item.text); continue }
 
+      draft ??= copyLibrary(baseline)
+      planner ??= createEntryPlanner(draft, signal, evidence)
       const finish = planning(index + 1, item.text, draft.settings.synonymMode === 'verified')
       const plan = await planner.planEntry(input, excludedShape).finally(finish)
       signal.throwIfAborted()
@@ -201,14 +209,15 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
     const live = getCurrentState()
     if (live.words !== baseline.words || live.groups !== baseline.groups ||
         live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) continue
-    if (entries.length && live !== baseline) {
-      // A review or a learning update can coexist with these choices. Replay
-      // only in that case, so the latest activity and learning mode survive.
-      draft = copyLibrary(live)
-      const liveWords = indexEntryWords(draft)
-      for (const entry of entries) insertPlanned(draft, entry, liveWords)
+    if (draft && entries.length) {
+      if (live !== baseline) {
+        // Replay over concurrent activity or learning updates without repeating a review.
+        draft = copyLibrary(live)
+        const liveWords = indexEntryWords(draft)
+        for (const entry of entries) insertPlanned(draft, entry, liveWords)
+      }
+      commit(draft)
     }
-    if (entries.length) commit(draft)
     return entryResult(getCurrentState(), entries, duplicates, missing)
   }
 }

@@ -52,22 +52,25 @@ function frontNotice(page) {
   return page.locator('[data-sonner-toast][data-front=true][data-removed=false]')
 }
 
-function readMirror(page) {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')))
+function readMirror(page, { flush = false } = {}) {
+  return page.evaluate(flush => {
+    if (flush) globalThis.dispatchEvent(new Event('pagehide'))
+    return JSON.parse(localStorage.getItem('lexicon-state-v1'))
+  }, flush)
 }
 
-/** Use after the initial save when an interaction must advance the persisted version. */
+/** Settle startup and earlier edits before timing the next save. Leave the edit itself to autosave. */
 async function editAndWaitForMirror(page, edit) {
-  const { snapshotAt } = await readMirror(page)
+  const baseline = await readMirror(page, { flush: true })
+  assert.ok(baseline?.snapshotAt > 0, 'A mounted workspace must have a saved baseline')
   await edit()
-  await page.waitForFunction(before => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.snapshotAt > before, snapshotAt)
+  await page.waitForFunction(before => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.snapshotAt > before, baseline.snapshotAt)
   return readMirror(page)
 }
 
 /** Call after the action or late response has settled. Flush pending edits even if autosave is delayed. */
 async function checkMirrorUnchanged(page, expected) {
-  await page.evaluate(() => globalThis.dispatchEvent(new Event('pagehide')))
-  assert.deepEqual(await readMirror(page), expected)
+  assert.deepEqual(await readMirror(page, { flush: true }), expected)
 }
 
 /** Await each IPC result before testing it. Playwright can treat a pending promise as a truthy predicate. */
@@ -88,20 +91,17 @@ async function waitForDiskSnapshot(page, ready, expected = 'the expected revisio
 async function importAndWaitForMirror(page, name, fixture) {
   const raw = typeof fixture === 'string' ? fixture : JSON.stringify(fixture)
   const { words, learning } = typeof fixture === 'string' ? JSON.parse(raw) : fixture
-  const expected = Object.entries(words).map(([id, word]) => [id, word.text, word.gloss])
-  // Startup also saves an empty library. Its first write must never satisfy an empty import.
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.snapshotAt > 0)
   await page.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(raw) })
   const confirm = page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true })
   await confirm.waitFor()
-  const previousAt = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).snapshotAt)
-  await confirm.click()
-  await page.waitForFunction(({ previousAt, expected, addCount }) => {
-    const copy = JSON.parse(localStorage.getItem('lexicon-state-v1'))
-    return copy?.snapshotAt > previousAt && Object.keys(copy.words).length === expected.length &&
-      (addCount === undefined || copy.learning.addCount === addCount) &&
-      expected.every(([id, text, gloss]) => copy.words[id]?.text === text && copy.words[id].gloss === gloss)
-  }, { previousAt, expected, addCount: learning?.addCount })
+  const copy = await editAndWaitForMirror(page, () => confirm.click())
+  assert.equal(Object.keys(copy.words).length, Object.keys(words).length)
+  if (learning?.addCount !== undefined) assert.equal(copy.learning.addCount, learning.addCount)
+  for (const [id, word] of Object.entries(words)) {
+    assert.equal(copy.words[id]?.text, word.text)
+    assert.equal(copy.words[id]?.gloss, word.gloss)
+  }
+  return copy
 }
 
 async function dragMemberAfter(page, grip, target) {

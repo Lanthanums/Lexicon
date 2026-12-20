@@ -73,14 +73,11 @@ await withBrowser(async (page, origin) => {
   await confirmation.getByRole('button', { name: '取消' }).click()
   await confirmation.waitFor({ state: 'detached' })
   const archive = [{ id: 'g', wordIds: ['old'], name: '原分组', notes: '笔记', kind: 'custom', createdAt: 1 }]
-  await importAndWaitForMirror(page, 'archive.json', {
+  const imported = await importAndWaitForMirror(page, 'archive.json', {
     words: {}, groups: {}, stats: {}, relationArchive: archive, settings: { synonymMode: 'verified', synonymApiKey: 'synthetic-test' },
   })
-  const backup = await page.evaluate(() => {
-    const saved = JSON.parse(localStorage.getItem('lexicon-state-v1'))
-    delete saved.snapshotAt
-    return saved
-  })
+  const backup = { ...imported }
+  delete backup.snapshotAt
   const json = await downloadJson(page, '导出备份', /^lexicon-backup-\d{4}-\d{2}-\d{2}\.json$/)
   assert.equal(json, JSON.stringify(backup, null, 2))
   assert.equal(JSON.parse(json).settings.synonymApiKey, 'synthetic-test')
@@ -149,7 +146,6 @@ for (const retryFirst of [true, false]) {
     const dialog = page.getByRole('dialog')
     const note = dialog.getByLabel('编辑 bank 的用法笔记', { exact: true })
     await note.fill('我的笔记')
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).snapshotAt > 0)
     const finish = () => page.evaluate(() => window.finishRetry())
     const save = () => button('保存词条').click()
     await editAndWaitForMirror(page, retryFirst ? finish : save)
@@ -765,8 +761,17 @@ await withBrowser(async (page, origin) => {
   assert.equal(after.learning.enabled, !before.learning.enabled)
   assert.ok(after.snapshotAt > before.snapshotAt)
   await checkMirrorUnchanged(page, after)
+  await toggle.click()
+  const result = await editAndWaitForMirror(page, async () => {
+    const baseline = await readMirror(page)
+    assert.equal(baseline.learning.enabled, before.learning.enabled, 'the earlier toggle must have settled')
+    assert.ok(baseline.snapshotAt > after.snapshotAt)
+    await toggle.click()
+    await page.clock.fastForward(1000)
+  })
+  assert.equal(result.learning.enabled, after.learning.enabled)
 })
-console.log('Exit flush exposes an edit even while the autosave clock is paused.')
+console.log('Exit flush exposes queued edits and prevents an earlier write from satisfying a later edit.')
 
 await withBrowser(async (page, origin) => {
   await page.clock.setFixedTime(new Date('2025-05-10T11:00:00Z'))

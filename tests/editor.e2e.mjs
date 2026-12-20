@@ -72,7 +72,6 @@ await withBrowser(async (page, origin) => {
   await name.fill('临时组名')
   await notes.fill('临时笔记')
   await grip.press('ArrowDown')
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).snapshotAt > 0)
   const saved = await editAndWaitForMirror(page, () => submit.click())
   assert.deepEqual(saved.groups.g.wordIds, ['adept', 'adapt', 'adopt'])
   await page

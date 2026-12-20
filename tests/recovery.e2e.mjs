@@ -452,6 +452,26 @@ await withBrowser(async (page, origin) => {
 })
 console.log('Daily shuffle always excludes the word actually displayed after an import.')
 
+await withBrowser(async (page, origin) => {
+  await page.clock.setFixedTime(new Date('2025-01-21T12:00:00+08:00'))
+  await page.addInitScript(() => {
+    const ids = ['first', 'second']
+    const words = Object.fromEntries(ids.map((id, index) => [id, {
+      id, text: 'bank', gloss: index ? '河岸' : '银行', groupId: id, meanings: [], source: 'manual', addedAt: index,
+    }]))
+    const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  await page.locator('.daily').getByText('河岸', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '在词库中查看' }).click()
+  const highlighted = page.locator('[data-management-word][data-located]')
+  await highlighted.waitFor()
+  assert.equal(await highlighted.getAttribute('data-management-word'), 'second')
+}, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
+console.log('A daily word from a legacy library locates the displayed record when spellings coincide.')
+
 for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
   await page.addInitScript(step => {
     const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }

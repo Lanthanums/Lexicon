@@ -56,8 +56,9 @@ export default function Welcome({
   const today = dayKey(now)
   const daily = useDailyWord(today)
   const words = useMemo(() => Object.values(state.words), [state.words])
-  const saved = useMemo(() => words.find((w) => w.text === daily.word), [words, daily.word])
   const local = daily.libWord
+  // Only an external article lacks a library identity. Older imports can repeat a spelling.
+  const saved = useMemo(() => local ?? words.find((word) => word.text === daily.word), [local, words, daily.word])
   const phonetic = daily.data?.phonetic ?? local?.phonetic
   const sameText = (a: string, b: string) => a.replace(/[\s，,；;。]/g, '') === b.replace(/[\s，,；;。]/g, '')
   const senses = (local?.meanings ?? daily.data?.meanings ?? [])

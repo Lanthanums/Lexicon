@@ -94,15 +94,20 @@ function restrictGlobals(blocked) {
   return { 'no-restricted-globals': ['error', { globals: blocked, checkGlobalObject: true }] }
 }
 
+const typescript = '**/*.{ts,tsx,mts,cts}'
+const javascript = '**/*.{js,cjs,mjs}'
+const renderer = `src/${typescript}`
+const desktop = `electron/${javascript}`
+
 export default defineConfig([
   globalIgnores(['dist', 'release', 'verification', 'coverage', 'playwright-report', 'test-results']),
   {
-    files: ['electron/**/*.cjs', 'scripts/**/*.{cjs,mjs}', 'tests/**/*.{cjs,mjs}'],
+    files: ['*.config.{cjs,mjs,js}', desktop, `scripts/${javascript}`, `tests/${javascript}`],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['tests/**/*.{cjs,mjs}'],
+    files: [`tests/${javascript}`],
     rules: {
       'no-restricted-syntax': ['error', {
         selector: "CallExpression[callee.property.name='waitForFunction'] > [async=true]",
@@ -111,7 +116,11 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.cjs'],
+    files: [renderer, desktop],
+    rules: { 'max-depth': ['error', 4] },
+  },
+  {
+    files: [renderer, desktop],
     ignores: ['src/platform/startup.ts', 'electron/main.cjs'],
     rules: { 'no-console': 'error' },
   },
@@ -120,7 +129,7 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['**/*.{ts,tsx,mts,cts}'],
+    files: [typescript],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -133,26 +142,18 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx,mts,cts}'],
-    rules: restrictGlobals(effects),
+    files: [renderer],
+    rules: { ...restrictGlobals(effects), ...importRules(), ...syntaxRules() },
   },
   {
-    files: ['src/{lib,types}/**/*.{ts,tsx,mts,cts}', 'src/store/librarySession.ts'],
+    files: [`src/{lib,types}/${typescript}`, 'src/store/librarySession.ts'],
     rules: restrictGlobals([...effects, 'window', 'document', 'navigator', 'self']),
-  },
-  {
-    files: ['src/**/*.{ts,tsx,mts,cts}'],
-    rules: importRules(),
   },
   ...[...owners].map(file => ({ files: [file], rules: importRules(file) })),
   ...platformOwners.map(([file, allowed]) => ({
     files: [file],
     rules: restrictGlobals(effects.filter(name => name !== allowed)),
   })),
-  {
-    files: ['src/**/*.{ts,tsx,mts,cts}'],
-    rules: syntaxRules(),
-  },
   { files: ['src/main.tsx'], rules: syntaxRules({ startup: true }) },
   { files: ['src/components/ui/lazySection.ts'], rules: syntaxRules({ loadsSections: true }) },
   {
@@ -160,7 +161,7 @@ export default defineConfig([
     rules: syntaxRules({ readsMedia: true }),
   },
   {
-    files: ['src/**/*.{ts,tsx,mts,cts}'],
+    files: [renderer],
     ignores: ['src/platform/desktop.ts'],
     rules: {
       'no-restricted-properties': ['error', {

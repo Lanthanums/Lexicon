@@ -265,12 +265,45 @@ test('only openLibrary receives recovery writes and only startup loads the adapt
   }
 })
 
+test('root build configurations use the same JavaScript checks as Node scripts', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  for (const filePath of ['tailwind.config.js', 'postcss.config.js', 'eslint.config.js']) {
+    const [report] = await lint.lintText('export default { plugins: [missingPlugin] }', { filePath })
+    assert.deepEqual(report.messages.map(message => message.ruleId), ['no-undef'], filePath)
+  }
+})
+
+test('production control flow stays within four nested blocks per function', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  for (const filePath of [
+    'src/lib/entryPlan.ts', 'src/sections/Management.tsx', 'src/platform/helper.mts', 'src/lib/domain.cts',
+    'electron/dictionaryProxy.cjs', 'electron/reader.mjs', 'electron/start.js',
+  ]) {
+    const sample = `function read(items) {
+      for (const item of items) {
+        if (item.ready) {
+          for (const field of item.fields) {
+            if (field.ready) {
+              if (field.visible) return field
+            }
+          }
+        }
+      }
+    }`
+    const [report] = await lint.lintText(sample, { filePath })
+    const violations = report.messages.filter(message => message.ruleId === 'max-depth')
+    assert.deepEqual(violations.map(message => message.line), [6], filePath)
+  }
+})
+
 test('only the startup profilers can write production console logs', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const [filePath, allowed] of [
     ['src/platform/startup.ts', true],
     ['electron/main.cjs', true],
     ['electron/snapshot.cjs', false],
+    ['electron/worker.mjs', false],
+    ['electron/storage.js', false],
     ['src/platform/dictionary/translation.ts', false],
     ['src/components/ui/button.tsx', false],
     ['src/lib/example.ts', false],

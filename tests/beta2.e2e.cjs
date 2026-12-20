@@ -3,6 +3,7 @@ const {
   checkComposition,
   checkMirrorUnchanged,
   editAndWaitForMirror,
+  frontNotice,
   importAndWaitForMirror,
   readMirror,
   out,
@@ -660,6 +661,9 @@ async function checkMemberships(input) {
   await page.getByText('已入库 1 个单词', { exact: true }).waitFor()
   assert.equal(await page.getByRole('dialog').count(), 0)
   const fatal = Object.values(repaired.words).find((word) => word.text === 'fatal')
+  await frontNotice(page).getByRole('button', { name: '查看', exact: true }).click()
+  await page.locator(`[data-management-word="${fatal.id}"][data-located]`).first().waitFor()
+  await entryFocused()
   assert.deepEqual(repaired.groups.shape.wordIds, ['leather', 'lethal'])
   assert.deepEqual(repaired.synonymSets[oldNear.id], oldNear)
   assert.deepEqual(repaired.synonymSets['near-' + fatal.id].wordIds, ['lethal', fatal.id])

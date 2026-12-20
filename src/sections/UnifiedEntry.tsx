@@ -103,6 +103,33 @@ export default function UnifiedEntry({
     })
   }
 
+  function viewWord(id: string) {
+    return { label: '查看', onClick: () => onLocateWord(id) }
+  }
+
+  function prepareInput(source: string | EntryInput) {
+    const request = createEntryLookup(source, getCurrentState())
+    switch (request.kind) {
+      case 'invalid':
+        session.notify(librarySignal, 'error', '无法识别这个单词')
+        break
+      case 'empty':
+        session.notify(librarySignal, 'info', '请输入英文单词', {
+          duration: 5000,
+          description: `多个单词之间用分号或换行分隔，每批最多查询 ${ENTRY_BATCH_LIMIT} 个。`,
+        })
+        break
+      case 'existing':
+        session.notify(librarySignal, 'info', `「${request.word.text}」已在词库中`, {
+          duration: 5000,
+          action: viewWord(request.word.id),
+        })
+        setValue('')
+        break
+    }
+    return request
+  }
+
   async function submit(input?: EntryInput) {
     if (!visible || active.current || dictionarySignal.aborted) return
     const attempt = session.begin((prompt) => {
@@ -118,26 +145,9 @@ export default function UnifiedEntry({
     const { signal } = attempt
     let resume = false
     try {
-      const baseline = getCurrentState()
-      const request = createEntryLookup(input ?? value, baseline)
+      const request = prepareInput(input ?? value)
       resume = request.kind === 'existing' || request.kind === 'ready'
-      if (request.kind !== 'ready') {
-        if (request.kind === 'invalid') session.notify(librarySignal, 'error', '无法识别这个单词')
-        else if (request.kind === 'empty')
-          session.notify(librarySignal, 'info', '请输入英文单词', {
-            duration: 5000,
-            description: `多个单词之间用分号或换行分隔，每批最多查询 ${ENTRY_BATCH_LIMIT} 个。`,
-          })
-        else {
-          const existing = request.word
-          session.notify(librarySignal, 'info', '「' + existing.text + '」已在词库中', {
-            duration: 5000,
-            action: { label: '查看', onClick: () => onLocateWord(existing.id) },
-          })
-          setValue('')
-        }
-        return
-      }
+      if (request.kind !== 'ready') return
       setBusy(true)
       const evidence = createEntryEvidence(() => getCurrentState().settings, signal)
       const batch = await request.run({
@@ -175,7 +185,7 @@ export default function UnifiedEntry({
         {
           description: describeResult(batch, result),
           duration: 12000,
-          action: target ? { label: '查看', onClick: () => onLocateWord(target) } : undefined,
+          action: target ? viewWord(target) : undefined,
         },
       )
       setValue([...batch.remaining, ...result.missing, ...batch.invalid].join(';'))

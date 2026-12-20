@@ -300,6 +300,16 @@ await withBrowser(async (page, origin) => {
 
   // A notice must not block search pagination or close its dialog when dismissed.
   await page.setViewportSize({width:780,height:620})
+  await entry.fill('123')
+  await entry.press('Enter')
+  await front.getByText('请输入英文单词').waitFor()
+  assert.equal(await entry.inputValue(), '123')
+  await entry.fill('ＡＰＰＬＥ')
+  await entry.press('Enter')
+  await front.getByText('「apple」已在词库中').waitFor()
+  assert.equal(await entry.inputValue(), '')
+  await front.getByRole('button', { name: '查看', exact: true }).click()
+  await page.locator('[data-management-word=apple][data-located]').waitFor()
   await entry.fill('apple')
   await entry.press('Enter')
   await front.getByText('「apple」已在词库中').waitFor()

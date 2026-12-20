@@ -9,11 +9,13 @@ async function removeFirstMeaning(page, dialog) {
   await popover.waitFor({ state: 'detached' })
 }
 
-async function openMemberEditor(page, origin) {
-  await page.addInitScript(() => {
+async function openMemberEditor(page, origin, size = 3) {
+  await page.addInitScript(size => {
     const ids = ['adapt', 'adept', 'adopt']
-    const words = Object.fromEntries([...ids, 'adage'].map(id => [id, {
-      id, text: id, gloss: '例词', meanings: [{ pos: 'v.', en: 'example' }], source: 'manual',
+    while (ids.length < size) ids.push('term' + ids.length)
+    const words = Object.fromEntries([...ids, 'adage'].map((id, index) => [id, {
+      id, text: id, gloss: index > 3 && index % 2 ? '长释义'.repeat(40) : '例词',
+      meanings: [{ pos: 'v.', en: 'example' }], source: 'manual',
       groupId: id === 'adage' ? 'other' : 'g', addedAt: 1,
     }]))
     const groups = {
@@ -21,13 +23,39 @@ async function openMemberEditor(page, origin) {
       other: { id: 'other', wordIds: ['adage'], manual: false, createdAt: 1 },
     }
     localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
-  })
+  }, size)
   page.setDefaultTimeout(6000)
   await page.goto(origin)
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
   return page.getByRole('dialog')
 }
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin, 1002)
+  const list = dialog.locator('ul[aria-label^="已选单词"]')
+  const bounds = await list.evaluate(async node => {
+    await document.fonts.ready
+    node.scrollTop = node.scrollHeight
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+    const last = node.lastElementChild
+    const number = last.querySelector('.management-grip').nextElementSibling
+    const range = document.createRange()
+    range.selectNodeContents(number)
+    const label = row => row.querySelector('.font-word').getBoundingClientRect()
+    return {
+      index: number.textContent,
+      bottom: last.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom,
+      gap: label(last).left - range.getBoundingClientRect().right,
+      indent: label(last).left - label(node.firstElementChild).left,
+    }
+  })
+  assert.equal(bounds.index, '1002')
+  assert.ok(Math.abs(bounds.bottom) <= 1, 'scrolling to the end must reach the last member in one step')
+  assert.ok(bounds.gap >= 7, 'wide ordinals must preserve the gap before the word')
+  assert.equal(bounds.indent, 0, 'short and long ordinals share a column')
+}, { pageOptions: { viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' } })
+console.log('Four-digit ordinals remain aligned and the last variable-height member is reachable.')
 
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin)

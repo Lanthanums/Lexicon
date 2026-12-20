@@ -279,6 +279,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }, [draft.ids, lesson, level, report, announce])
 
   function renderMembers() {
+    const ordinalWidth = { width: `${String(selectedWords.length).length}ch` }
     return (
       <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
         {selectedWords.map((word, index) => {
@@ -307,7 +308,8 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                   <Menu className="size-4" />
                 </button>
 
-                <span className="mt-1 w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground" aria-hidden="true">{index + 1}</span>
+                <span className="mt-1 min-w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground"
+                  style={ordinalWidth} aria-hidden="true">{index + 1}</span>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

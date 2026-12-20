@@ -206,21 +206,24 @@ test('only the startup profilers can write production console logs', async () =>
   }
 })
 
-test('only library transactions and decoders can repair all memberships', async () => {
+test('reconciliation and drop preview construction stay with their respective owners', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
-  for (const [filePath, source, mayRepair] of [
-    ['src/lib/state.ts', './relations', true],
-    ['src/lib/libraryEdits.ts', './relations', true],
-    ['src/lib/grouping.ts', './relations', false],
-    ['src/sections/Management.tsx', '@/lib/relations', false],
-    ['src/store/librarySession.ts', '../lib/relations', false],
+  for (const [filePath, prefix, blockedLines] of [
+    ['src/lib/state.ts', '.', [3]],
+    ['src/lib/libraryEdits.ts', '.', [3]],
+    ['src/lib/managementView.ts', '.', [1]],
+    ['src/lib/grouping.ts', '.', [1, 3]],
+    ['src/sections/Management.tsx', '@/lib', [1, 3]],
+    ['src/store/librarySession.ts', '../lib', [1, 3]],
   ] as const) {
     const [report] = await lint.lintText(
-      `import { repairRelations as fix } from '${source}'
-import { readRelation } from '${source}'`,
+      `import { repairRelations as fix } from '${prefix}/relations'
+import { readRelation } from '${prefix}/relations'
+import { createDropPreview as preview } from '${prefix}/grouping'
+import { dropKindAt } from '${prefix}/grouping'`,
       { filePath },
     )
     const blocked = report.messages.filter(m => m.ruleId === 'no-restricted-imports').map(m => m.line)
-    assert.deepEqual(blocked, mayRepair ? [] : [1], filePath)
+    assert.deepEqual(blocked, blockedLines, filePath)
   }
 })

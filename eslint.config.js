@@ -21,6 +21,21 @@ const mediaQuery = {
   message: 'Read motion and appearance through useReducedMotion and preferences.',
 }
 
+const repairRelations = {
+  regex: '(^|/)relations([.]ts)?$',
+  importNames: ['repairRelations'],
+  message: 'Only decoding and library transactions may reconcile the whole library.',
+}
+const dropPreview = {
+  regex: '(^|/)grouping([.]ts)?$',
+  importNames: ['createDropPreview'],
+  message: 'Use the preview bound to the displayed management view.',
+}
+
+function restrictImports(...patterns) {
+  return { 'no-restricted-imports': ['error', { patterns }] }
+}
+
 function restrictGlobals(blocked) {
   return { 'no-restricted-globals': ['error', { globals: blocked, checkGlobalObject: true }] }
 }
@@ -64,15 +79,10 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],
-    ignores: ['src/lib/state.ts', 'src/lib/libraryEdits.ts'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [{
-        regex: '(^|/)relations([.]ts)?$',
-        importNames: ['repairRelations'],
-        message: 'Only decoding and library transactions may reconcile the whole library.',
-      }] }],
-    },
+    rules: restrictImports(repairRelations, dropPreview),
   },
+  { files: ['src/lib/state.ts', 'src/lib/libraryEdits.ts'], rules: restrictImports(dropPreview) },
+  { files: ['src/lib/managementView.ts'], rules: restrictImports(repairRelations) },
   ...platformOwners.map(([file, allowed]) => ({
     files: [file],
     rules: restrictGlobals(effects.filter(name => name !== allowed)),

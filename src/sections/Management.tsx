@@ -222,7 +222,7 @@ export default function Management({
     )
   }
   const { drag, hover, dragProps, dropProps, detachHint } = useManagementDrag({
-    relations: model.relations,
+    previewDrop: model.previewDrop,
     surface: surfaceRef,
     active,
     startPractice: practice

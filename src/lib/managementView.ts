@@ -1,5 +1,6 @@
 import { RELATION_KINDS, type GroupKind, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '../types'
 import { memberWords, relationTable, sameGroup, type RelationData } from './relations'
+import { createDropPreview } from './grouping'
 import { prepareSpelling, similarityScore } from './similarity'
 import { cardHeading, groupTitle, RELATION_LABELS } from './groupNames'
 
@@ -54,6 +55,7 @@ export interface ManagementView {
   words: readonly WordSnapshot[]
   relations: Readonly<Record<string, readonly GroupLink[]>>
   cards: ManagementCard[]
+  previewDrop: ReturnType<typeof createDropPreview>
 }
 
 function latestAddedAt(words: WordSnapshot[]): number {
@@ -82,7 +84,7 @@ export function deriveManagementView(state: RelationData): ManagementView {
     if (relations[word.id].length) continue
     cards.push({ id: word.id, kind: 'isolated', name: word.text, heading: '', words: [word], latestAddedAt: word.addedAt })
   }
-  return { words: allWords, relations, cards }
+  return { words: allWords, relations, cards, previewDrop: createDropPreview(state, relations) }
 }
 
 /** A user toggle can narrow the view. A drop or detach may only reveal more cards. */

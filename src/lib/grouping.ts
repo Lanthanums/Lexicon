@@ -1,8 +1,8 @@
-import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, SynonymSet, WordGroup } from '../types/index'
+import type { DragItem, GroupKind, GroupRef, LibraryState, SynonymSet, WordGroup } from '../types/index'
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { prepareSpelling, shapeScore } from './similarity'
-import { readRelation, relationTable, sameGroup, type RelationTarget } from './relations'
+import { readRelation, relationTable, sameGroup, type RelationData, type RelationTarget } from './relations'
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
   // Use the settled widths. An active zone keeps a wider hit area as the
@@ -16,14 +16,14 @@ type Group = WordGroup | SynonymSet
 const uid=()=>crypto.randomUUID()
 
 function requireGroup(state: LibraryState, ref: GroupRef): Group
-function requireGroup(state: LibrarySnapshot, ref: GroupRef): NonNullable<ReturnType<typeof readRelation>>
-function requireGroup(state: LibrarySnapshot, ref: GroupRef) {
+function requireGroup(state: RelationData, ref: GroupRef): NonNullable<ReturnType<typeof readRelation>>
+function requireGroup(state: RelationData, ref: GroupRef) {
   if(ref.kind==='isolated')throw new Error('请选择一个关系组')
   const group=readRelation(state, ref)
   if(!group)throw new Error('这个分组已发生变化，请重试')
   return group
 }
-function members(state:LibrarySnapshot,ref:GroupRef):string[] {
+function members(state:RelationData,ref:GroupRef):string[] {
   if(ref.kind==='isolated') {if(!state.words[ref.id])throw new Error('这个单词已不存在');return [ref.id]}
   const ids=requireGroup(state,ref).wordIds
   if(ids.length < 2 || ids.some(id=>!state.words[id]))throw new Error('分组成员已改变，请重试')
@@ -78,7 +78,7 @@ export interface DropPreview {
 type Memberships = Readonly<Record<string, readonly GroupRef[]>>
 
 /** Preview reuses the displayed snapshot's index. A commit always checks the live draft itself. */
-function affectedGroups(state: LibrarySnapshot, kind: GroupKind, ids: string[], memberships?: Memberships) {
+function affectedGroups(state: RelationData, kind: GroupKind, ids: string[], memberships?: Memberships) {
   const table = relationTable(state, kind)
   if (!memberships) return Object.values(table)
   const groups = new Set<string>()
@@ -93,7 +93,7 @@ function affectedGroups(state: LibrarySnapshot, kind: GroupKind, ids: string[], 
 
 /** A single-word drop preserves group cards; whole-card drops combine the participating groups. */
 function planDrop(
-  state: LibrarySnapshot, source: DragItem, target: GroupRef, kind: GroupKind, memberships?: Memberships,
+  state: RelationData, source: DragItem, target: GroupRef, kind: GroupKind, memberships?: Memberships,
 ): DropPlan {
   const from = source.ref
   if (sameGroup(from, target)) return {allowed: false, preview: '原卡片'}
@@ -165,32 +165,34 @@ export function mergeGroups(state: LibraryState, source: DragItem, target: Group
   return {kind, id}
 }
 
-/** Calculate all hit zones and their recommendations together without starting network requests. */
-export function previewDrop(
-  state: LibrarySnapshot, source: DragItem, target: GroupRef, memberships: Memberships,
-  cachedEvidence?: (terms: string[]) => boolean,
-): DropPreview {
-  const plans = Object.fromEntries(
-    RELATION_KINDS.map(kind => [kind, planDrop(state, source, target, kind, memberships)]),
-  ) as DropPreview['plans']
-  const recommended: GroupKind[] = []
-  const shape = plans.shape
-  if (shape.allowed) {
-    const sourceIds = source.wordId ? [source.wordId] : members(state, source.ref)
-    const targetIds = members(state, target)
-    if (sourceIds.length * targetIds.length <= 64 && sourceIds.every(id => targetIds.some(other => {
-      if (id === other) return false
-      return shapeScore(prepareSpelling(state.words[id]), prepareSpelling(state.words[other]), state.settings.threshold)
-    }))) recommended.push('shape')
+// Constructed by the same projection that builds the index. Settings and cached
+// evidence may change without rebuilding the cards or their membership lists.
+export function createDropPreview(state: RelationData, memberships: Memberships) {
+  return function previewDrop(
+    source: DragItem, target: GroupRef, threshold: number, cachedEvidence?: (terms: string[]) => boolean,
+  ): DropPreview {
+    const plans = Object.fromEntries(
+      RELATION_KINDS.map(kind => [kind, planDrop(state, source, target, kind, memberships)]),
+    ) as DropPreview['plans']
+    const recommended: GroupKind[] = []
+    const shape = plans.shape
+    if (shape.allowed) {
+      const sourceIds = source.wordId ? [source.wordId] : members(state, source.ref)
+      const targetIds = members(state, target)
+      if (sourceIds.length * targetIds.length <= 64 && sourceIds.every(id => targetIds.some(other => {
+        if (id === other) return false
+        return shapeScore(prepareSpelling(state.words[id]), prepareSpelling(state.words[other]), threshold)
+      }))) recommended.push('shape')
+    }
+    const synonym = plans.synonym
+    if (synonym.allowed) {
+      const ids = new Set(synonym.wordIds)
+      const recorded = affectedGroups(state, 'synonym', synonym.wordIds, memberships).some(group =>
+        group.wordIds.length >= ids.size && group.wordIds.filter(id => ids.has(id)).length === ids.size)
+      if (recorded || cachedEvidence?.(synonym.wordIds.map(id => state.words[id].text))) recommended.push('synonym')
+    }
+    return { plans, recommended }
   }
-  const synonym = plans.synonym
-  if (synonym.allowed) {
-    const ids = new Set(synonym.wordIds)
-    const recorded = affectedGroups(state, 'synonym', synonym.wordIds, memberships).some(group =>
-      group.wordIds.length >= ids.size && group.wordIds.filter(id => ids.has(id)).length === ids.size)
-    if (recorded || cachedEvidence?.(synonym.wordIds.map(id => state.words[id].text))) recommended.push('synonym')
-  }
-  return { plans, recommended }
 }
 
 interface GroupInput {

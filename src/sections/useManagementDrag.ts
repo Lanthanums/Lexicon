@@ -1,7 +1,7 @@
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { sameGroup } from '@/lib/relations'
-import { dropKindAt, previewDrop, type DropPreview } from '@/lib/grouping'
+import { dropKindAt, type DropPreview } from '@/lib/grouping'
 import type { ManagementView } from '@/lib/managementView'
 import { hasCachedSynonymEvidence } from '@/platform/synonyms'
 import { useLibrary } from '@/store/libraryContext'
@@ -19,7 +19,7 @@ interface DropHover extends DropPreview {
 }
 
 interface DragOptions {
-  relations: ManagementView['relations']
+  previewDrop: ManagementView['previewDrop']
   active: boolean
   surface: RefObject<HTMLDivElement | null>
   startPractice?: (item: DragItem) => boolean
@@ -41,7 +41,7 @@ function edgeSpeed(y: number, height: number) {
 }
 
 /** Native card and list gestures share hit testing, feedback and one document listener lifetime. */
-export function useManagementDrag({ relations, active, surface, startPractice, onDrop, onDetach }: DragOptions) {
+export function useManagementDrag({ previewDrop, active, surface, startPractice, onDrop, onDetach }: DragOptions) {
   const { librarySignal, state } = useLibrary()
   const [source, setSource] = useState<{ item: DragItem; owner: AbortSignal } | null>(null)
   const [hover, setHover] = useState<DropHover | null>(null)
@@ -93,7 +93,7 @@ export function useManagementDrag({ relations, active, surface, startPractice, o
     if (current) {
       next = current.kind === kind ? current : { ...current, kind }
     } else {
-      const preview = previewDrop(state, item, target, relations, hasCachedSynonymEvidence)
+      const preview = previewDrop(item, target, state.settings.threshold, hasCachedSynonymEvidence)
       next = { ...preview, target, kind, snapshot: state }
     }
     // The next event must see the settled hit area of the currently selected zone.

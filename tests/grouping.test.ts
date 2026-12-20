@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {RELATION_KINDS,type DragItem,type GroupRef,type LibraryState} from '../src/types/index'
-import {dropKindAt,mergeGroups,previewDrop,removeGroupMember,saveGroup} from '../src/lib/grouping'
+import {dropKindAt,mergeGroups,removeGroupMember,saveGroup} from '../src/lib/grouping'
 import {repairRelations} from '../src/lib/relations'
 import {editLibrary} from '../src/lib/libraryEdits'
 import {normalizeState} from '../src/lib/state'
@@ -133,7 +133,7 @@ test('all three choices apply the same rules across the nine card pairs and six 
       saveGroup(state,{kind:targetKind},{name:'目标',notes:'目标笔记',wordIds:['d','e']})
     repairRelations(state)
     const source: DragItem = singleMember ? {ref:from,wordId:'a'} : {ref:from}
-    const plan = previewDrop(state,source,target,deriveManagementView(state).relations).plans[chosen]
+    const plan = deriveManagementView(state).previewDrop(source, target, state.settings.threshold).plans[chosen]
     assert.ok(plan.allowed)
     const {value:result, after} = editLibrary(state, draft=> mergeGroups(draft,source,target,chosen))
     const view = deriveManagementView(after)
@@ -176,7 +176,7 @@ test('exclusive memberships in uninvolved groups block only the affected drop ch
  const otherCustom = saveGroup(state,{kind:'custom'},{name:'别组',notes:'自定义笔记',wordIds:['a','x']})
  repairRelations(state)
  const before = structuredClone(state)
- const { plans } = previewDrop(state, source, target, deriveManagementView(state).relations)
+ const { plans } = deriveManagementView(state).previewDrop(source, target, state.settings.threshold)
  assert.match(plans.shape.preview,/其他形近组/)
  assert.match(plans.custom.preview,/其他自定义组/)
  assert.throws(()=>mergeGroups(state,source,target,'shape'),/其他形近组/)
@@ -190,8 +190,8 @@ test('self drops and duplicate memberships are invalid while an added relationsh
  const state=grouped()
  const shape: GroupRef={kind:'shape',id:state.words.a.groupId}
  const synonym=saveGroup(state,{kind:'synonym'},{name:'现有近义',notes:'',wordIds:['a','f']})
- const relations = deriveManagementView(state).relations
- const plans = (target: GroupRef) => previewDrop(state, {ref:shape,wordId:'a'}, target, relations).plans
+ const { previewDrop } = deriveManagementView(state)
+ const plans = (target: GroupRef) => previewDrop({ref:shape,wordId:'a'}, target, state.settings.threshold).plans
  assert.ok(RELATION_KINDS.every(kind=>!plans(shape)[kind].allowed))
  assert.equal(plans(synonym).synonym.preview,'已在当前组')
  assert.equal(plans({kind:'isolated',id:'f'}).synonym.preview,'已有相同分组')
@@ -222,14 +222,16 @@ test('recommendations use spelling and cached direct senses independently withou
   lookup:{adviser:['sense']},
   senses:{sense:{id:'sense',pos:'n',definition:'a person who advises',terms:['adviser','advisor']}},
  }))
- const recommendations = () =>
-   previewDrop(state, source, target, deriveManagementView(state).relations, hasCachedSynonymEvidence).recommended
+ const { previewDrop } = deriveManagementView(state)
+ const recommendations = (threshold = state.settings.threshold) =>
+   previewDrop(source, target, threshold, hasCachedSynonymEvidence).recommended
  assert.deepEqual(recommendations(),['shape'])
+ assert.deepEqual(recommendations(.95),[])
  assert.equal(query.mock.callCount(),0)
  await lookupSynonyms('adviser')
  assert.deepEqual(recommendations(),['shape','synonym'])
  state.words.b.text='dissident'
- assert.deepEqual(recommendations(),[])
+ assert.deepEqual(deriveManagementView(state).previewDrop(source, target, .7, hasCachedSynonymEvidence).recommended,[])
  assert.equal(query.mock.callCount(),1)
 })
 
@@ -264,16 +266,25 @@ test('a type conversion only moves final selected members to the new relation', 
 test('drag previews consult existing memberships and commits recheck conflicts without that index', () => {
   const state = grouped()
   saveGroup(state, { kind: 'synonym' }, { name: '相关', notes: '', wordIds: ['a', 'x', 'y'] })
-  const { relations } = deriveManagementView(state)
   const source = { ref: { kind: 'isolated', id: 'a' } } as const
   const target = { kind: 'isolated', id: 'x' } as const
-  const noScan = { ownKeys(): never { throw new Error('preview enumerated a group table') } }
-  const { plans, recommended } = previewDrop({
-    ...state,
-    groups: new Proxy(state.groups, noScan),
-    synonymSets: new Proxy(state.synonymSets, noScan),
-    customSets: new Proxy(state.customSets!, noScan),
-  }, source, target, relations)
+  let built = false
+  function noScan<T extends object>(values: T) {
+    return new Proxy(values, {
+      ownKeys(table) {
+        if (built) throw new Error('preview enumerated a group table')
+        return Reflect.ownKeys(table)
+      },
+    })
+  }
+  const { previewDrop } = deriveManagementView({
+    words: state.words,
+    groups: noScan(state.groups),
+    synonymSets: noScan(state.synonymSets),
+    customSets: noScan(state.customSets!),
+  })
+  built = true
+  const { plans, recommended } = previewDrop(source, target, state.settings.threshold)
   assert.ok(plans.shape.allowed && plans.shape.movedFrom?.id === state.words.a.groupId)
   assert.ok(plans.custom.allowed)
   assert.ok(recommended.includes('synonym'))

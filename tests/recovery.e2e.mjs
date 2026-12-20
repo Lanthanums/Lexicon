@@ -353,10 +353,10 @@ await withBrowser(async (page, origin) => {
   const settings = page.getByRole('button', { name: '设置与备份', exact: true })
   await settings.click()
   const trace = { at: 100, previous: 0.7, f1: 0.8, wordCount: 50, groupCount: 25, applied: false }
-  const legacy = { ...trace, id: 'old', suggested: 0.99 }
+  const legacy = { ...trace, id: 'same', suggested: 0.99 }
   await importAndWaitForMirror(page, 'history.json', {
     words: {}, groups: {}, stats: {},
-    learning: { enabled: true, addCount: 50, traces: [legacy, { ...trace, id: 'valid', suggested: 0.81 }] },
+    learning: { enabled: true, addCount: 50, traces: [legacy, { ...trace, id: 'same', suggested: 0.81 }] },
   })
   const notice = page.locator('.learning-notice')
   assert.match(await notice.innerText(), /0\.81/)
@@ -372,6 +372,7 @@ await withBrowser(async (page, origin) => {
   assert.deepEqual(saved.learning.traces[0], legacy)
   await historical.getByRole('button', { name: '删除此痕迹' }).click()
   await page.getByText('建议记录（1）', { exact: true }).waitFor()
+  await page.getByRole('listitem').filter({ hasText: '0.81' }).getByText('已采用').waitFor()
 })
 console.log('Unsupported historical suggestions stay inspectable without making the next startup unreadable.')
 

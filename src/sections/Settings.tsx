@@ -77,11 +77,11 @@ const LearningCard = memo(function LearningCard() {
             </button>
           </div>
           <ul className="space-y-2">
-            {traces.map((tr) => {
+            {traces.map((tr, index) => {
               const delta = tr.suggested - tr.previous
               return (
                 <li
-                  key={tr.id}
+                  key={`${index}:${tr.id}`}
                   className="flex items-center gap-3 py-3"
                 >
                   <div className="min-w-0 flex-1">
@@ -108,14 +108,14 @@ const LearningCard = memo(function LearningCard() {
                   ) : (
                     <button
                       className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
-                      onClick={() => applyTrace(tr.id)}
+                      onClick={() => applyTrace(tr)}
                     >
                       采用
                     </button>
                   )}
                   <button
                     className="shrink-0 text-xs text-muted-foreground underline-offset-2 transition-colors duration-150 hover:text-destructive hover:underline"
-                    onClick={() => removeTrace(tr.id)}
+                    onClick={() => removeTrace(tr)}
                     aria-label="删除此痕迹"
                   >
                     删除

@@ -176,12 +176,12 @@ test('a historical suggestion can be retained even if it cannot become a readabl
   const events = feedback()
   const { actions } = createLibrarySession(decodeLibrary(JSON.stringify(input)).state, events)
   const original = actions.getCurrentState()
-  for (const id of ['0', '1']) actions.applyTrace(id)
+  for (const trace of original.learning.traces.slice(0, 2)) actions.applyTrace(trace)
   for (const value of [0.499, 0.951, NaN, -Infinity]) actions.setThreshold(value)
   assert.equal(actions.getCurrentState(), original)
   assert.equal(events.applied.mock.callCount(), 0)
-  for (const trace of input.learning.traces.slice(2)) {
-    actions.applyTrace(trace.id)
+  for (const trace of original.learning.traces.slice(2)) {
+    actions.applyTrace(trace)
     const reopened = decodeLibrary(JSON.stringify(actions.getCurrentState())).state
     assert.equal(reopened.settings.threshold, trace.suggested)
     assert.deepEqual(reopened.learning.traces.slice(0, 2), input.learning.traces.slice(0, 2))
@@ -207,15 +207,15 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   latest.complete(suggestion)
   assert.equal(session.getPendingSuggestion(), undefined)
   assert.equal(getCurrentState().learning.traces.length, 1)
-  const id = getCurrentState().learning.traces[0].id
-  ackTrace(id, session.actions.librarySignal)
+  const [trace] = getCurrentState().learning.traces
+  ackTrace(trace)
   assert.equal(getCurrentState().learning.traces[0].ack, true)
-  applyTrace('missing')
-  applyTrace(id)
+  applyTrace({ ...trace, id: 'missing' })
+  applyTrace(getCurrentState().learning.traces[0])
   assert.equal(getCurrentState().settings.threshold, .93)
   assert.equal(getCurrentState().learning.traces[0].applied, true)
   assert.deepEqual(events.applied.mock.calls.map(c => c.arguments), [[.93]])
-  removeTrace(id)
+  removeTrace(getCurrentState().learning.traces[0])
   assert.equal(getCurrentState().learning.traces.length, 0)
   await addWords(session.actions, 49)
   session.getPendingSuggestion()!.complete(null)
@@ -580,6 +580,28 @@ test('retry results require the dictionary that started the request even when wo
   assert.equal(actions.getCurrentState().stats.a.correct, 1)
 })
 
+test('one trace stays addressable across edits and additions even with repeated imported IDs', async () => {
+  const initial = fixture()
+  initial.learning.traces = [0.67, 0.89, 0.78].map(suggested => ({
+    id: 'same', previous: 0.7, suggested, applied: false, ack: false,
+    at: 1, f1: 1, wordCount: 50, groupCount: 20,
+  }))
+  const { actions } = createLibrarySession(initial, feedback())
+  const { getCurrentState, applyTrace, ackTrace, removeTrace } = actions
+  const [first, second, third] = getCurrentState().learning.traces
+  const { undo } = changeGloss(actions, 'other')
+  await addWords(actions, 1)
+  assert.equal(undo(), 'restored')
+  ackTrace(third)
+  applyTrace(second)
+  assert.equal(getCurrentState().settings.threshold, 0.89)
+  const traces = getCurrentState().learning.traces
+  assert.deepEqual(traces, [first, { ...second, applied: true, ack: true }, { ...third, ack: true }])
+  removeTrace(traces[1])
+  assert.deepEqual(getCurrentState().learning.traces, [first, traces[2]])
+  assert.equal(getCurrentState().learning.addCount, 1)
+})
+
 test('a delayed dismissal cannot acknowledge an imported suggestion with the same ID', async () => {
   const initial = fixture()
   initial.learning.traces = [{
@@ -591,16 +613,18 @@ test('a delayed dismissal cannot acknowledge an imported suggestion with the sam
     saveBeforeImport: async () => 'saved',
     importFits: () => true,
   })
-  const oldOwner = actions.librarySignal
+  const [oldRow] = actions.getCurrentState().learning.traces
   assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'imported')
   const changed = mock.fn()
   subscribe(changed)
-  actions.ackTrace('same', oldOwner)
-  actions.ackTrace('removed', actions.librarySignal)
+  const [row] = actions.getCurrentState().learning.traces
+  actions.ackTrace(oldRow)
+  actions.applyTrace(oldRow)
+  actions.removeTrace(oldRow)
   assert.equal(changed.mock.callCount(), 0)
   assert.equal(actions.getCurrentState().learning.traces[0].ack, false)
-  actions.ackTrace('same', actions.librarySignal)
-  actions.ackTrace('same', actions.librarySignal)
+  actions.ackTrace(row)
+  actions.ackTrace(row)
   assert.equal(changed.mock.callCount(), 1)
   assert.equal(actions.getCurrentState().learning.traces[0].ack, true)
 })

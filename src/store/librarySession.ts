@@ -12,7 +12,7 @@ import {
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
 import { isShapeThreshold } from '@/lib/similarity'
 import { decodeLibrary } from '@/lib/state'
-import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, LookupResult, Settings, WordSnapshot } from '@/types'
+import type { DragItem, GroupKind, GroupRef, LearningTrace, LibrarySnapshot, LibraryState, LookupResult, Settings, WordSnapshot } from '@/types'
 
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult =
@@ -75,7 +75,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
   function publish(next: LibrarySnapshot, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
     const before = current
-    // Ordinary draft edits deep-clone settings. Equivalent providers must keep the active requests and cache.
+    // Re-saving equivalent providers must keep the active requests and cache.
     const providers = next.settings.dictProviders
     const previous = before.settings.dictProviders
     const resetDictionary = change === 'replace' ||
@@ -92,9 +92,21 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     for (const listener of listeners) listener()
   }
 
+  // Word and group drafts own membership and addition counts. The session owns
+  // settings and trace rows, whose identity survives unrelated edits and undo.
+  function publishDraft(draft: LibraryState) {
+    const { learning, settings } = current
+    const { addCount } = draft.learning
+    publish({
+      ...draft,
+      settings,
+      learning: addCount === learning.addCount ? learning : { ...learning, addCount },
+    })
+  }
+
   function commitEdit<T>(edit: ReturnType<typeof editLibrary<T>>) {
     const { signal } = lifetime
-    publish(edit.after)
+    publishDraft(edit.after)
     let used = false
     // Only an exact restoration permits an open editor to restore local membership.
     function undo(): 'restored' | 'independent' | 'unchanged' {
@@ -102,7 +114,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       try {
         const result = edit.undo(current)
         used = true
-        publish(result.state)
+        publishDraft(result.state)
         feedback.undone(result.recovered)
         return result.recovered ? 'independent' : 'restored'
       } catch (error) {
@@ -205,7 +217,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
         ...options,
         signal: AbortSignal.any([options.signal, dictionaryLifetime.signal]),
         getCurrentState: () => current,
-        commit: draft => publish(finalizeLibraryDraft(current, draft)),
+        commit: draft => publishDraft(finalizeLibraryDraft(current, draft)),
       })
     },
     replaceDefinition(word: WordSnapshot, result: LookupResult, owner: AbortSignal) {
@@ -240,26 +252,27 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSettings({ synonymMode }),
     setSynonymApiKey: (key: string) => changeSettings({ synonymApiKey: key.trim() }),
     setLearningEnabled: (enabled: boolean) => changeLearning({ enabled }),
-    applyTrace(id: string) {
-      const trace = current.learning.traces.find(t => t.id === id)
-      if (!trace || !isShapeThreshold(trace.suggested)) return
+    applyTrace(trace: Readonly<LearningTrace>) {
+      const { traces } = current.learning
+      if (!traces.includes(trace) || !isShapeThreshold(trace.suggested)) return
       publish({
         ...current,
         settings: { ...current.settings, threshold: trace.suggested },
         learning: {
           ...current.learning,
-          traces: current.learning.traces.map(t => t.id === id ? { ...t, applied: true, ack: true } : t),
+          traces: traces.map(t => t === trace ? { ...t, applied: true, ack: true } : t),
         },
       })
       feedback.applied(trace.suggested)
     },
-    ackTrace(id: string, owner: AbortSignal) {
+    ackTrace(trace: Readonly<LearningTrace>) {
       const { traces } = current.learning
-      if (owner !== lifetime.signal || !traces.some(t => t.id === id && !t.ack)) return
-      changeLearning({ traces: traces.map(t => t.id === id ? { ...t, ack: true } : t) })
+      if (trace.ack || !traces.includes(trace)) return
+      changeLearning({ traces: traces.map(t => t === trace ? { ...t, ack: true } : t) })
     },
-    removeTrace(id: string) {
-      changeLearning({ traces: current.learning.traces.filter(t => t.id !== id) })
+    removeTrace(trace: Readonly<LearningTrace>) {
+      const { traces } = current.learning
+      if (traces.includes(trace)) changeLearning({ traces: traces.filter(t => t !== trace) })
     },
     clearTraces: () => changeLearning({ traces: [] }),
     recordAnswers(results: readonly ReviewResult[]) {

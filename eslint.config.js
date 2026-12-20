@@ -21,19 +21,48 @@ const mediaQuery = {
   message: 'Read motion and appearance through useReducedMotion and preferences.',
 }
 
-const repairRelations = {
-  regex: '(^|/)relations([.]ts)?$',
-  importNames: ['repairRelations'],
-  message: 'Only decoding and library transactions may reconcile the whole library.',
-}
-const dropPreview = {
-  regex: '(^|/)grouping([.]ts)?$',
-  importNames: ['createDropPreview'],
-  message: 'Use the preview bound to the displayed management view.',
+const transaction = ['src/store/librarySession.ts']
+const useSession = 'Commit library changes via the current session actions.'
+// A consumer can own one operation without gaining all other restricted imports.
+const operations = [
+  ['librarySession', ['createLibrarySession'], ['src/store/library.tsx'], 'Use the current LibraryProvider.'],
+  ['libraryEdits', ['editLibrary', 'deleteManagedItem', 'replaceDefinition', 'applyClusters'], transaction],
+  ['managementEdits', ['saveManagementEdits'], transaction],
+  ['grouping', ['mergeGroups', 'removeGroupMember'], transaction],
+  ['batchEntry', ['saveEntryBatch'], transaction],
+  ['batchEntry', ['insertPlanned'], []],
+  ['learn', ['recordSuggestion'], transaction],
+  ['dictionaryProviders', ['changeProviders'], transaction],
+  ['memorySchedule', ['recordReviews'], transaction],
+  ['grouping', ['saveGroup'], ['src/lib/managementEdits.ts'], 'Stage group edits through the management draft.'],
+  ['grouping', ['createDropPreview'], ['src/lib/managementView.ts'], 'Use the preview bound to the displayed view.'],
+  ['relations', ['repairRelations'], ['src/lib/state.ts', 'src/lib/libraryEdits.ts'],
+    'Only decoding and library transactions may reconcile the whole library.'],
+]
+
+const owners = new Set(operations.flatMap(([, , files]) => files))
+function importRules(file) {
+  const patterns = operations
+    .filter(([, , allowed]) => !allowed.includes(file))
+    .map(([module, importNames, , message = useSession]) => ({
+      regex: `(^|/)${module}([.]ts)?$`,
+      importNames,
+      message,
+    }))
+  return { 'no-restricted-imports': ['error', { patterns }] }
 }
 
-function restrictImports(...patterns) {
-  return { 'no-restricted-imports': ['error', { patterns }] }
+const protectedModules = [...new Set(operations.map(([module]) => module))].join('|')
+// Escape the path separator because esquery delimits regular expressions with slashes.
+const modulePattern = `/(^|\\x2f)(${protectedModules})([.]ts)?$/`
+const namedAccess = {
+  selector: [
+    `:matches(ImportExpression, ExportAllDeclaration, ExportNamedDeclaration)[source.value=${modulePattern}]`,
+    `ImportExpression[source.quasis.0.value.cooked=${modulePattern}]`,
+    `CallExpression[callee.name='require'][arguments.0.value=${modulePattern}]`,
+    `CallExpression[callee.name='require'][arguments.0.quasis.0.value.cooked=${modulePattern}]`,
+  ].join(', '),
+  message: 'Use static named imports so the module owner can be checked.',
 }
 
 function restrictGlobals(blocked) {
@@ -79,25 +108,24 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],
-    rules: restrictImports(repairRelations, dropPreview),
+    rules: importRules(),
   },
-  { files: ['src/lib/state.ts', 'src/lib/libraryEdits.ts'], rules: restrictImports(dropPreview) },
-  { files: ['src/lib/managementView.ts'], rules: restrictImports(repairRelations) },
+  ...[...owners].map(file => ({ files: [file], rules: importRules(file) })),
   ...platformOwners.map(([file, allowed]) => ({
     files: [file],
     rules: restrictGlobals(effects.filter(name => name !== allowed)),
   })),
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],
-    rules: { 'no-restricted-syntax': ['error', guardedImports, mediaQuery] },
+    rules: { 'no-restricted-syntax': ['error', namedAccess, guardedImports, mediaQuery] },
   },
   {
     files: ['src/hooks/useReducedMotion.ts', 'src/platform/preferences.ts'],
-    rules: { 'no-restricted-syntax': ['error', guardedImports] },
+    rules: { 'no-restricted-syntax': ['error', namedAccess, guardedImports] },
   },
   {
     files: ['src/components/ui/lazySection.ts'],
-    rules: { 'no-restricted-syntax': ['error', mediaQuery] },
+    rules: { 'no-restricted-syntax': ['error', namedAccess, mediaQuery] },
   },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}'],

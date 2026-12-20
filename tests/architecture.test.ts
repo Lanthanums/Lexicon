@@ -227,3 +227,46 @@ import { dropKindAt } from '${prefix}/grouping'`,
     assert.deepEqual(blocked, blockedLines, filePath)
   }
 })
+
+test('only session transactions may publish library changes or call mutable draft operations', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const provider = 'src/store/library.tsx'
+  const session = 'src/store/librarySession.ts'
+  const editor = 'src/lib/managementEdits.ts'
+  const cases: [owner: string | null, source: string][] = [
+    [provider, "import { createLibrarySession } from '@/store/librarySession'"],
+    [session, "import { editLibrary as mutate } from '@/lib/libraryEdits'"],
+    [session, "import { applyClusters, replaceDefinition } from '../lib/libraryEdits.ts'"],
+    [session, "import { saveEntryBatch } from '@/lib/batchEntry'"],
+    [session, "import { saveManagementEdits } from '@/lib/managementEdits'"],
+    [session, "import { mergeGroups } from '@/lib/grouping'"],
+    [session, "import { recordReviews } from '@/lib/memorySchedule'"],
+    [session, "import { recordSuggestion } from '@/lib/learn'"],
+    [session, "import { changeProviders } from '@/lib/dictionaryProviders'"],
+    [editor, "import { saveGroup } from '@/lib/grouping'"],
+    [null, "import { insertPlanned } from '@/lib/batchEntry'"],
+    [session, "import * as writes from '@/lib/libraryEdits'"],
+    [null, "export * from '@/lib/libraryEdits'"],
+    [null, "export { saveEntryBatch } from '@/lib/batchEntry'"],
+    [null, "const edits = import('@/lib/libraryEdits')"],
+    [null, "const legacy = require('../lib/libraryEdits')"],
+    [null, 'const lazy = import(`@/lib/grouping`)'],
+    [null, 'const group = require(`../lib/grouping`)'],
+    ['*', "import { matchesPreview, StaleDefinition, type ClusterPreview } from '@/lib/libraryEdits'"],
+    ['*', "import { type LibraryImportResult } from '@/store/librarySession'"],
+    ['*', "import { moveMember, editableWord } from '@/lib/managementEdits'"],
+    ['*', "import { dropKindAt } from '@/lib/grouping'"],
+    ['*', "import { dictionarySettings } from '@/lib/dictionaryProviders'"],
+    ['*', "const page = import('@/sections/Management')"],
+  ]
+  const sample = cases.map(([, source]) => source).join('\n')
+  for (const filePath of ['src/sections/NewScreen.tsx', 'src/platform/adapter.ts', provider, session, editor]) {
+    const [report] = await lint.lintText(sample, { filePath })
+    const blocked = new Set(report.messages
+      .filter(message => message.ruleId?.startsWith('no-restricted-'))
+      .map(message => message.line))
+    for (const [index, [owner, snippet]] of cases.entries()) {
+      assert.equal(blocked.has(index + 1), owner !== '*' && owner !== filePath, filePath + ' tried ' + snippet)
+    }
+  }
+})

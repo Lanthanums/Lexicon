@@ -61,6 +61,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
   let lifetime = new AbortController()
   let dictionaryLifetime = new AbortController()
   let learnedCycle = learningProgress(current.learning.addCount).cycle
+  let pendingSuggestion: ReturnType<typeof prepareSuggestion>
   let importing = false
   const listeners = new Set<() => void>()
   const openDrafts = new Set<symbol>()
@@ -72,14 +73,22 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
 
   function publish(next: LibrarySnapshot, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
+    const before = current
     // Ordinary draft edits deep-clone settings. Equivalent providers must keep the active requests and cache.
     const providers = next.settings.dictProviders
-    const previous = current.settings.dictProviders
+    const previous = before.settings.dictProviders
     const resetDictionary = change === 'replace' ||
       (providers !== previous && JSON.stringify(providers) !== JSON.stringify(previous))
-    current = snapshot(next, current)
+    current = snapshot(next, before)
     if (change === 'replace' || !next.learning.enabled) {
       learnedCycle = learningProgress(next.learning.addCount).cycle
+      pendingSuggestion = undefined
+    } else if (
+      next.learning.addCount !== before.learning.addCount ||
+      next.words !== before.words ||
+      next.settings.threshold !== before.settings.threshold
+    ) {
+      pendingSuggestion = prepareSuggestion()
     }
     // Abort handlers can read the session synchronously. Publish both new scopes first.
     const oldLibrary = change === 'replace' ? lifetime : undefined
@@ -126,17 +135,15 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     publish({ ...current, learning: { ...current.learning, ...patch } })
   }
 
-  /** Only settling a live request consumes a cycle. If another addition interrupts it, resample. */
+  /** Only the latest sample can consume the cycle, even before a worker receives cancellation. */
   function prepareSuggestion() {
-    const { enabled, addCount } = current.learning
+    const { addCount } = current.learning
     const cycle = learningProgress(addCount).cycle
-    if (!enabled || !addCount || cycle <= learnedCycle) return
-    const { signal } = lifetime
+    if (!addCount || cycle <= learnedCycle) return
     const request = thresholdRequest(current)
-    function settle() {
-      if (signal.aborted || !current.learning.enabled || current.learning.addCount !== addCount || cycle <= learnedCycle) {
-        return false
-      }
+    function settle(): boolean {
+      if (pendingSuggestion?.request !== request) return false
+      pendingSuggestion = undefined
       learnedCycle = cycle
       return true
     }
@@ -254,7 +261,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     replaceLibrary,
     clearAll: () => publish(emptyLibrary(), 'replace'),
   }
-  return { actions, subscribe, prepareSuggestion }
+  return { actions, subscribe, getPendingSuggestion: () => pendingSuggestion }
 }
 
 export type LibraryApi = ReturnType<typeof createLibrarySession>['actions'] & { readonly state: LibrarySnapshot }

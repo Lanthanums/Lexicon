@@ -180,6 +180,58 @@ await withBrowser(async (page, origin) => {
 console.log('Importing past milestones never synthesizes new learning history.')
 
 await withBrowser(async (page, origin) => {
+  const fixture = {
+    words: {}, groups: {}, stats: {},
+    settings: {
+      threshold: .7,
+      dictProviders: [{ id: 'test', label: '测试', enabled: true, endpoint: 'https://example.invalid/{word}' }],
+    },
+    learning: { enabled: true, addCount: 49, traces: [] },
+  }
+  await page.addInitScript(state => {
+    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+    const local = window.fetch.bind(window)
+    window.fetch = (input, init) => String(input).includes('example.invalid')
+      ? Promise.resolve(Response.json({ translation: '模拟词义' }))
+      : local(input, init)
+    window.jobs = []
+    window.Worker = class extends Worker {
+      postMessage(data) {
+        if (!data.words || data.locked) return super.postMessage(data)
+        this.job = {
+          threshold: data.threshold, stopped: false,
+          finish: () => this.dispatchEvent(new MessageEvent('message', { data: null })),
+        }
+        window.jobs.push(this.job)
+      }
+      terminate() {
+        if (this.job) this.job.stopped = true
+        super.terminate()
+      }
+    }
+  }, fixture)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('录入与管理词汇').click()
+  const input = page.getByRole('textbox', { name: '录入英文单词' })
+  await input.fill('flux')
+  await input.press('Enter')
+  await page.waitForFunction(() => window.jobs.length === 1)
+  await button('设置与备份').click()
+  await page.getByRole('slider').press('ArrowRight')
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.threshold === .71)
+  const pending = await page.evaluate(() => window.jobs.map(({ threshold, stopped }) => [threshold, stopped]))
+  await page.evaluate(() => window.jobs.forEach(job => job.finish()))
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces.length > 0)
+  const recorded = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces.map(trace => trace.previous))
+  assert.deepEqual(pending, [[.7, true], [.71, false]])
+  assert.deepEqual(recorded, [.71])
+})
+console.log('Only the pending learning job resamples when the threshold changes before a reply.')
+
+await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(6000)
   await page.goto(origin)
   const button = name => page.getByRole('button', { name, exact: true })

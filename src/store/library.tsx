@@ -58,9 +58,8 @@ export function LibraryProvider(props: LibraryProviderProps) {
     })
   }, [bootstrap, session])
 
-  const { librarySignal, dictionarySignal } = session.actions
+  const job = session.getPendingSuggestion()
   useEffect(() => {
-    const job = session.prepareSuggestion()
     if (!job) return
     const controller = new AbortController()
     const { signal } = controller
@@ -71,8 +70,9 @@ export function LibraryProvider(props: LibraryProviderProps) {
       },
     )
     return () => controller.abort()
-  }, [state.learning.addCount, state.learning.enabled, librarySignal, session])
+  }, [job])
 
+  const { dictionarySignal } = session.actions
   const dictionary = useMemo(
     () => createDictionary(dictionarySignal, session.actions.getCurrentState().settings.dictProviders),
     [session, dictionarySignal],

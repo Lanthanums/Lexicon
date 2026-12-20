@@ -172,17 +172,17 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   const { getCurrentState, applyTrace, ackTrace, removeTrace, clearTraces } = session.actions
   const suggestion = { suggested: .93, f1: .8, positivePairs: 3 }
   await addWords(session.actions, 49)
-  assert.equal(session.prepareSuggestion(), undefined)
+  assert.equal(session.getPendingSuggestion(), undefined)
   await addWords(session.actions, 1)
-  const first = session.prepareSuggestion()!
+  const first = session.getPendingSuggestion()!
   assert.equal(first.request.words[0].text, 'able')
   await addWords(session.actions, 1)
   first.complete(suggestion)
   assert.equal(getCurrentState().learning.traces.length, 0)
-  const latest = session.prepareSuggestion()!
+  const latest = session.getPendingSuggestion()!
   latest.complete(suggestion)
   latest.complete(suggestion)
-  assert.equal(session.prepareSuggestion(), undefined)
+  assert.equal(session.getPendingSuggestion(), undefined)
   assert.equal(getCurrentState().learning.traces.length, 1)
   const id = getCurrentState().learning.traces[0].id
   ackTrace(id, session.actions.librarySignal)
@@ -195,10 +195,35 @@ test('learning suggestions are count-bound and applying a trace publishes settin
   removeTrace(id)
   assert.equal(getCurrentState().learning.traces.length, 0)
   await addWords(session.actions, 49)
-  session.prepareSuggestion()!.complete(null)
+  session.getPendingSuggestion()!.complete(null)
   assert.equal(getCurrentState().learning.traces.length, 1)
   clearTraces()
   assert.equal(getCurrentState().learning.traces.length, 0)
+})
+
+test('a pending threshold suggestion follows its current sample without repeating after settlement', async () => {
+  const session = createLibrarySession(fixture(), feedback())
+  const { setThreshold, deleteManaged, recordAnswers, getCurrentState } = session.actions
+  await addWords(session.actions, 50)
+  const original = session.getPendingSuggestion()!
+  assert.equal(original.request.threshold, .7)
+  setThreshold(.71)
+  assert.equal(original.fail(), false)
+  const adjusted = session.getPendingSuggestion()!
+  assert.equal(adjusted.request.threshold, .71)
+  assert.equal(adjusted.request.words.length, 51)
+  deleteManaged('word', 'a')
+  adjusted.complete(null)
+  assert.deepEqual(getCurrentState().learning.traces, [])
+  const remaining = session.getPendingSuggestion()!
+  assert.equal(remaining.request.words.length, 50)
+  const [id] = Object.keys(getCurrentState().words)
+  recordAnswers([{ wordId: id, correct: true }])
+  assert.equal(session.getPendingSuggestion(), remaining)
+  remaining.complete(null)
+  assert.deepEqual(getCurrentState().learning.traces.map(t => [t.wordCount, t.previous]), [[50, .71]])
+  setThreshold(.9)
+  assert.equal(session.getPendingSuggestion(), undefined)
 })
 
 test('replacement serializes writes, rejects stale results and releases the lock after every exit', async () => {
@@ -346,30 +371,30 @@ test('imports rebase learning cadence and late replies cannot consume a new libr
   })
   const { getCurrentState, replaceLibrary, clearAll } = session.actions
   await addWords(session.actions, 100)
-  const stale = session.prepareSuggestion()!
+  const stale = session.getPendingSuggestion()!
   assert.equal(await replaceLibrary({ operation: 'restore' }), 'imported')
-  assert.equal(session.prepareSuggestion(), undefined)
+  assert.equal(session.getPendingSuggestion(), undefined)
   await addWords(session.actions, 1)
-  const live = session.prepareSuggestion()!
+  const live = session.getPendingSuggestion()!
   stale.complete(null)
   assert.deepEqual(getCurrentState().learning.traces, [])
   live.complete(null)
   assert.equal(getCurrentState().learning.traces.length, 1)
   clearAll()
   await addWords(session.actions, 50)
-  const failed = session.prepareSuggestion()!
+  const failed = session.getPendingSuggestion()!
   assert.equal(failed.fail(), true)
   assert.equal(failed.fail(), false)
   failed.complete(null)
   assert.deepEqual(getCurrentState().learning.traces, [])
   await addWords(session.actions, 1)
-  assert.equal(session.prepareSuggestion(), undefined)
+  assert.equal(session.getPendingSuggestion(), undefined)
   await addWords(session.actions, 49)
-  const disabled = session.prepareSuggestion()!
+  const disabled = session.getPendingSuggestion()!
   session.actions.setLearningEnabled(false)
   session.actions.setLearningEnabled(true)
   disabled.complete(null)
-  assert.equal(session.prepareSuggestion(), undefined)
+  assert.equal(session.getPendingSuggestion(), undefined)
   assert.deepEqual(getCurrentState().learning.traces, [])
 })
 

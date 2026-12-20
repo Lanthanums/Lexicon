@@ -162,6 +162,39 @@ test('a review is reused only while the visible group membership and definitions
   assert.equal(actions.getCurrentState().words.care.example, 'Take care.')
 })
 
+test('an explicit standalone answer survives replanning and protects only the chosen word', async () => {
+  const { options, actions } = fixture('dare', 'care')
+  const questions: string[] = []
+  options.review = async task => {
+    assert.ok(task.kind === 'shape')
+    questions.push(task.input.text)
+    if (questions.length === 1) actions.setThreshold(.72)
+    return { kind: 'group', id: '' }
+  }
+  const result = await actions.saveEntryBatch(batch('fare', 'fares', 'fared'), options)
+  assert.deepEqual(questions, ['fare'])
+  assert.equal(result?.isolated, 1)
+  assert.equal(result?.shapes, 2)
+  const { words } = actions.getCurrentState()
+  assert.notEqual(words['new-fare'].groupId, words['new-fares'].groupId)
+  assert.equal(words['new-fares'].groupId, words['new-fared'].groupId)
+})
+
+test('a changed candidate list must be confirmed even when only one group remains', async () => {
+  const { options, actions } = fixture('dare', 'care')
+  const decisions: [boolean, string[]][] = []
+  options.review = async task => {
+    assert.ok(task.kind === 'shape')
+    decisions.push([task.changed, task.options.map(option => option.id)])
+    if (!task.changed) actions.deleteManaged('word', 'dare')
+    return { kind: 'group', id: task.changed ? '' : 'dare' }
+  }
+  const result = await actions.saveEntryBatch(batch('fare'), options)
+  assert.deepEqual(decisions, [[false, ['dare', 'care']], [true, ['care']]])
+  assert.equal(result?.isolated, 1)
+  assert.deepEqual(actions.getCurrentState().groups.care.wordIds, ['care'])
+})
+
 test('a concurrent insertion becomes a duplicate and preserves the other writer’s definition', async () => {
   const { options, actions, published } = fixture()
   const otherWriter = { ...options, evidence: { ...options.evidence } }

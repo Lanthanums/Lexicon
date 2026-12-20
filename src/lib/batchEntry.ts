@@ -88,8 +88,11 @@ export function insertPlanned(draft: LibraryState, entry: PlannedEntry, words = 
   return { id, duplicate: false as const, nearGroupIds }
 }
 
-function reviewCandidates(plan: EntryPlan, draft: LibraryState): Candidate[] {
-  return plan.shape.map(({ id }) => {
+// Ask once for a tie. A prior decision needs confirmation whenever the visible options
+// change, even if the remaining candidates are no longer tied.
+function shapePrompt(plan: EntryPlan, draft: LibrarySnapshot, previous?: string) {
+  if (previous === undefined && !isTie(plan.shape)) return
+  const options = plan.shape.map(({ id }) => {
     const group = draft.groups[id]
     const members = group.wordIds.map(wid => {
       const word = draft.words[wid]
@@ -97,6 +100,8 @@ function reviewCandidates(plan: EntryPlan, draft: LibraryState): Candidate[] {
     })
     return { id, name: group.name, members }
   })
+  const signature = JSON.stringify(options)
+  if (signature !== previous) return { options, signature }
 }
 
 /** Summarize final membership. Later words in the same batch can group with a previously isolated entry. */
@@ -181,21 +186,19 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
       const finish = planning(index + 1, item.text, draft.settings.synonymMode === 'verified')
       const plan = await planner.planEntry(input, excludedShape).finally(finish)
       signal.throwIfAborted()
-      const previous = choices.get(id)
-      let shapeId = plan.shape[0]?.id ?? ''
-      if (previous || isTie(plan.shape)) {
-        const candidates = reviewCandidates(plan, draft)
-        const signature = JSON.stringify(candidates)
-        if (previous?.signature === signature) shapeId = previous.id
-        else {
-          const answer = await review({ kind: 'shape', input, options: candidates, changed: !!previous })
-          signal.throwIfAborted()
-          if (answer?.kind !== 'group') return
-          shapeId = answer.id
-          choices.set(id, { id: shapeId, signature })
-        }
-        if (!shapeId) excludedShape.add(id)
+      let choice = choices.get(id)
+      const prompt = shapePrompt(plan, draft, choice?.signature)
+      if (prompt) {
+        const answer = await review({ kind: 'shape', input, options: prompt.options, changed: !!choice })
+        signal.throwIfAborted()
+        if (answer?.kind !== 'group') return
+        choice = { id: answer.id, signature: prompt.signature }
+        choices.set(id, choice)
       }
+      // An explicit standalone answer excludes this word from later automatic matches.
+      // A word that just had no match yet can still pair with a later entry.
+      if (choice?.id === '') excludedShape.add(id)
+      const shapeId = choice?.id ?? plan.shape[0]?.id ?? ''
       const entry = { id, input, plan, shapeId, now: batch.startedAt + index, date: batch.date }
       const added = insertPlanned(draft, entry, words)
       if (added.duplicate) {

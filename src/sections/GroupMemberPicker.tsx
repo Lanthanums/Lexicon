@@ -20,6 +20,7 @@ export function SelectedMembers({ words, render, onExpand }: {
   onExpand: () => void
 }) {
   const tray = useRef<HTMLDivElement>(null)
+  const expand = useRef<HTMLButtonElement>(null)
   // Measure a prefix and grow it only when every rendered chip fits. A large
   // group should not mount a confirmation popover for each folded member.
   const [capacity, setCapacity] = useState(16)
@@ -37,7 +38,19 @@ export function SelectedMembers({ words, render, onExpand }: {
         return
       }
       const visible = firstHidden < 0 ? chips.length : firstHidden
+      // Reordering or resizing can fold the focused chip. Transfer focus
+      // before inert removes it from the keyboard sequence.
+      const active = document.activeElement
+      if (chips.some((chip, index) => index >= visible && chip.contains(active))) {
+        if (expand.current) expand.current.focus({ preventScroll: true })
+        else requestAnimationFrame(() => {
+          if (document.activeElement === document.body) expand.current?.focus({ preventScroll: true })
+        })
+      }
       chips.forEach((chip, index) => { chip.inert = index >= visible })
+      if (visible === words.length && expand.current && active === expand.current) {
+        chips.at(-1)?.querySelector('button')?.focus({ preventScroll: true })
+      }
       setHidden(words.length - visible)
     }
     const observer = new ResizeObserver(measure)
@@ -48,7 +61,7 @@ export function SelectedMembers({ words, render, onExpand }: {
   return (
     <div className="member-selection">
       <div ref={tray} className="member-chips">{words.slice(0, capacity).map(render)}</div>
-      {hidden > 0 && <button type="button" className="member-more" aria-label="查看全部成员" onClick={onExpand}>+{hidden}</button>}
+      {hidden > 0 && <button ref={expand} type="button" className="member-more" aria-label="查看全部成员" onClick={onExpand}>+{hidden}</button>}
     </div>
   )
 }

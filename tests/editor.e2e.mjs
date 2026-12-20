@@ -245,11 +245,32 @@ await withBrowser(async (page, origin) => {
     }, 1002)
     assert.ok(await dialog.locator('.member-chip').count() < 1002, 'offscreen words need no menu in the preview')
   }
-  await expand.click()
+  const lastVisible = dialog.locator('.member-chip:not([inert]) > button:first-child').last()
+  const moved = await lastVisible.textContent()
+  const position = await dialog.locator('.member-chip:not([inert])').count()
+  await lastVisible.press('ArrowDown')
+  await dialog.locator('.member-more:focus').waitFor()
+  await expand.press('Enter')
+  await list.locator('[data-editor-row-id="' + moved + '"]').waitFor()
+  assert.equal(await list.locator('[data-editor-row-id]').nth(position).getAttribute('data-editor-row-id'), moved)
   await list.locator('[data-editor-row-id="term1001"]').waitFor()
   assert.equal(await list.locator('[data-editor-row-id]').count(), 1002)
 }, { pageOptions: { viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' } })
 console.log('The picker counts folded words and restores all rows with aligned four-digit ordinals.')
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin, 6)
+  await dialog.getByRole('button', { name: '添加成员' }).click()
+  const last = dialog.getByRole('button', { name: '编辑「term5」' })
+  await dialog.locator('.member-search input:focus').waitFor()
+  await last.focus()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await dialog.locator('.member-more:focus').waitFor()
+  await page.setViewportSize({ width: 1280, height: 920 })
+  await dialog.locator('.member-more').waitFor({ state: 'detached' })
+  assert.equal(await last.evaluate(node => document.activeElement === node), true)
+}, { pageOptions: { viewport: { width: 1280, height: 920 }, reducedMotion: 'reduce' } })
+console.log('Folding and unfolding the active member keeps keyboard focus in the preview.')
 
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin)

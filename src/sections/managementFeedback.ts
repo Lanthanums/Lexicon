@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { showNotice } from '@/components/ui/actionNotice'
 import { useLibrary } from '@/store/libraryContext'
@@ -50,21 +50,31 @@ export function notifyManagementChange(library: AbortSignal, title: string, undo
   })
 }
 
-export function useManagementConfirmation() {
+function reportFailure(error: unknown) {
+  toast.error(error instanceof Error ? error.message : '操作未完成')
+}
+
+/** The same render can receive two confirmations before React closes the surface.
+ * Accept one successful transaction per opening. A rejected change can be retried. */
+export function useManagementConfirmation(open: boolean, close: () => void, failed = reportFailure) {
   const { librarySignal } = useLibrary()
-  const [busy, setBusy] = useState(false)
-  function confirm(message: string, change: () => ManagementUndo, close: () => void) {
-    if (busy) return
-    setBusy(true)
+  const submitted = useRef(false)
+  useLayoutEffect(() => {
+    if (open) submitted.current = false
+  }, [open])
+
+  return (message: string, change: () => ManagementUndo) => {
+    if (!open || submitted.current || librarySignal.aborted) return
+    submitted.current = true
+    let undo: ManagementUndo
     try {
-      const undo = change()
-      close()
-      notifyManagementChange(librarySignal, message, undo)
+      undo = change()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '操作未完成')
-    } finally {
-      setBusy(false)
+      submitted.current = false
+      failed(error)
+      return
     }
+    close()
+    notifyManagementChange(librarySignal, message, undo)
   }
-  return { busy, confirm }
 }

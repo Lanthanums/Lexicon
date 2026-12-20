@@ -26,7 +26,7 @@ export default memo(function MemberActions({
 }) {
   const [menu, setMenu] = useState<'closed' | 'choose' | 'remove' | 'delete'>('closed')
   const pending = menu === 'remove' || menu === 'delete' ? menu : null
-  const { busy, confirm } = useManagementConfirmation()
+  const confirm = useManagementConfirmation(!!pending, () => setMenu('closed'))
   const removeTitle = `从${groupLabel}移出「${word.text}」？`
   const deleteTitle = `删除「${word.text}」？`
   const title = pending === 'delete' ? deleteTitle : removeTitle
@@ -39,11 +39,7 @@ export default memo(function MemberActions({
     if (!pending) return
     const remove = pending === 'remove'
     const message = remove ? `已从${groupLabel}移出「${word.text}」` : `已删除「${word.text}」`
-    confirm(
-      message,
-      () => (remove ? onRemove(word) : onDelete(word)),
-      () => setMenu('closed'),
-    )
+    confirm(message, () => (remove ? onRemove(word) : onDelete(word)))
   }
 
   return (
@@ -52,9 +48,7 @@ export default memo(function MemberActions({
       <div className="member-tools flex items-center">
         <Popover
           open={menu !== 'closed'}
-          onOpenChange={(next) => {
-            if (!busy) setMenu(next ? 'choose' : 'closed')
-          }}
+          onOpenChange={(next) => setMenu(next ? 'choose' : 'closed')}
         >
           <PopoverTrigger asChild>
             <Button
@@ -79,11 +73,10 @@ export default memo(function MemberActions({
                     size="sm"
                     variant="ghost"
                     onClick={() => setMenu('choose')}
-                    disabled={busy}
                   >
                     取消
                   </Button>
-                  <Button type="button" size="sm" variant="destructive" onClick={finish} disabled={busy}>
+                  <Button type="button" size="sm" variant="destructive" onClick={finish}>
                     {pending === 'remove' ? '移出本组' : '删除单词'}
                   </Button>
                 </div>

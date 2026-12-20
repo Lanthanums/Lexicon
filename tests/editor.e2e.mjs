@@ -32,10 +32,18 @@ await withBrowser(async (page, origin) => {
 }, { firstRun: true, pageOptions: { reducedMotion: 'reduce', viewport: { width: 390, height: 900 } } })
 console.log('A touch hold reorders members only when the lesson enables the grip.')
 
+// Both events reach the same render before React can close the editor or its confirmation.
+function confirmTwice(button) {
+  return button.evaluate(node => {
+    node.click()
+    node.click()
+  })
+}
+
 async function removeFirstMeaning(page, dialog) {
   await dialog.getByRole('button', { name: '移除此条释义' }).first().click()
   const popover = page.locator('[data-slot=popover-content]')
-  await popover.getByRole('button', { name: '确认', exact: true }).click()
+  await confirmTwice(popover.getByRole('button', { name: '确认', exact: true }))
   await popover.waitFor({ state: 'detached' })
 }
 
@@ -92,6 +100,31 @@ await withBrowser(async (page, origin) => {
   assert.equal(result.words.adapt.usageNote, '保留我的输入')
 })
 console.log('A reopened editor preserves group undo and the new word note in the same save.')
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
+  const button = name => dialog.getByRole('button', { name, exact: true })
+  await button('取消').click()
+  await page.getByRole('button', { name: '新建词组' }).click()
+  await dialog.getByRole('radio', { name: '近义组' }).click()
+  for (const word of ['adapt', 'adept']) await button('添加 ' + word).click()
+  const save = button('创建关系组')
+  await page.evaluate(() => {
+    const next = crypto.randomUUID.bind(crypto)
+    crypto.randomUUID = () => {
+      crypto.randomUUID = next
+      throw new Error('synthetic group creation failure')
+    }
+  })
+  await save.click()
+  await page.getByText('更改未保存', { exact: true }).waitFor()
+  const saved = await editAndWaitForMirror(page, () => confirmTwice(save))
+  assert.deepEqual(Object.values(saved.synonymSets).map(group => group.wordIds), [['adapt', 'adept']])
+  const undo = frontNotice(page).getByRole('button', { name: '撤销' })
+  const restored = await editAndWaitForMirror(page, () => undo.click())
+  assert.deepEqual(restored.synonymSets, {})
+})
+console.log('A failed group save can be retried. Repeated confirmation creates and undoes exactly one group.')
 
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin)
@@ -244,7 +277,7 @@ await withBrowser(async (page, origin) => {
     await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
     const popover = page.locator('[data-slot=popover-content]')
     await popover.getByRole('button', { name: new RegExp('^' + title) }).click()
-    await popover.getByRole('button', { name: title, exact: true }).click()
+    await confirmTwice(popover.getByRole('button', { name: title, exact: true }))
     await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
   }
   const row = dialog.locator('[data-editor-row-id="adapt"]')
@@ -260,6 +293,8 @@ await withBrowser(async (page, origin) => {
   await meaningUndo.waitFor()
   await row.getByRole('button', { name: '收起词条编辑' }).click()
   await operation('adapt', '删除单词')
+  await frontNotice(page).filter({ hasText: '已删除「adapt」' }).waitFor()
+  assert.equal(await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' }).count(), 1)
   await meaningUndo.waitFor({ state: 'detached', timeout: 2500 })
   await operation('adept', '移出本组')
   // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.

@@ -21,7 +21,7 @@ import { memberWords, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
 import WordFields from './WordFields'
-import { notifyManagementChange, useDraftUndo, type ManagementUndo } from './managementFeedback'
+import { useManagementConfirmation, useDraftUndo, type ManagementUndo } from './managementFeedback'
 import {
   Dialog,
   DialogContent,
@@ -63,12 +63,15 @@ interface ManagementEditorProps extends EditorRequest {
  * return an undo snackbar. Top-level Save commits everything in one transaction.
  */
 export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId }: ManagementEditorProps) {
-  const { state, saveDraft, removeGroupMember, deleteManaged, librarySignal, protectDraft } = useLibrary()
+  const { state, saveDraft, removeGroupMember, deleteManaged, protectDraft } = useLibrary()
   useLayoutEffect(protectDraft, [protectDraft])
 
   const members = useMemberDraft(state, target)
   const { draft, setDraft, selectedWords, order, rateMember, announce, setAnnounce } = members
   const draftUndo = useDraftUndo(state.words)
+  const confirmSave = useManagementConfirmation(true, onClose, error => {
+    toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
+  })
   const { initial } = draft
   const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } =
     inspectManagementDraft(state, draft)
@@ -145,14 +148,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       return
     }
 
-    try {
-      const { undo } = saveDraft(draft)
-      notifyManagementChange(librarySignal, singleWorkspace ? '词条已保存' : '更改已保存', undo)
-    } catch (error) {
-      toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
-      return
-    }
-    onClose()
+    confirmSave(singleWorkspace ? '词条已保存' : '更改已保存', () => saveDraft(draft).undo)
   }
 
   const restoreLocalMember = useCallback((wordId: string, index: number) => {

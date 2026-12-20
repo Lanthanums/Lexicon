@@ -49,8 +49,10 @@ function snapshot(state: LibrarySnapshot, previous?: LibrarySnapshot) {
     const node = pending.pop()!
     if (seen.has(node)) continue
     seen.add(node)
-    // A review copies the stats table but retains every untouched word's stats.
-    visit(node, node === state.stats ? previous?.stats : undefined)
+    // Reviews copy two tables. Unchanged words and days still belong to the previous frozen graph.
+    if (node === state.stats) visit(state.stats, previous?.stats)
+    else if (node === state.activity) visit(state.activity, previous?.activity)
+    else visit(node)
   }
   return state
 }

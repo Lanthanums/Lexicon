@@ -119,6 +119,27 @@ test('published snapshots and references retained by edits cannot change between
   assert.equal(onChange.mock.callCount(), 3)
 })
 
+test('a review freezes new records without revisiting published activity or unchanged word stats', t => {
+  const source = fixture()
+  source.activity['2024-02-29'] = { added: 1, reviewed: 2 }
+  source.words.b = { ...source.words.a, id: 'b', text: 'bake', groupId: 'other' }
+  source.groups.other = { id: 'other', wordIds: ['b'], manual: false, createdAt: 1 }
+  source.stats.b = { level: 1, correct: 1, wrong: 1 }
+  const { actions } = createLibrarySession(source, feedback())
+  const before = actions.getCurrentState()
+  const earlier = before.activity['2024-02-29']
+  const freeze = t.mock.method(Object, 'freeze', Object.freeze)
+  t.mock.method(Date, 'now', () => new Date(2024, 2, 1, 12).getTime())
+  actions.recordAnswers([{ wordId: 'a', correct: true }])
+  const after = actions.getCurrentState()
+  assert.equal(after.activity['2024-02-29'], earlier)
+  assert.equal(after.stats.b, before.stats.b)
+  assert.equal(after.activity['2024-03-01'].reviewed, 1)
+  assert.ok(Object.isFrozen(after.activity['2024-03-01']))
+  assert.ok(after.stats.a.memory && Object.isFrozen(after.stats.a.memory))
+  assert.ok(!freeze.mock.calls.some(({ arguments: [value] }) => value === earlier || value === before.stats.b))
+})
+
 test('session and React readers expose readonly words, memberships and settings at compile time and runtime', () => {
   const { actions } = createLibrarySession(fixture(), feedback())
   const api: LibraryApi = { ...actions, state: actions.getCurrentState() }

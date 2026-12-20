@@ -7,7 +7,7 @@ const mirror = JSON.stringify({
   stats: {}, snapshotAt: 99,
 })
 
-for (const chunk of ['App', 'librarySnapshots']) {
+for (const chunk of ['App', 'openLibrary', 'librarySnapshots']) {
   await withBrowser(async (page, origin) => {
     page.setDefaultTimeout(5000)
     const path = `**/assets/${chunk}-*.js`
@@ -109,6 +109,15 @@ async function checkReleasedLibrary(page, origin, article) {
         data: { text: 'today', gloss: '今天', meanings: [] },
       }))
     }
+    const NativeWorker = window.Worker
+    window.Worker = class extends NativeWorker {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', ({ data }) => {
+          if (data?.state?.words?.w) window.decoded = new WeakRef(data.state)
+        })
+      }
+    }
     const freeze = Object.freeze
     Object.freeze = value => {
       if (value?.words?.w?.text === 'calm' && value.groups?.g) {
@@ -142,6 +151,7 @@ async function checkReleasedLibrary(page, origin, article) {
   try {
     for (let i = 0; i < 3; i++) await client.send('HeapProfiler.collectGarbage')
     assert.deepEqual(await page.evaluate(() => window.initialRows.map(ref => !!ref.deref())), [false, false, false])
+    assert.equal(await page.evaluate(() => !!window.decoded.deref()), false)
   } finally {
     await client.detach()
   }

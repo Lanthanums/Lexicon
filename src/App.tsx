@@ -5,7 +5,7 @@ import { HintLayer } from '@/components/ui/HintLayer'
 import '@/components/ui/surfaces.css'
 import { Toaster } from '@/components/ui/sonner'
 import Home from './pages/Home'
-import type { LibraryBootstrap } from '@/platform/librarySnapshots'
+import type { WorkspaceLibrary } from '@/store/openLibrary'
 
 // The only workspace address is the root. Tabs never add browser history entries.
 function isWorkspace() {
@@ -34,10 +34,10 @@ function WorkspaceClock({ children }: { children: ReactNode }) {
   return <LearningTime.Provider value={now}>{children}</LearningTime.Provider>
 }
 
-export default function App({ bootstrap }: { bootstrap: LibraryBootstrap }) {
+export default function App({ library }: { library: WorkspaceLibrary }) {
   const showWorkspace = useSyncExternalStore(observeHistory, isWorkspace)
   return (
-    <LibraryProvider bootstrap={bootstrap}>
+    <LibraryProvider library={library}>
       {showWorkspace && <WorkspaceClock><Home /></WorkspaceClock>}
       <HintLayer />
       <Toaster />

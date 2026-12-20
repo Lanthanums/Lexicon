@@ -25,12 +25,13 @@ const transaction = ['src/store/librarySession.ts']
 const useSession = 'Commit library changes via the current session actions.'
 // A consumer can own one operation without gaining all other restricted imports.
 const operations = [
-  ['librarySnapshots', ['libraryRecovery', 'watchLibrarySaves'], ['src/store/library.tsx'],
-    'Only LibraryProvider connects the live session to snapshot writes.'],
+  ['librarySnapshots', ['libraryRecovery', 'watchLibrarySaves'], ['src/store/openLibrary.ts'],
+    'Only openLibrary connects the live session to snapshot writes.'],
   ['librarySnapshots', ['createLibrarySnapshots'], [], 'Use the existing profile store.'],
   ['desktop', ['getDesktopBridge'], ['src/platform/preferences.ts', 'src/platform/librarySnapshots.ts'],
     'Use desktop capabilities through their platform owners.'],
-  ['librarySession', ['createLibrarySession'], ['src/store/library.tsx'], 'Use the current LibraryProvider.'],
+  ['librarySession', ['createLibrarySession'], ['src/store/openLibrary.ts'], 'Use the current LibraryProvider.'],
+  ['openLibrary', ['openLibrary'], ['src/store/library.tsx'], 'Only startup and the practice provider open a library.'],
   ['libraryEdits', ['editLibrary', 'finalizeLibraryDraft', 'deleteManagedItem', 'replaceDefinition', 'applyClusters'], transaction],
   ['managementEdits', ['saveManagementEdits'], transaction],
   ['grouping', ['mergeGroups', 'removeGroupMember'], transaction],
@@ -69,10 +70,10 @@ const protectedModules = [...new Set(operations.map(([module]) => module))]
 const modulePattern = `/${localModule(protectedModules.join('|'))}/`
 
 function syntaxRules({ startup, loadsSections, readsMedia } = {}) {
-  // Startup fetches the snapshot decoder alongside the application. Only this
-  // dynamic import is exempt. Re-exports and require still use the full list.
+  // Startup fetches the decoder and session code alongside the application.
+  // Re-exports and require still use the full list.
   const dynamic = startup
-    ? `/${localModule(protectedModules.filter(name => name !== 'librarySnapshots').join('|'))}/`
+    ? `/${localModule(protectedModules.filter(name => name !== 'librarySnapshots' && name !== 'openLibrary').join('|'))}/`
     : modulePattern
   const checks = [{
     selector: [

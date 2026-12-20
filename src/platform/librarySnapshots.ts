@@ -133,14 +133,14 @@ export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'a
 const { load, save, importFits, prepareBeforeImport, hasBeforeImport, loadBeforeImport } =
   createLibrarySnapshots(() => window.localStorage, getDesktopBridge)
 
-// Startup and settings only read. The provider injects recovery into the session,
+// Startup and settings only read. openLibrary injects recovery into the session,
 // and only the autosave subscription can publish the latest snapshot.
 export const librarySnapshots = Object.freeze({ load, hasBeforeImport })
 export const libraryRecovery = Object.freeze({ importFits, prepareBeforeImport, loadBeforeImport })
 
 /** One subscription per personal workspace, including both browser exit events. */
 export function watchLibrarySaves(
-  bootstrap: LibraryBootstrap,
+  bootstrap: Pick<LibraryBootstrap, 'snapshotAt' | 'readIssue'>,
   { getCurrentState: current, librarySignal: initialLibrary }: {
     getCurrentState(): LibrarySnapshot
     readonly librarySignal: AbortSignal

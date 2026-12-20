@@ -21,15 +21,16 @@ async function restoreLibrary() {
 }
 
 async function boot() {
-  // Fetch both modules in parallel and observe both failures immediately. Do not wait
+  // Fetch the shell and session code while reading the profile. Do not wait
   // for animation frames, which Windows may withhold until the compositor is ready.
-  const ready = Promise.all([import('./App'), restoreLibrary()])
+  const ready = Promise.all([import('./App'), import('@/store/openLibrary'), restoreLibrary()])
   startup('shell')
-  const [{ default: App }, bootstrap] = await ready
+  const [{ default: App }, { openLibrary }, bootstrap] = await ready
+  const library = openLibrary(bootstrap)
   startup('app')
   return (
     <StrictMode>
-      <App bootstrap={bootstrap} />
+      <App library={library} />
     </StrictMode>
   )
 }

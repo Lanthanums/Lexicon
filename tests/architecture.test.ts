@@ -240,7 +240,7 @@ test('only desktop adapters can take a raw reference to the bridge', async () =>
   }
 })
 
-test('only the provider receives recovery writes and only startup loads the snapshot module lazily', async () => {
+test('only openLibrary receives recovery writes and only startup loads the adapters lazily', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   const probe = [
     "import { libraryRecovery } from '@/platform/librarySnapshots'",
@@ -250,11 +250,14 @@ test('only the provider receives recovery writes and only startup loads the snap
     "import { createLibrarySnapshots } from '@/platform/librarySnapshots'",
     "export * from '@/platform/librarySnapshots'",
     "const groups = import('@/lib/grouping')",
+    "const start = import('@/store/openLibrary')",
+    "import { openLibrary } from '@/store/openLibrary'",
   ].join('\n')
   for (const [filePath, expected] of [
-    ['src/sections/DataTransfer.tsx', [1, 2, 4, 5, 6, 7]],
-    ['src/store/library.tsx', [4, 5, 6, 7]],
-    ['src/main.tsx', [1, 2, 5, 6, 7]],
+    ['src/sections/DataTransfer.tsx', [1, 2, 4, 5, 6, 7, 8, 9]],
+    ['src/store/library.tsx', [1, 2, 4, 5, 6, 7, 8]],
+    ['src/store/openLibrary.ts', [4, 5, 6, 7, 8, 9]],
+    ['src/main.tsx', [1, 2, 5, 6, 7, 9]],
   ] as const) {
     const [report] = await lint.lintText(probe, { filePath })
     const blocked = report.messages.filter(m => m.ruleId?.startsWith('no-restricted-')).map(m => m.line)
@@ -301,11 +304,11 @@ import { dropKindAt } from '${prefix}/grouping'`,
 
 test('only session transactions may publish library changes or call mutable draft operations', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
-  const provider = 'src/store/library.tsx'
+  const opener = 'src/store/openLibrary.ts'
   const session = 'src/store/librarySession.ts'
   const editor = 'src/lib/managementEdits.ts'
   const cases: [owner: string | null, source: string][] = [
-    [provider, "import { createLibrarySession } from '@/store/librarySession'"],
+    [opener, "import { createLibrarySession } from '@/store/librarySession'"],
     [session, "import { editLibrary as mutate } from '@/lib/libraryEdits'"],
     [session, "import { editLibrary as write } from '@/lib/libraryEdits.js'"],
     [session, "import { recordSuggestion as append } from '../lib/learn.js'"],
@@ -345,7 +348,7 @@ test('only session transactions may publish library changes or call mutable draf
     [null, "const direct = import('./learn.ts')"],
   ]
   const sample = cases.map(([, source]) => source).join('\n')
-  for (const filePath of ['src/sections/NewScreen.tsx', 'src/platform/adapter.ts', provider, session, editor]) {
+  for (const filePath of ['src/sections/NewScreen.tsx', 'src/platform/adapter.ts', 'src/store/library.tsx', opener, session, editor]) {
     const [report] = await lint.lintText(sample, { filePath })
     const blocked = new Set(report.messages
       .filter(message => message.ruleId?.startsWith('no-restricted-'))

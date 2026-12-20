@@ -1,6 +1,7 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const {
   checkMirrorUnchanged,
+  dragMemberAfter,
   editAndWaitForMirror,
   importAndWaitForMirror,
   readMirror,
@@ -502,6 +503,44 @@ async function checkDropZonesAndCancellation() {
   )
 }
 
+async function waitForEdgeScroll(before, delta) {
+  // Sample the existing animation-frame wait. An idle pointer must not need extra drag events.
+  const probe = await page.evaluateHandle(
+    ({ before, delta }) => ({ before, delta, frames: 0, longestGap: 0, last: performance.now() }),
+    { before, delta },
+  )
+  try {
+    await page.waitForFunction(
+      (sample) => {
+        const now = performance.now()
+        sample.frames++
+        sample.longestGap = Math.max(sample.longestGap, now - sample.last)
+        sample.last = now
+        const target = sample.before + sample.delta
+        return sample.delta > 0 ? scrollY >= target : scrollY <= target
+      },
+      probe,
+      { timeout: 5000 },
+    )
+  } catch (error) {
+    report.edgeScrollFailure = await probe
+      .evaluate(({ before, delta, frames, longestGap, last }) => ({
+        before,
+        delta,
+        scrollY,
+        frames,
+        longestGapMs: Math.round(Math.max(longestGap, performance.now() - last)),
+        visibility: document.visibilityState,
+        focused: document.hasFocus(),
+        overlay: !!document.querySelector('[data-drop-overlay]'),
+      }))
+      .catch(() => null)
+    throw error
+  } finally {
+    await probe.dispose()
+  }
+}
+
 async function checkEdgeScrolling() {
   const tall = structuredClone(fixture)
   const members = Array.from({ length: 24 }, (_, i) => 'member' + i)
@@ -533,7 +572,7 @@ async function checkEdgeScrolling() {
       assert.ok(await overlay.evaluate((el) => el.getBoundingClientRect().height > innerHeight * 1.5))
       await page.mouse.move(x, height - 42)
       await page.mouse.move(x + 1, height - 42)
-      await page.waitForFunction((before) => scrollY >= before + 20, before, { timeout: 5000 })
+      await waitForEdgeScroll(before, 20)
       const geometry = await overlay.evaluate((el) => {
         const top = document.querySelector('.management-sticky-inner').getBoundingClientRect().bottom
         const bounds = el.getBoundingClientRect()
@@ -580,7 +619,7 @@ async function checkEdgeScrolling() {
       report.screenshots.push('04-drop-zones-long-dark.png')
       await page.mouse.move(x, 42)
       await page.mouse.move(x + 1, 42)
-      await page.waitForFunction((paused) => scrollY <= paused - 15, paused, { timeout: 5000 })
+      await waitForEdgeScroll(paused, -15)
       await page.mouse.move(x, 480)
       await page.mouse.move(x + 1, 480)
       await overlay.locator('[data-selected=true][data-drop-zone=synonym]').waitFor({ timeout: 5000 })
@@ -617,12 +656,7 @@ async function checkMemberEditing(app) {
   assert.equal(saved.words.parable.usageNote, '比较寓意与使用场景')
   await card('stories').getByRole('button', { name: '编辑 近义组 · 寓言', exact: true }).click()
   const grip = row('parable').getByRole('button', { name: /排序，或按上下方向键调整/ })
-  const start = await grip.boundingBox(),
-    end = await row('apologue').boundingBox()
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(end.x + 40, end.y + end.height - 5, { steps: 8 })
-  await page.mouse.up()
+  await dragMemberAfter(page, grip, row('apologue'))
   assert.deepEqual((await saveEditor(dialog, '保存修改')).synonymSets.stories.wordIds, [
     'fable',
     'apologue',

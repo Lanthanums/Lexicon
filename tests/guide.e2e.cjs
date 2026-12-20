@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { editAndWaitForMirror, importAndWaitForMirror, out, readMirror } = require('./pageFixture.cjs')
+const { dragMemberAfter, editAndWaitForMirror, importAndWaitForMirror, out, readMirror } = require('./pageFixture.cjs')
 const { report, run, launchDesktop } = desktopFixture('motion-guide', { continuousFrames: true, reportName: 'guide' })
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
@@ -84,7 +84,10 @@ async function gestureCourse({keyboard=false,capture=false}={}){
  await completed();if(capture)await shot('motion-'+page.viewportSize().width+'-card-merge')
  await next();await arrive('sort')
  const grip=page.locator('[data-editor-row-id="guide-stout"] .management-grip'),row=page.locator('[data-editor-row-id="guide-spout"]')
- if(keyboard){await grip.focus();await grip.press('ArrowDown')}else{const a=await grip.boundingBox(),b=await row.boundingBox();await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+45,b.y+b.height-5,{steps:10});await page.mouse.up()}
+ if (keyboard) {
+  await grip.focus()
+  await grip.press('ArrowDown')
+ } else await dragMemberAfter(page, grip, row)
  await page.waitForFunction(()=>document.querySelector('[data-editor-row-id]')?.dataset.editorRowId==='guide-spout')
  await completed();if(capture)await shot('motion-'+page.viewportSize().width+'-hold-sort')
  await next();await arrive('mastery')

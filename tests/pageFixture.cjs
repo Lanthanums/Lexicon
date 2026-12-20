@@ -84,7 +84,20 @@ async function importAndWaitForMirror(page, name, fixture) {
   }, { previousAt, expected, addCount: learning?.addCount })
 }
 
+async function dragMemberAfter(page, grip, target) {
+  const start = await grip.boundingBox()
+  const end = await target.boundingBox()
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(end.x + 40, end.y + end.height - 5, { steps: 8 })
+  } finally {
+    await page.mouse.up()
+  }
+}
+
 module.exports = {
+  dragMemberAfter,
   checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
   readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror,
 }

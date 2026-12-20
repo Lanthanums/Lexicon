@@ -1,6 +1,6 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { checkOffline, checkStartup, out, skipGuide } = require('./pageFixture.cjs')
-const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('release')
+const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('release', { isolatePointer: true })
 const path = require('node:path'), assert = require('node:assert/strict')
 
 const manifest = require('../package.json')

@@ -97,17 +97,17 @@ test('only frame-sensitive desktop suites opt into uninterrupted rendering', asy
   assert.equal(evaluate.mock.callCount(), 3)
   const setBackgroundThrottling = mock.fn()
   const setPosition = mock.fn()
-  const [prepare, isolatePointer] = evaluate.mock.calls.at(-1)!.arguments
-  assert.equal(isolatePointer, process.platform === 'win32')
+  const [prepare, options] = evaluate.mock.calls.at(-1)!.arguments
+  assert.deepEqual(options, { continuousFrames: true, offscreen: process.platform === 'win32' })
   const window = { setPosition, getSize: () => [1320, 900], webContents: { setBackgroundThrottling } }
   const electron = {
     BrowserWindow: { getAllWindows: () => [window] },
     screen: { getAllDisplays: () => [{ bounds: { x: 0 } }, { bounds: { x: -1920 } }] },
   }
-  prepare(electron, false)
+  prepare(electron, { continuousFrames: true, offscreen: false })
   assert.equal(setPosition.mock.callCount(), 0)
-  prepare(electron, true)
-  assert.deepEqual(setBackgroundThrottling.mock.calls.map(call => call.arguments), [[false], [false]])
+  prepare(electron, { continuousFrames: false, offscreen: true })
+  assert.deepEqual(setBackgroundThrottling.mock.calls.map(call => call.arguments), [[false]])
   assert.ok(setPosition.mock.calls[0].arguments[0] + window.getSize()[0] < -1920)
   await measured.closeDesktop()
   firstWindow.mock.mockImplementationOnce(() => { throw new Error('window missing') })

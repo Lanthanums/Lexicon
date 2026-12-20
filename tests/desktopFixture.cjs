@@ -9,7 +9,11 @@ const root = path.resolve(__dirname, '..')
 const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
 
 /** A suite owns one synthetic profile across restarts. Parallel runs never share it. */
-function desktopFixture(suite, { continuousFrames = false, reportName = suite } = {}) {
+function desktopFixture(suite, {
+  continuousFrames = false,
+  isolatePointer = continuousFrames,
+  reportName = suite,
+} = {}) {
   const report = { checks: [], errors: [] }
   let active
   const profile = path.join(out, suite + '-profile-' + randomUUID())
@@ -38,18 +42,18 @@ function desktopFixture(suite, { continuousFrames = false, reportName = suite } 
       })
       const page = await app.firstWindow()
       page.on('pageerror', error => report.errors.push(error.message))
-      if (continuousFrames) {
-        await app.evaluate(({ BrowserWindow, screen }, isolatePointer) => {
+      const offscreen = isolatePointer && process.platform === 'win32'
+      if (continuousFrames || offscreen) {
+        await app.evaluate(({ BrowserWindow, screen }, options) => {
           for (const win of BrowserWindow.getAllWindows()) {
-            // Keep real frames and native drag events. A physical mousemove with no
-            // pressed buttons can cancel the automated gesture before dragstart.
-            win.webContents.setBackgroundThrottling(false)
-            if (isolatePointer) {
+            if (options.continuousFrames) win.webContents.setBackgroundThrottling(false)
+            // Native mouse moves can interrupt hover timers or cancel a drag before dragstart.
+            if (options.offscreen) {
               const left = Math.min(...screen.getAllDisplays().map(display => display.bounds.x))
               win.setPosition(left - win.getSize()[0] - 32, 0)
             }
           }
-        }, process.platform === 'win32')
+        }, { continuousFrames, offscreen })
       }
       active = app
       return { app, page }

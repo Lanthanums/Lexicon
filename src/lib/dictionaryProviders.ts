@@ -46,9 +46,24 @@ export function credentialPreset(id: string) {
   return credentialPresets.find(preset => preset.id === id)
 }
 
+const CUSTOM_PREFIX = 'custom-'
+
+export function isCustomDictionary(id: string) {
+  return id.startsWith(CUSTOM_PREFIX)
+}
+
+function customId(providers: readonly DictProviderConfig[]) {
+  const used = new Set(providers.map(p => p.id))
+  let candidate = Date.now()
+  while (used.has(CUSTOM_PREFIX + candidate.toString(36))) candidate++
+  return CUSTOM_PREFIX + candidate.toString(36)
+}
+
+type CustomFields = Required<Pick<DictProviderConfig, 'label' | 'endpoint' | 'appId' | 'apiKey' | 'glossPath'>>
+
 export type DictionaryChange =
   | { type: 'credentials'; preset: CredentialPreset; appId: string; apiKey: string }
-  | { type: 'add'; provider: DictProviderConfig }
+  | { type: 'custom'; fields: CustomFields }
   | { type: 'toggle'; id: string; enabled: boolean }
   | { type: 'remove'; id: string }
   | { type: 'prefer'; id: string }
@@ -65,13 +80,25 @@ export function changeProviders(providers: readonly DictProviderConfig[], change
     case 'credentials': {
       const { id, label } = change.preset
       const keys = { enabled: true, appId: change.appId.trim(), apiKey: change.apiKey.trim() }
+      if (!keys.appId || !keys.apiKey) return providers
       // Preserve imported labels and any additional provider attributes.
       return providers.some(p => p.id === id)
         ? providers.map(p => p.id === id ? { ...p, ...keys } : p)
         : insert({ id, label, ...keys })
     }
-    case 'add':
-      return insert(structuredClone(change.provider))
+    case 'custom': {
+      const { label, endpoint, appId, apiKey, glossPath } = change.fields
+      if (!endpoint.includes('{word}')) return providers
+      return insert({
+        id: customId(providers),
+        label: label.trim() || '自定义 API',
+        enabled: true,
+        endpoint: endpoint.trim(),
+        appId: appId.trim() || undefined,
+        apiKey: apiKey.trim() || undefined,
+        glossPath: glossPath.trim() || undefined,
+      })
+    }
     case 'toggle':
       return providers.map(p => p.id === change.id ? { ...p, enabled: change.enabled } : p)
     case 'remove':

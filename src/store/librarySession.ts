@@ -227,7 +227,9 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     },
     changeDictionary(change: DictionaryChange) {
       const dictProviders = changeProviders(current.settings.dictProviders, change)
-      if (dictProviders !== current.settings.dictProviders) changeSettings({ dictProviders })
+      if (dictProviders === current.settings.dictProviders) return false
+      changeSettings({ dictProviders })
+      return true
     },
     setThreshold: (threshold: number) => changeSettings({ threshold }),
     setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSettings({ synonymMode }),

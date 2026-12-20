@@ -9,9 +9,14 @@ const credentials = {
 test('new providers precede the fallback or append when it is absent, preserving all existing rows', () => {
   const original = defaultDictionaryProviders()
   const [first, fallback] = original
-  const custom = { id: 'custom-1', label: 'Example', enabled: true }
+  const fields = { label: ' Example ', endpoint: ' https://example.invalid/{word} ', appId: ' ', apiKey: ' ', glossPath: ' item ' }
   const configured = changeProviders(original, credentials)
-  const withCustom = changeProviders(configured, { type: 'add', provider: custom })
+  const withCustom = changeProviders(configured, { type: 'custom', fields })
+  const custom = {
+    id: withCustom[2].id, label: 'Example', enabled: true, endpoint: 'https://example.invalid/{word}',
+    appId: undefined, apiKey: undefined, glossPath: 'item',
+  }
+  assert.match(custom.id, /^custom-[a-z0-9]+$/)
   const expected = { id: 'baidu', label: '百度翻译', appId: 'app', apiKey: 'example', enabled: true }
   assert.deepEqual(withCustom, [first, expected, custom, fallback])
   assert.deepEqual(changeProviders([first], credentials), [first, expected])
@@ -34,4 +39,21 @@ test('editing credentials keeps imported metadata and order, promotion moves onl
   assert.deepEqual(disabled, [{ ...edited, enabled: false }, first, last])
   assert.deepEqual(changeProviders(disabled, { type: 'remove', id: 'baidu' }), [first, last])
   assert.equal(old.enabled, false)
+})
+
+test('invalid forms do not publish changes and a repeated timestamp cannot overwrite a custom dictionary', t => {
+  const providers = defaultDictionaryProviders()
+  const fields = { label: '', endpoint: 'no placeholder', appId: '', apiKey: '', glossPath: '' }
+  assert.equal(changeProviders(providers, { type: 'custom', fields }), providers)
+  assert.equal(changeProviders(providers, { ...credentials, appId: ' ' }), providers)
+  assert.equal(changeProviders(providers, { ...credentials, apiKey: '' }), providers)
+  t.mock.method(Date, 'now', () => 35)
+  fields.endpoint = 'https://example.invalid/{word}'
+  const add = { type: 'custom', fields } as const
+  const first = changeProviders(providers, add)
+  const second = changeProviders(first, add)
+  const third = changeProviders(second, add)
+  assert.equal(first[1].label, '自定义 API')
+  assert.deepEqual(third.slice(1, 4).map(p => p.id), ['custom-z', 'custom-10', 'custom-11'])
+  assert.deepEqual(changeProviders(third, { type: 'remove', id: third[2].id }), [first[0], first[1], third[3], first[2]])
 })

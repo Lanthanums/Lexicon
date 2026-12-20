@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { builtInDictionary, credentialPreset, credentialPresets, type CredentialPreset } from '@/lib/dictionaryProviders'
+import { builtInDictionary, credentialPreset, credentialPresets, isCustomDictionary, type CredentialPreset } from '@/lib/dictionaryProviders'
 import { useLibrary } from '@/store/libraryContext'
 import type { DictProviderConfig } from '@/types'
 
@@ -25,9 +25,8 @@ export default memo(function DictionarySettings() {
   const { state, changeDictionary } = useLibrary()
   const providers = state.settings.dictProviders
   const primary = providers.find(item => item.enabled)
-  const [keyTarget, setKeyTarget] = useState<CredentialPreset | null>(null)
-  const [appId, setAppId] = useState('')
-  const [apiKey, setApiKey] = useState('')
+  const [keys, setKeys] = useState<{ preset: CredentialPreset; appId: string; apiKey: string } | null>(null)
+  const keyTarget = keys?.preset
 
   const [customOpen, setCustomOpen] = useState(false)
   const [custom, setCustom] = useState(blankCustom)
@@ -39,20 +38,17 @@ export default memo(function DictionarySettings() {
     const preset = credentialPreset(presetId)
     const existing = providers.find((p) => p.id === presetId)
     if (!preset) return
-    setKeyTarget(preset)
-    setAppId(existing?.appId ?? '')
-    setApiKey(existing?.apiKey ?? '')
+    setKeys({ preset, appId: existing?.appId ?? '', apiKey: existing?.apiKey ?? '' })
   }
 
   function saveKeys() {
-    if (!keyTarget) return
-    if (!appId.trim() || !apiKey.trim()) {
+    if (!keys) return
+    if (!changeDictionary({ type: 'credentials', ...keys })) {
       toast.error('请填写完整的 ID 与密钥')
       return
     }
-    changeDictionary({ type: 'credentials', preset: keyTarget, appId, apiKey })
-    toast.success(`「${keyTarget.label}」已启用`)
-    setKeyTarget(null)
+    toast.success(`「${keys.preset.label}」已启用`)
+    setKeys(null)
   }
 
   function toggleProvider(p: DictProviderConfig, on: boolean) {
@@ -66,23 +62,10 @@ export default memo(function DictionarySettings() {
   }
 
   function saveCustom() {
-    const { label, endpoint, appId, apiKey, glossPath } = custom
-    if (!endpoint.includes('{word}')) {
+    if (!changeDictionary({ type: 'custom', fields: custom })) {
       toast.error('接口地址必须包含 {word} 占位符')
       return
     }
-    changeDictionary({
-      type: 'add',
-      provider: {
-        id: 'custom-' + Date.now().toString(36),
-        label: label.trim() || '自定义 API',
-        enabled: true,
-        endpoint: endpoint.trim(),
-        appId: appId.trim() || undefined,
-        apiKey: apiKey.trim() || undefined,
-        glossPath: glossPath.trim() || undefined,
-      },
-    })
     toast.success('自定义 API 已添加')
     setCustomOpen(false)
     setCustom(blankCustom)
@@ -99,7 +82,7 @@ export default memo(function DictionarySettings() {
         {providers.map((p) => {
           const name = builtInDictionary(p.id)?.name ?? p.label
           const keyBased = credentialPreset(p.id)
-          const isCustom = p.id.startsWith('custom-')
+          const isCustom = isCustomDictionary(p.id)
           const isPrimary = p.enabled && primary?.id === p.id
           return (
             <li
@@ -189,8 +172,8 @@ export default memo(function DictionarySettings() {
 
       {/* key dialog for registered providers */}
       <Dialog
-        open={keyTarget !== null}
-        onOpenChange={(o) => !o && setKeyTarget(null)}
+        open={keys !== null}
+        onOpenChange={(o) => !o && setKeys(null)}
       >
         <DialogContent className="provider-dialog">
           <DialogHeader>
@@ -203,8 +186,8 @@ export default memo(function DictionarySettings() {
             <div className="space-y-2">
               <Label>{keyTarget?.appIdLabel}</Label>
               <Input aria-label={keyTarget?.appIdLabel}
-                value={appId}
-                onChange={(e) => setAppId(e.target.value)}
+                value={keys?.appId ?? ''}
+                onChange={(e) => keys && setKeys({ ...keys, appId: e.target.value })}
                 placeholder="例如 20240101000xxxxxx"
               />
             </div>
@@ -212,8 +195,8 @@ export default memo(function DictionarySettings() {
               <Label>{keyTarget?.apiKeyLabel}</Label>
               <Input aria-label={keyTarget?.apiKeyLabel}
                 type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                value={keys?.apiKey ?? ''}
+                onChange={(e) => keys && setKeys({ ...keys, apiKey: e.target.value })}
                 placeholder="应用密钥"
               />
             </div>
@@ -222,7 +205,7 @@ export default memo(function DictionarySettings() {
             <Button
               variant="ghost"
               className="pressable"
-              onClick={() => setKeyTarget(null)}
+              onClick={() => setKeys(null)}
             >
               取消
             </Button>

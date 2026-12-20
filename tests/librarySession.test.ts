@@ -124,12 +124,12 @@ test('session and React readers expose readonly words, memberships and settings 
 test('settings actions own the provider copy and apply only requested synonym fields', () => {
   const { actions } = createLibrarySession(fixture(), feedback())
   const { changeDictionary, getCurrentState, setSynonymApiKey, setSynonymMode } = actions
-  const provider = { id: 'x', label: 'original', enabled: true }
-  changeDictionary({ type: 'add', provider })
+  const provider = { label: 'original', endpoint: 'https://example.invalid/{word}', appId: '', apiKey: '', glossPath: '' }
+  assert.ok(changeDictionary({ type: 'custom', fields: provider }))
   const signal = actions.dictionarySignal
   provider.label = 'changed'
   const previous = getCurrentState().settings
-  assert.equal(previous.dictProviders.find(p => p.id === 'x')!.label, 'original')
+  assert.equal(previous.dictProviders.find(p => p.endpoint === provider.endpoint)!.label, 'original')
   setSynonymApiKey(' updated ')
   assert.deepEqual(getCurrentState().settings, { ...previous, synonymApiKey: 'updated' })
   setSynonymMode('verified')

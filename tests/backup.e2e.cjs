@@ -1,5 +1,7 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { skipGuide } = require('./pageFixture.cjs')
+const {
+  checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, skipGuide,
+} = require('./pageFixture.cjs')
 const { report, run, launchDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
@@ -13,34 +15,26 @@ run(async () => {
   await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click()
   assert.equal(await page.getByRole('button',{name:'从旧版浏览器迁移',exact:true}).count(),0)
   assert.equal(await page.evaluate(()=>typeof window.lexicon.migrateLegacy),'undefined')
-  await page.locator('input[type=file]').setInputFiles({name:'v1-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacy))})
-  await page.getByRole('alertdialog').getByRole('button',{name:'确认导入',exact:true}).click()
-  await page.getByText('备份已导入',{exact:true}).last().waitFor()
-  await page.waitForTimeout(300)
-  let migrated = await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))
+  await importAndWaitForMirror(page, 'v1-backup.json', legacy)
+  await page.getByText('备份已导入', { exact: true }).last().waitFor()
+  const migrated = await readMirror(page)
   assert.deepEqual(migrated.words,legacy.words);assert.deepEqual(migrated.stats,legacy.stats)
   assert.deepEqual(migrated.synonymSets,{})
   report.checks.push('JSON v1 import keeps IDs/history; removed browser migration is unavailable')
   await page.locator('input[type=file]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"words":{},"groups":[],"stats":{}}')})
   await page.getByRole('alertdialog').getByRole('button',{name:'确认导入',exact:true}).click()
   await page.getByText('导入失败：文件格式不正确',{exact:true}).waitFor()
-  // First file may be waiting for the intentional replacement confirmation.
-  await page.waitForTimeout(200)
-  await page.evaluate(()=>true)
-  let after = await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))
-  assert.deepEqual(after.words,legacy.words)
+  await checkMirrorUnchanged(page, migrated)
   report.checks.push('Malformed import leaves existing library intact')
   // Force a worker cycle via mocked dictionary lookup at the 50th shape-word add.
-  const next={...migrated,learning:{enabled:true,addCount:49,traces:[]}}
+  const next={...structuredClone(migrated),learning:{enabled:true,addCount:49,traces:[]}}
   for(let i=0;i<12;i++){let id='w'+i,gid='g'+Math.floor(i/3);next.words[id]={id,text:'testing'+String.fromCharCode(97+i),gloss:'测试'+i,meanings:[],source:'manual',groupId:gid,addedAt:100+i};if(!next.groups[gid])next.groups[gid]={id:gid,wordIds:[],manual:false,createdAt:1};next.groups[gid].wordIds.push(id)}
   await page.locator('input[type=file]').setInputFiles({name:'worker-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(next))})
   await page.getByRole('alertdialog').getByRole('button',{name:'取消',exact:true}).click()
-  assert.deepEqual((await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))).words,legacy.words)
+  await checkMirrorUnchanged(page, migrated)
   report.checks.push('Cancel import leaves library intact')
-  await page.locator('input[type=file]').setInputFiles({name:'worker-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(next))})
-  await page.getByRole('alertdialog').getByRole('button',{name:'确认导入',exact:true}).click()
-  await page.getByText('备份已导入',{exact:true}).last().waitFor()
-  await page.waitForTimeout(250)
+  await importAndWaitForMirror(page, 'worker-fixture.json', next)
+  await page.getByText('备份已导入', { exact: true }).last().waitFor()
   await page.evaluate(() => {
     const local = window.fetch.bind(window)
     window.fetch = async (input, options) => {
@@ -56,15 +50,17 @@ run(async () => {
   await page.getByRole('textbox',{name:'录入英文单词'}).fill('butter')
   await page.locator('section:not([hidden])').getByRole('button',{name:'查询并加入',exact:true}).click()
   await page.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('lexicon-state-v1'));return s.learning.addCount===50&&s.learning.traces.length===1},null,{timeout:15000})
-  const learned = await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))
+  const learned = await readMirror(page)
   assert.ok(learned.learning.traces[0].wordCount>0)
   report.checks.push('Desktop custom protocol loads background threshold worker and records 50th-add suggestion')
   await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click()
   await page.getByRole('button',{name:'恢复导入前副本',exact:true}).click()
-  await page.getByRole('alertdialog').getByRole('button',{name:'确认恢复',exact:true}).click()
-  await page.getByText('词库已恢复',{exact:true}).waitFor()
-  await page.waitForTimeout(300)
-  assert.deepEqual((await page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))).words,legacy.words)
+  const restored = await editAndWaitForMirror(page, () =>
+    page.getByRole('alertdialog').getByRole('button', { name: '确认恢复', exact: true }).click(),
+  )
+  await page.getByText('词库已恢复', { exact: true }).waitFor()
+  assert.deepEqual(restored.words, legacy.words)
+  assert.deepEqual(restored.stats, legacy.stats)
   report.checks.push('Restore import snapshot replaces library only after confirmation')
 
   const head = path.join(profile, 'backups', 'before-import-latest.json')
@@ -127,8 +123,7 @@ run(async () => {
   })
   await page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true }).click()
   await page.getByText('无法保存恢复副本，词库未更改', { exact: true }).waitFor()
-  const protectedWords = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words)
-  assert.deepEqual(protectedWords, legacy.words)
+  assert.deepEqual((await readMirror(page)).words, legacy.words)
   report.checks.push('Valid import reports a recovery write failure and keeps the original library')
   // The file exists but this one startup cannot inspect it. Do not replace it with the mirror.
   const latest = path.join(profile, 'backups', 'latest.json')

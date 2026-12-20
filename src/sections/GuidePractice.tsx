@@ -6,6 +6,8 @@ import {
   createGuideLibrary,
   GUIDE_INITIAL_LEVEL,
   guideBoard,
+  memberFeedback,
+  type MemberPractice,
   wrongDrop,
   type GuideTask,
   type GuideLesson,
@@ -20,7 +22,9 @@ import { RELATION_KINDS, type DragItem, type GroupRef, type GroupKind } from '@/
 import { RELATION_LABELS } from '@/lib/groupNames'
 import { useManagementDrag } from './useManagementDrag'
 import ManagementItem from './ManagementItem'
-import ManagementEditor from './ManagementEditor'
+import { useMemberDraft } from '@/hooks/useMemberDraft'
+import MemberList from './MemberList'
+import MasteryControl from './MasteryControl'
 
 export default function GuidePractice({
   lesson,
@@ -105,14 +109,48 @@ function LessonView({ practice }: { practice: Practice }) {
   const { state } = useLibrary()
   const model = useRelationView(state, deriveManagementView)
   return practice.screen === 'members' ? (
-    <ManagementEditor
-      target={practice.target}
-      practice={practice}
-      relations={model.relations}
-      onClose={() => {}}
-    />
+    <PracticeMembers practice={practice} relations={model.relations} />
   ) : (
     <PracticeBoard board={practice} model={model} />
+  )
+}
+
+function PracticeMembers({
+  practice,
+  relations,
+}: {
+  practice: MemberPractice
+  relations: ManagementView['relations']
+}) {
+  const { state } = useLibrary()
+  const members = useMemberDraft(state, practice.target)
+  const { draft, announce, rateMember } = members
+  const { id: lesson, masteryId, report } = practice
+  const level = masteryId ? draft.mastery[masteryId] : undefined
+  useEffect(() => {
+    const feedback = memberFeedback(lesson, draft.ids, !!announce, level)
+    if (feedback) report(...feedback)
+  }, [draft.ids, lesson, level, report, announce])
+
+  return (
+    <section className="guide-members" aria-label="形近组成员">
+      <MemberList
+        members={members}
+        relations={relations}
+        reorderable={lesson === 'sort'}
+        actions={(word, value) => (
+          <MasteryControl
+            value={value}
+            label={word.text}
+            onChange={word.id === masteryId ? (next) => rateMember(word.id, next) : undefined}
+            previewLevel={word.id === masteryId ? practice.previewLevel : undefined}
+          />
+        )}
+      />
+      <p className="sr-only" role="status">
+        {announce}
+      </p>
+    </section>
   )
 }
 

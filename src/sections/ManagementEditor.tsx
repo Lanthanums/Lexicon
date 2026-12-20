@@ -1,10 +1,8 @@
 import { RadioGroup } from '@/components/ui/RadioGroup'
-import { useMemberOrder } from '@/hooks/useMemberOrder'
-import { clampMasteryLevel } from '@/lib/memorySchedule'
+import { useMemberDraft } from '@/hooks/useMemberDraft'
+import MemberList from './MemberList'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  ChevronDown,
-  Menu,
   Plus,
   Pencil,
   X,
@@ -12,15 +10,13 @@ import {
   Trash2,
 } from '@/components/ui/icons'
 import { toast } from 'sonner'
-import { memberFeedback, type MemberPractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import {
-  editableWord, editDraftWord, inspectManagementDraft, openManagementDraft, refreshManagementDraft,
+  editableWord, editDraftWord, inspectManagementDraft,
   removeDraftMember, restoreDraftMember,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
-import { createMemberSearch, membershipsOf, type ManagementView } from '@/lib/managementView'
-import { RelationTag } from './RelationTag'
+import { createMemberSearch, type ManagementView } from '@/lib/managementView'
 import { memberWords, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -47,8 +43,6 @@ import {
 import ConfirmManagement from '@/sections/ConfirmManagement'
 import GroupMemberPicker, { SelectedMembers } from './GroupMemberPicker'
 import MemberActions from './MemberActions'
-import CollapsibleGloss from '@/sections/CollapsibleGloss'
-import { cn } from '@/components/ui/classNames'
 import './management-editor.css'
 
 export interface EditorRequest {
@@ -60,7 +54,6 @@ interface ManagementEditorProps extends EditorRequest {
   relations: ManagementView['relations']
   onClose: () => void
   onCloseAutoFocus?: (event: Event) => void
-  practice?: MemberPractice
 }
 
 /**
@@ -69,27 +62,24 @@ interface ManagementEditorProps extends EditorRequest {
  * there is no nested word dialog. Destructive membership actions confirm and
  * return an undo snackbar. Top-level Save commits everything in one transaction.
  */
-export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId, practice }: ManagementEditorProps) {
-  const guided = !!practice
+export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId }: ManagementEditorProps) {
   const { state, saveDraft, removeGroupMember, deleteManaged, librarySignal, protectDraft } = useLibrary()
   useLayoutEffect(protectDraft, [protectDraft])
 
-  const [draft, setDraft] = useState(() => openManagementDraft(state, target))
+  const members = useMemberDraft(state, target)
+  const { draft, setDraft, selectedWords, order, rateMember, announce, setAnnounce } = members
   const draftUndo = useDraftUndo(state.words)
   const { initial } = draft
   const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } =
     inspectManagementDraft(state, draft)
   const anchorWord = target.kind === 'isolated' ? state.words[target.id] : undefined
-  const [previousWords, setPreviousWords] = useState(state.words)
   const [picking, setPicking] = useState(() => !target.id)
   const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? (target.kind==='isolated'?target.id:null))
   const [discardOpen, setDiscardOpen] = useState(false)
-  const [announce, setAnnounce] = useState('')
   const addSearch = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const glossField = useRef<HTMLTextAreaElement>(null)
 
-  const selectedWords = useMemo(() => memberWords(state.words, draft.ids), [draft.ids, state.words])
   const sourceTitle = useMemo(() => sourceGroup && target.kind !== 'isolated'
     ? groupTitle(target.kind, sourceGroup, memberWords(state.words, sourceGroup.wordIds))
     : RELATION_LABELS[target.kind], [sourceGroup, state.words, target.kind])
@@ -114,25 +104,18 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     ? createMemberSearch(state.words, selectedWords, draft.kind, state.settings.threshold)
     : null, [selecting, state.words, selectedWords, draft.kind, state.settings.threshold])
 
-  // Live deletions and external edits: never leave a ghost row in the draft.
-  if (state.words !== previousWords) {
-    setPreviousWords(state.words)
-    const next = refreshManagementDraft(state, draft)
-    if (next !== draft) setDraft(next)
-  }
-
   useEffect(() => {
-    if (!dirty || guided) return
+    if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, guided])
+  }, [dirty])
 
   function requestClose() {
-    if (dirty && !guided) setDiscardOpen(true)
+    if (dirty) setDiscardOpen(true)
     else onClose()
   }
 
@@ -141,12 +124,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     setDraft(current => current.ids.includes(word.id) ? current : { ...current, ids: [...current.ids, word.id] })
     setAnnounce(`已添加「${word.text}」，当前第 ${draft.ids.length + 1} 个`)
   }
-
-  const order = useMemberOrder(draft.ids, ids => {
-    setDraft(current => ({ ...current, ids }))
-    const names = ids.map(id => state.words[id]?.text).filter(Boolean)
-    setAnnounce(`顺序已更新：${names.join('、')}`)
-  }, setAnnounce)
 
   function save() {
     if (sourceMissing) {
@@ -185,7 +162,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
         `[data-editor-row-id="${CSS.escape(wordId)}"] [data-slot="popover-trigger"][data-hint="移出或删除"]`,
       )?.focus({preventScroll:true})
     })
-  }, [])
+  }, [setDraft])
 
   const persistedIds = useMemo(() => new Set(sourceGroup?.wordIds), [sourceGroup])
   const removeMember = useCallback((word: WordSnapshot): ManagementUndo => {
@@ -201,7 +178,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     setDraft(current => removeDraftMember(current, word.id, 'detach'))
     setAnnounce(`已把「${word.text}」移出本组，可在提示中撤销。`)
     return () => { if (undo() === 'restored') restore() }
-  }, [draft.ids, target, persistedIds, draftUndo, removeGroupMember, restoreLocalMember])
+  }, [draft.ids, target, persistedIds, draftUndo, removeGroupMember, restoreLocalMember, setDraft, setAnnounce])
 
   const deleteWord = useCallback((word: WordSnapshot): (() => void) | void => {
     const index = draft.ids.indexOf(word.id)
@@ -214,11 +191,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     setDraft(current => removeDraftMember(current, word.id, 'delete'))
     setAnnounce(`已删除「${word.text}」，可在提示中撤销。`)
     return () => { if (undo() === 'restored') restoreLocalMember(word.id, index) }
-  }, [draft.ids, target, deleteManaged, onClose, restoreLocalMember])
-
-  const rateMember = useCallback((id: string, level: number) => {
-    setDraft(current => ({ ...current, mastery: { ...current.mastery, [id]: clampMasteryLevel(level) } }))
-  }, [])
+  }, [draft.ids, target, deleteManaged, onClose, restoreLocalMember, setDraft, setAnnounce])
 
   function dissolve(): (() => void) | void {
     const kind = target.kind
@@ -269,15 +242,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     </span>
   }
 
-  const lesson = practice?.id
-  const report = practice?.report
-  const level = practice?.masteryId ? draft.mastery[practice.masteryId] : undefined
-  useEffect(() => {
-    if (!report || !lesson) return
-    const feedback = memberFeedback(lesson, draft.ids, !!announce, level)
-    if (feedback) report(...feedback)
-  }, [draft.ids, lesson, level, report, announce])
-
   function fields(word: WordSnapshot, detached = false) {
     return <WordFields
       word={word}
@@ -288,90 +252,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       update={change => setDraft(current => editDraftWord(current, word, change))}
     />
   }
-
-  function renderMembers() {
-    const detached = expandedId && draft.edits[expandedId] && !draft.ids.includes(expandedId)
-      ? state.words[expandedId] : undefined
-    const ordinalWidth = { width: `${String(selectedWords.length).length}ch` }
-    return (
-      <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
-        {selectedWords.map((word, index) => {
-          const expanded = expandedId === word.id
-          const edit = draft.edits[word.id]
-          const memberships = membershipsOf(relations[word.id]).filter(kind => kind !== draft.kind)
-          const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
-          return (
-            <li
-              key={word.id}
-              {...order.rowProps(word.id)}
-              className="management-editor-row min-w-0"
-              aria-posinset={index + 1}
-              aria-setsize={selectedWords.length}
-            >
-              <div className="flex min-w-0 items-start gap-2 py-3 sm:gap-3">
-                <button
-                  type="button"
-                  className="management-grip mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                  disabled={practice?.id === 'mastery'}
-                  draggable={practice?.id !== 'mastery'}
-                  {...order.handleProps(word)}
-                  aria-label={`拖动「${word.text}」排序，或按上下方向键调整`}
-                  data-hint="拖动排序；方向键也可排序"
-                >
-                  <Menu className="size-4" />
-                </button>
-
-                <span className="mt-1 min-w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground"
-                  style={ordinalWidth} aria-hidden="true">{index + 1}</span>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 break-words font-word text-lg leading-7">{word.text}</span>
-                    {word.phonetic && <span className="min-w-0 break-words text-xs text-muted-foreground">{word.phonetic}</span>}
-                    {memberships.map(kind => <RelationTag key={kind} kind={kind} also/>)}
-                  </div>
-                  <CollapsibleGloss text={edit?.gloss ?? word.gloss} className="mt-1" />
-                  <div hidden={guided} className="member-tools mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 rounded-sm text-xs text-primary underline-offset-2 hover:underline"
-                      aria-expanded={expanded}
-                      aria-controls={`word-fields-${word.id}`}
-                      onClick={() => setExpandedId(current => current === word.id ? null : word.id)}
-                    >
-                      {expanded ? '收起词条编辑' : '编辑词条'}
-                      <ChevronDown className={cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')} />
-                    </button>
-                    <span className="text-sm text-muted-foreground">{draft.edits[word.id] && '未保存'}</span>
-                  </div>
-                </div>
-
-                <MemberActions
-                  word={word}
-                  groupLabel={groupLabel}
-                  canRemove={canRemove}
-                  onRemove={removeMember}
-                  onDelete={deleteWord}
-                  level={draft.mastery[word.id] ?? state.stats[word.id]?.level ?? 0}
-                  onRate={practice && word.id !== practice.masteryId ? undefined : rateMember}
-                  previewLevel={word.id === practice?.masteryId ? practice.previewLevel : undefined}
-                  guided={guided}
-                />
-              </div>
-
-              {expanded && fields(word)}
-            </li>
-          )
-        })}
-        {detached && <li role="presentation">{fields(detached, true)}</li>}
-      </ul>
-    )
-  }
-
-  if (guided) return <section className="guide-members" aria-label="形近组成员">
-    {renderMembers()}
-    <p className="sr-only" role="status">{announce}</p>
-  </section>
 
   const memberCount = selectedWords.length
   const memberTitle = <h3>成员 · {memberCount}{memberCount < 2 && !singleWorkspace ? ' / 2' : ''}</h3>
@@ -436,7 +316,29 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             </div>
             {selecting && memberCount > 0 && <SelectedMembers words={selectedWords} render={chip} onExpand={() => inspectMember()} />}
             <GroupMemberPicker input={addSearch} search={searchMembers} relations={relations} onAdd={addMember} />
-            {!selecting && renderMembers()}
+            {!selecting && (
+              <MemberList
+                members={members}
+                relations={relations}
+                editor={{ expandedId, fields, toggle(id) {
+                  setExpandedId(current => current === id ? null : id)
+                } }}
+                actions={(word, level) => {
+                  const canRemove = draft.ids.length > 1 && !(target.kind === 'isolated' && target.id === word.id)
+                  return (
+                    <MemberActions
+                      word={word}
+                      groupLabel={groupLabel}
+                      canRemove={canRemove}
+                      onRemove={removeMember}
+                      onDelete={deleteWord}
+                      level={level}
+                      onRate={rateMember}
+                    />
+                  )
+                }}
+              />
+            )}
           </section>
           <p className="sr-only" role="status" aria-live="polite">{announce}</p>
 

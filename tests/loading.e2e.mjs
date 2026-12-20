@@ -77,6 +77,7 @@ for (const chunk of ['GuidedTour', 'GuidePractice', 'Management']) {
       await dialog.getByRole('button', { name: '成员排序' }).click()
       await dialog.locator('[data-editor-row-id="guide-stout"] .management-grip').press('ArrowDown')
       await dialog.getByText('stout 已移动至第二位。').waitFor()
+      assert.equal(await dialog.locator('.member-tools').count(), 0)
       await dialog.getByRole('button', { name: '退出教学' }).click()
     } else if (chunk !== 'GuidedTour') {
       await dialog.getByRole('button', { name: '开始练习' }).click()

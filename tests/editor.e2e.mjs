@@ -2,6 +2,36 @@ import assert from 'node:assert/strict'
 import { frontNotice, checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
+await withBrowser(async (page, origin) => {
+  page.setDefaultTimeout(5000)
+  await page.clock.install()
+  await page.goto(origin)
+  const guide = page.getByRole('dialog')
+  const button = name => guide.getByRole('button', { name, exact: true })
+  await button('操作练习').click()
+  for (const lesson of ['熟练度', '成员排序']) {
+    await button(lesson).click()
+    const grip = guide.locator('[data-editor-row-id="guide-stout"] .management-grip')
+    const target = guide.locator('[data-editor-row-id="guide-spout"]')
+    await grip.hover({ force: true })
+    const enabled = lesson === '成员排序'
+    assert.equal(await grip.isEnabled(), enabled)
+    await grip.dispatchEvent('pointerdown', { pointerType: 'touch', button: 0 })
+    await page.clock.fastForward(500)
+    const box = await target.boundingBox()
+    assert.ok(box)
+    await grip.dispatchEvent('pointermove', {
+      pointerType: 'touch', clientX: box.x + 25, clientY: box.y + box.height - 5,
+    })
+    await grip.dispatchEvent('pointerup', { pointerType: 'touch' })
+    if (enabled) await guide.getByText('stout 已移动至第二位。').waitFor()
+    const first = await guide.locator('[data-editor-row-id]').first().getAttribute('data-editor-row-id')
+    assert.equal(first, enabled ? 'guide-spout' : 'guide-stout')
+    await button('练习目录').click()
+  }
+}, { firstRun: true, pageOptions: { reducedMotion: 'reduce', viewport: { width: 390, height: 900 } } })
+console.log('A touch hold reorders members only when the lesson enables the grip.')
+
 async function removeFirstMeaning(page, dialog) {
   await dialog.getByRole('button', { name: '移除此条释义' }).first().click()
   const popover = page.locator('[data-slot=popover-content]')

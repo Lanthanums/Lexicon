@@ -10,9 +10,7 @@ import MasteryControl from './MasteryControl'
 export default memo(function MemberActions({
   word,
   level,
-  previewLevel,
   onRate,
-  guided,
   groupLabel,
   canRemove,
   onRemove,
@@ -20,9 +18,7 @@ export default memo(function MemberActions({
 }: {
   word: WordSnapshot
   level: number
-  previewLevel?: number
-  onRate?: (id: string, level: number) => void
-  guided: boolean
+  onRate: (id: string, level: number) => void
   groupLabel: string
   canRemove: boolean
   onRemove: (word: WordSnapshot) => ManagementUndo
@@ -51,91 +47,84 @@ export default memo(function MemberActions({
   }
 
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
-      <MasteryControl
-        previewLevel={previewLevel}
-        value={level}
-        onChange={onRate ? (value) => onRate(word.id, value) : undefined}
-        label={word.text}
-      />
-      {!guided && (
-        <div className="member-tools flex items-center">
-          <Popover
-            open={menu !== 'closed'}
-            onOpenChange={(next) => {
-              if (!busy) setMenu(next ? 'choose' : 'closed')
-            }}
-          >
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-                aria-label={`管理「${word.text}」的成员操作`}
-                data-hint="移出或删除"
-              >
-                <CircleMinus />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="member-menu w-72">
-              {pending ? (
-                <div className="p-3">
-                  <p className="break-words text-sm font-medium">{title}</p>
-                  <p className="mt-2 text-sm leading-5 text-muted-foreground">{description}</p>
-                  <div className="mt-5 flex justify-end gap-3">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setMenu('choose')}
-                      disabled={busy}
-                    >
-                      取消
-                    </Button>
-                    <Button type="button" size="sm" variant="destructive" onClick={finish} disabled={busy}>
-                      {pending === 'remove' ? '移出本组' : '删除单词'}
-                    </Button>
-                  </div>
+    <>
+      <MasteryControl value={level} onChange={(value) => onRate(word.id, value)} label={word.text} />
+      <div className="member-tools flex items-center">
+        <Popover
+          open={menu !== 'closed'}
+          onOpenChange={(next) => {
+            if (!busy) setMenu(next ? 'choose' : 'closed')
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label={`管理「${word.text}」的成员操作`}
+              data-hint="移出或删除"
+            >
+              <CircleMinus />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="member-menu w-72">
+            {pending ? (
+              <div className="p-3">
+                <p className="break-words text-sm font-medium">{title}</p>
+                <p className="mt-2 text-sm leading-5 text-muted-foreground">{description}</p>
+                <div className="mt-5 flex justify-end gap-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setMenu('choose')}
+                    disabled={busy}
+                  >
+                    取消
+                  </Button>
+                  <Button type="button" size="sm" variant="destructive" onClick={finish} disabled={busy}>
+                    {pending === 'remove' ? '移出本组' : '删除单词'}
+                  </Button>
                 </div>
-              ) : (
-                <>
-                  <p className="sr-only">「{word.text}」的成员操作</p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-auto w-full justify-start whitespace-normal rounded-md px-2 py-2 text-left"
-                    disabled={!canRemove}
-                    onClick={() => setMenu('remove')}
-                  >
-                    <CircleMinus />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">移出本组</span>
-                      <span className="block text-sm font-normal text-muted-foreground">
-                        保留单词与学习记录
-                      </span>
+              </div>
+            ) : (
+              <>
+                <p className="sr-only">「{word.text}」的成员操作</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto w-full justify-start whitespace-normal rounded-md px-2 py-2 text-left"
+                  disabled={!canRemove}
+                  onClick={() => setMenu('remove')}
+                >
+                  <CircleMinus />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">移出本组</span>
+                    <span className="block text-sm font-normal text-muted-foreground">
+                      保留单词与学习记录
                     </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="mt-1 h-auto w-full justify-start whitespace-normal rounded-md px-2 py-2 text-left text-destructive hover:text-destructive"
-                    onClick={() => setMenu('delete')}
-                  >
-                    <Trash2 />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">删除单词</span>
-                      <span className="block text-sm font-normal text-muted-foreground">
-                        同时删除学习记录与全部关系
-                      </span>
+                  </span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mt-1 h-auto w-full justify-start whitespace-normal rounded-md px-2 py-2 text-left text-destructive hover:text-destructive"
+                  onClick={() => setMenu('delete')}
+                >
+                  <Trash2 />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">删除单词</span>
+                    <span className="block text-sm font-normal text-muted-foreground">
+                      同时删除学习记录与全部关系
                     </span>
-                  </Button>
-                </>
-              )}
-            </PopoverContent>
-          </Popover>
-        </div>
-      )}
-    </div>
+                  </span>
+                </Button>
+              </>
+            )}
+          </PopoverContent>
+        </Popover>
+      </div>
+    </>
   )
 })

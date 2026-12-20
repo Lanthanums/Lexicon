@@ -97,7 +97,7 @@
 .guide-board [data-guide-source][aria-pressed=true] article { background: var(--guide-tint); }
 .guide-practice .management-card { cursor: inherit; background: hsl(var(--foreground) / .05); }
 .guide-practice [data-guide-source]:hover article { background: hsl(var(--foreground) / .08); }
-.guide-practice :is(.member-tools, .card-heading:empty, [data-card-kind=isolated] .card-heading) { display: none; }
+.guide-practice :is(.card-heading:empty, [data-card-kind=isolated] .card-heading) { display: none; }
 .guide-practice [data-card-kind=isolated] .management-word > div:first-child { padding-right: 0; }
 .guide-practice .card-heading { gap: 8px; }
 .guide-practice .management-card h3 { font-size: 14px; }

@@ -65,7 +65,13 @@ await withBrowser(async (page, origin) => {
     await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
   }
   const row = dialog.locator('[data-editor-row-id="adapt"]')
+  const gripPath = await grip.locator('svg > :first-child').elementHandle()
+  const arrow = row.locator('button[aria-controls="word-fields-adapt"] svg')
+  const collapsed = await arrow.getAttribute('class')
   await row.getByRole('button', { name: '编辑词条' }).click()
+  assert.notEqual(await arrow.getAttribute('class'), collapsed)
+  assert.ok(await gripPath.evaluate(path => path.isConnected), 'unchanged SVG artwork should survive a field edit')
+  await gripPath.dispose()
   await removeFirstMeaning(page, dialog)
   const meaningUndo = page.locator('[data-sonner-toast]').filter({ hasText: '已移除这条释义' })
   await meaningUndo.waitFor()

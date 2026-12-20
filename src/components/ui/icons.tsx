@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { IconComponent, IconProps } from 'reicon-react'
 import BaseAlertTriangle from 'reicon-react/icons/AlertTriangle'
 import BaseArrowRight from 'reicon-react/icons/ArrowRight'
@@ -52,9 +53,10 @@ import BaseX from 'reicon-react/icons/X'
 type FramedProps = Omit<IconProps, 'size' | 'strokeWidth' | 'viewBox'>
 
 function framed(Icon: IconComponent) {
-  return function FramedIcon(props: FramedProps) {
+  // reicon sets the SVG innerHTML on render. Keep unchanged paths mounted.
+  return memo(function FramedIcon(props: FramedProps) {
     return <Icon aria-hidden="true" {...props} size={24} viewBox="-4 -4 32 32" strokeWidth={2} />
-  }
+  })
 }
 
 export const ArrowRight = framed(BaseArrowRight)

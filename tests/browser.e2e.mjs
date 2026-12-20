@@ -58,6 +58,37 @@ async function checkDictionaryPreferences(page) {
 }
 
 await withBrowser(async (page, origin) => {
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const custom = label => ({ id: 'custom-old', enabled: true, label, endpoint: 'https://example.invalid/' + label + '/{word}' })
+  const preset = label => ({ id: 'baidu', enabled: false, label, appId: 'app-' + label, apiKey: 'demo-' + label })
+  const dictProviders = [custom('first'), custom('second'), preset('alpha'), preset('beta')]
+  const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders)
+  const row = name => page.locator('.provider-row').filter({ hasText: name })
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  await importAndWaitForMirror(page, 'duplicates.json', { words: {}, groups: {}, stats: {}, settings: { dictProviders } })
+  assert.deepEqual(await read(), dictProviders)
+  const dialog = page.getByRole('dialog')
+  await row('beta').getByRole('button', { name: '修改密钥' }).click()
+  assert.equal(await dialog.getByLabel('APP ID', { exact: true }).inputValue(), 'app-beta')
+  await dialog.getByLabel('密钥', { exact: true }).fill('new-demo')
+  await dialog.getByRole('button', { name: '保存并启用' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders[3].apiKey === 'new-demo')
+  const configured = await read()
+  assert.ok(await row('second').getByRole('button', { name: /设为首选/ }).isEnabled())
+  await row('first').getByRole('button', { name: '移除' }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders.length < 4)
+  const remaining = await read()
+  assert.deepEqual(configured, [...dictProviders.slice(0, 3), { ...dictProviders[3], apiKey: 'new-demo', enabled: true }])
+  assert.deepEqual(remaining, configured.slice(1))
+  await page.reload()
+  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  await row('second').waitFor()
+  assert.deepEqual(await read(), remaining)
+})
+console.log('Duplicate service IDs retain independent credentials, selection and removal across reloads.')
+
+await withBrowser(async (page, origin) => {
   await page.goto(origin)
   const nav = page.getByRole('navigation', { name: '主导航' })
   await nav.getByRole('button', { name: '设置与备份' }).click()

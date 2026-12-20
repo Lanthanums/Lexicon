@@ -7,38 +7,28 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { builtInDictionary, credentialPreset, credentialPresets, isCustomDictionary, type CredentialPreset } from '@/lib/dictionaryProviders'
+import { dictionarySettings, type DictionaryCredentials } from '@/lib/dictionaryProviders'
 import { useLibrary } from '@/store/libraryContext'
-import type { DictProviderConfig } from '@/types'
 
-function providerHint(provider: DictProviderConfig): string {
-  const builtIn = builtInDictionary(provider.id)
-  if (builtIn) return builtIn.hint
-  const preset = credentialPreset(provider.id)
-  if (preset) return provider.appId ? '已配置密钥' : preset.hint
-  return provider.endpoint ?? '自定义接口'
-}
+type ProviderRow = ReturnType<typeof dictionarySettings>['rows'][number]
 
 const blankCustom = { label: '', endpoint: '', appId: '', apiKey: '', glossPath: '' }
 
 export default memo(function DictionarySettings() {
   const { state, changeDictionary } = useLibrary()
-  const providers = state.settings.dictProviders
-  const primary = providers.find(item => item.enabled)
-  const [keys, setKeys] = useState<{ preset: CredentialPreset; appId: string; apiKey: string } | null>(null)
+  const { rows, missingPresets } = dictionarySettings(state.settings.dictProviders)
+  const [keys, setKeys] = useState<DictionaryCredentials | null>(null)
   const keyTarget = keys?.preset
 
   const [customOpen, setCustomOpen] = useState(false)
   const [custom, setCustom] = useState(blankCustom)
-  const missingPresets = credentialPresets.filter(
-    (preset) => !providers.some((p) => p.id === preset.id),
-  )
 
-  function openKeyDialog(presetId: string) {
-    const preset = credentialPreset(presetId)
-    const existing = providers.find((p) => p.id === presetId)
-    if (!preset) return
-    setKeys({ preset, appId: existing?.appId ?? '', apiKey: existing?.apiKey ?? '' })
+  function openKeyDialog(preset: DictionaryCredentials['preset'], row?: ProviderRow) {
+    setKeys({
+      preset, key: row?.key,
+      appId: row?.provider.appId ?? '',
+      apiKey: row?.provider.apiKey ?? '',
+    })
   }
 
   function saveKeys() {
@@ -51,14 +41,12 @@ export default memo(function DictionarySettings() {
     setKeys(null)
   }
 
-  function toggleProvider(p: DictProviderConfig, on: boolean) {
-    // enabling a key-based provider without keys → ask for them first
-    const needsKeys = credentialPreset(p.id)
-    if (on && needsKeys && (!p.appId || !p.apiKey)) {
-      openKeyDialog(p.id)
+  function toggleProvider(row: ProviderRow, on: boolean) {
+    if (on && row.preset && (!row.provider.appId || !row.provider.apiKey)) {
+      openKeyDialog(row.preset, row)
       return
     }
-    changeDictionary({ type: 'toggle', id: p.id, enabled: on })
+    changeDictionary({ type: 'toggle', key: row.key, enabled: on })
   }
 
   function saveCustom() {
@@ -79,14 +67,11 @@ export default memo(function DictionarySettings() {
       <h3 id={SETTINGS.dictionary.id} className="settings-title"><BookOpen />{SETTINGS.dictionary.label}</h3>
 
       <ul className="mt-4 space-y-2">
-        {providers.map((p) => {
-          const name = builtInDictionary(p.id)?.name ?? p.label
-          const keyBased = credentialPreset(p.id)
-          const isCustom = isCustomDictionary(p.id)
-          const isPrimary = p.enabled && primary?.id === p.id
+        {rows.map((row) => {
+          const { key, provider: p, name, hint, preset, isCustom, isPrimary } = row
           return (
             <li
-              key={p.id}
+              key={key}
               className="provider-row flex items-center gap-4 py-2"
             >
               <button
@@ -101,7 +86,7 @@ export default memo(function DictionarySettings() {
                 aria-label={`将 ${name} 设为首选`}
                 disabled={isPrimary || !p.enabled}
                 onClick={() => {
-                  changeDictionary({ type: 'prefer', id: p.id })
+                  changeDictionary({ type: 'prefer', key })
                   toast.success(`「${name}」已设为首选`, {
                     description: '其余已启用的通道按顺序作为备选',
                   })
@@ -118,11 +103,11 @@ export default memo(function DictionarySettings() {
                   <span className="size-2 rounded-full bg-primary" />
                 )}
               </button>
-              <span className="min-w-0 flex-1 break-words text-sm" data-hint={providerHint(p)}>{name}</span>
-              {keyBased && (
+              <span className="min-w-0 flex-1 break-words text-sm" data-hint={hint}>{name}</span>
+              {preset && (
                 <button
                   className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
-                  onClick={() => openKeyDialog(p.id)}
+                  onClick={() => openKeyDialog(preset, row)}
                 >
                   {p.appId ? '修改密钥' : '配置密钥'}
                 </button>
@@ -131,7 +116,7 @@ export default memo(function DictionarySettings() {
                 <button
                   className="shrink-0 text-xs text-destructive underline-offset-2 hover:underline"
                   onClick={() => {
-                    changeDictionary({ type: 'remove', id: p.id })
+                    changeDictionary({ type: 'remove', key })
                     toast.info(`已移除「${name}」`)
                   }}
                 >
@@ -140,7 +125,7 @@ export default memo(function DictionarySettings() {
               )}
               <Switch
                 checked={p.enabled}
-                onCheckedChange={(on) => toggleProvider(p, on)}
+                onCheckedChange={(on) => toggleProvider(row, on)}
                 aria-label={`启用 ${name}`}
               />
             </li>
@@ -155,7 +140,7 @@ export default memo(function DictionarySettings() {
             variant="outline"
             size="sm"
             className="pressable"
-            onClick={() => openKeyDialog(preset.id)}
+            onClick={() => openKeyDialog(preset)}
           >
             + {preset.label}
           </Button>

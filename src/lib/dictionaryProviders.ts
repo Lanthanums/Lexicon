@@ -14,12 +14,8 @@ export const WIKTIONARY = {
 
 const builtIns = [YOUDAO_WEB, WIKTIONARY]
 
-export function builtInDictionary(id: string) {
-  return builtIns.find(provider => provider.configured.id === id)
-}
-
 export function defaultDictionaryProviders(): DictProviderConfig[] {
-  return builtIns.map(provider => ({ ...provider.configured }))
+  return builtIns.map((provider) => ({ ...provider.configured }))
 }
 
 export const CREDENTIAL_DICTIONARIES = {
@@ -39,52 +35,93 @@ export const CREDENTIAL_DICTIONARIES = {
   },
 } as const
 
-export const credentialPresets = Object.values(CREDENTIAL_DICTIONARIES)
-export type CredentialPreset = (typeof credentialPresets)[number]
-
-export function credentialPreset(id: string) {
-  return credentialPresets.find(preset => preset.id === id)
-}
-
+const credentialPresets = Object.values(CREDENTIAL_DICTIONARIES)
 const CUSTOM_PREFIX = 'custom-'
 
-export function isCustomDictionary(id: string) {
-  return id.startsWith(CUSTOM_PREFIX)
+// Old backups may contain several configurations for one service, including
+// custom IDs created in the same millisecond. Never rewrite their persisted IDs.
+function providerRows(providers: readonly DictProviderConfig[]) {
+  const seen = new Map<string, number>()
+  return providers.map((provider) => {
+    const occurrence = seen.get(provider.id) ?? 0
+    seen.set(provider.id, occurrence + 1)
+    return { provider, key: `${occurrence}:${provider.id}` as const }
+  })
+}
+
+type RowKey = ReturnType<typeof providerRows>[number]['key']
+
+export function dictionarySettings(providers: readonly DictProviderConfig[]) {
+  const primary = providers.findIndex((provider) => provider.enabled)
+  const rows = providerRows(providers).map(({ key, provider }, index) => {
+    const builtIn = builtIns.find((item) => item.configured.id === provider.id)
+    const preset = credentialPresets.find((p) => p.id === provider.id)
+    const hint = preset
+      ? provider.appId
+        ? '已配置密钥'
+        : preset.hint
+      : (builtIn?.hint ?? provider.endpoint ?? '自定义接口')
+    return {
+      key,
+      provider,
+      preset,
+      hint,
+      name: builtIn?.name ?? provider.label,
+      isCustom: provider.id.startsWith(CUSTOM_PREFIX),
+      isPrimary: primary === index,
+    }
+  })
+  const missingPresets = credentialPresets.filter((preset) => !providers.some((p) => p.id === preset.id))
+  return { rows, missingPresets }
+}
+
+export interface DictionaryCredentials {
+  preset: (typeof credentialPresets)[number]
+  key?: RowKey
+  appId: string
+  apiKey: string
 }
 
 function customId(providers: readonly DictProviderConfig[]) {
-  const used = new Set(providers.map(p => p.id))
+  const used = new Set(providers.map((p) => p.id))
   let candidate = Date.now()
   while (used.has(CUSTOM_PREFIX + candidate.toString(36))) candidate++
   return CUSTOM_PREFIX + candidate.toString(36)
 }
 
-type CustomFields = Required<Pick<DictProviderConfig, 'label' | 'endpoint' | 'appId' | 'apiKey' | 'glossPath'>>
+type CustomFields = Required<
+  Pick<DictProviderConfig, 'label' | 'endpoint' | 'appId' | 'apiKey' | 'glossPath'>
+>
 
 export type DictionaryChange =
-  | { type: 'credentials'; preset: CredentialPreset; appId: string; apiKey: string }
+  | ({ type: 'credentials' } & DictionaryCredentials)
   | { type: 'custom'; fields: CustomFields }
-  | { type: 'toggle'; id: string; enabled: boolean }
-  | { type: 'remove'; id: string }
-  | { type: 'prefer'; id: string }
+  | { type: 'toggle'; key: RowKey; enabled: boolean }
+  | { type: 'remove' | 'prefer'; key: RowKey }
 
 /** Provider order is persisted. A newly configured service precedes the slow fallback. */
-export function changeProviders(providers: readonly DictProviderConfig[], change: DictionaryChange): readonly DictProviderConfig[] {
+export function changeProviders(
+  providers: readonly DictProviderConfig[],
+  change: DictionaryChange,
+): readonly DictProviderConfig[] {
   function insert(provider: DictProviderConfig) {
-    const index = providers.findIndex(p => p.id === WIKTIONARY.configured.id)
+    const index = providers.findIndex((p) => p.id === WIKTIONARY.configured.id)
     const next = [...providers]
     next.splice(index < 0 ? next.length : index, 0, provider)
     return next
   }
+  const target = 'key' in change ? change.key : undefined
+  const index = target === undefined ? -1 : providerRows(providers).findIndex((row) => row.key === target)
+  if (target !== undefined && index < 0) return providers
   switch (change.type) {
     case 'credentials': {
       const { id, label } = change.preset
       const keys = { enabled: true, appId: change.appId.trim(), apiKey: change.apiKey.trim() }
       if (!keys.appId || !keys.apiKey) return providers
-      // Preserve imported labels and any additional provider attributes.
-      return providers.some(p => p.id === id)
-        ? providers.map(p => p.id === id ? { ...p, ...keys } : p)
-        : insert({ id, label, ...keys })
+      if (index < 0) return providers.some((p) => p.id === id) ? providers : insert({ id, label, ...keys })
+      // Preserve the chosen row's imported label and any extra attributes.
+      if (providers[index].id !== id) return providers
+      return providers.map((p, i) => (i === index ? { ...p, ...keys } : p))
     }
     case 'custom': {
       const { label, endpoint, appId, apiKey, glossPath } = change.fields
@@ -100,11 +137,10 @@ export function changeProviders(providers: readonly DictProviderConfig[], change
       })
     }
     case 'toggle':
-      return providers.map(p => p.id === change.id ? { ...p, enabled: change.enabled } : p)
+      return providers.map((p, i) => (i === index ? { ...p, enabled: change.enabled } : p))
     case 'remove':
-      return providers.filter(p => p.id !== change.id)
+      return providers.filter((_, i) => i !== index)
     case 'prefer': {
-      const index = providers.findIndex(p => p.id === change.id)
       if (index <= 0) return providers
       return [providers[index], ...providers.slice(0, index), ...providers.slice(index + 1)]
     }

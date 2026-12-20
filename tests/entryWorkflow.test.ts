@@ -1,3 +1,4 @@
+import { dictionarySettings } from '../src/lib/dictionaryProviders'
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
 import type { EntryOptions } from '../src/lib/batchEntry'
@@ -150,7 +151,7 @@ test('the session cancels outstanding entry decisions on replacement or provider
     const { actions, options, published } = fixture('dare', 'care')
     const task = mock.fn(async () => {
       if (reason === 'reset') actions.clearAll()
-      else actions.changeDictionary({ type: 'remove', id: actions.getCurrentState().settings.dictProviders[0].id })
+      else actions.changeDictionary({ type: 'remove', key: dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0].key })
       return { kind: 'group', id: 'dare' } as const
     })
     await assert.rejects(actions.saveEntryBatch(batch('fare'), { ...options, review: task }), { name: 'AbortError' })

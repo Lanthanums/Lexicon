@@ -1,3 +1,4 @@
+import { dictionarySettings } from '../src/lib/dictionaryProviders'
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
 import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
@@ -428,9 +429,10 @@ test('dictionary changes end only obsolete requests, identical edits keep the sa
   const { librarySignal, dictionarySignal } = actions
   const { undo } = changeGloss(actions, 'edited')
   actions.setThreshold(.8)
-  actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: true })
+  const { key } = dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0]
+  actions.changeDictionary({ type: 'toggle', key, enabled: true })
   assert.equal(actions.dictionarySignal, dictionarySignal)
-  actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: false })
+  actions.changeDictionary({ type: 'toggle', key, enabled: false })
   const next = actions.dictionarySignal
   assert.equal(dictionarySignal.aborted, true)
   assert.equal(next.aborted, false)
@@ -492,7 +494,8 @@ test('retry results require the dictionary that started the request even when wo
   const word = actions.getCurrentState().words.a
   const result = { text: 'able', gloss: '能', meanings: [] }
   const original = actions.dictionarySignal
-  actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: false })
+  const { key } = dictionarySettings(actions.getCurrentState().settings.dictProviders).rows[0]
+  actions.changeDictionary({ type: 'toggle', key, enabled: false })
   const replaced = actions.getCurrentState()
   assert.throws(() => actions.replaceDefinition(word, result, original), StaleDefinition)
   assert.equal(actions.getCurrentState(), replaced)

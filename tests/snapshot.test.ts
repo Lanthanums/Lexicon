@@ -132,6 +132,24 @@ test('desktop store keeps first daily and separate recovery files across restart
   assert.equal(await reopened.load(), last)
 })
 
+test('a reloading renderer sees the newest queued desktop save even without a browser mirror', async t => {
+  const profile = await mkdtemp(join(tmpdir(), 'lexicon-reload-'))
+  t.after(() => rm(profile, { recursive: true, force: true }))
+  const store = createSnapshotStore(profile)
+  const raw = (snapshotAt: number) => JSON.stringify({ words: {}, groups: {}, snapshotAt })
+  await store.save(raw(1))
+  const writing = [store.save(raw(2)), store.save(raw(3)), store.save(raw(4))]
+  const loading = store.load()
+  await Promise.all(writing)
+  assert.equal(await loading, raw(4))
+
+  // A failed save still reports its error to the writer. The last durable copy remains readable.
+  await mkdir(join(profile, 'backups', 'latest.json.tmp'))
+  const failing = assert.rejects(store.save(raw(5)))
+  assert.equal(await store.load(), raw(4))
+  await failing
+})
+
 test('a missing desktop head differs from a head that could not be read', async t => {
   const profile = await mkdtemp(join(tmpdir(), 'lexicon-snapshot-read-'))
   t.after(() => rm(profile, { recursive: true, force: true }))

@@ -87,7 +87,7 @@ function createSnapshotStore(profile) {
   const directory = path.join(profile, 'backups')
   const latest = path.join(directory, 'latest.json')
   const recovery = path.join(directory, 'before-import-latest.json')
-  let settled = Promise.resolve()
+  let latestWrite = Promise.resolve()
   let recoveryWrites = Promise.resolve()
   let pendingRecovery
 
@@ -117,8 +117,8 @@ function createSnapshotStore(profile) {
   function save(raw) {
     validSnapshot(raw)
     const result = write(raw)
-    // IPC reports the failure. Shutdown waits for settlement even on failure.
-    settled = result.catch(() => {})
+    // IPC reports the failure. Reads and shutdown wait for the write to settle either way.
+    latestWrite = result.catch(() => {})
     return result
   }
 
@@ -151,8 +151,9 @@ function createSnapshotStore(profile) {
     save,
     saveBeforeImport: raw => enqueueRecovery(() => saveBeforeImport(raw)),
     finishBeforeImport: request => enqueueRecovery(() => finishBeforeImport(request)),
-    settled: () => Promise.all([settled, recoveryWrites]),
-    load: () => readOptional(latest, 'utf8'),
+    settled: () => Promise.all([latestWrite, recoveryWrites]),
+    // A renderer reload can overtake its own exit save, especially when the mirror is full.
+    load: () => latestWrite.then(() => readOptional(latest, 'utf8')),
     loadBeforeImport: () => readOptional(recovery, 'utf8'),
     async hasBeforeImport() {
       try { await fs.access(recovery); return true } catch { return false }

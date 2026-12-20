@@ -4,16 +4,14 @@ import { useLibrary } from '@/store/libraryContext'
 import { meaningOf, type ChoiceQuestion } from '@/lib/quizRound'
 import { GlossCompact } from './QuizGloss'
 import { isComposing } from '@/components/ui/keyboard'
-import { Button } from '@/components/ui/button'
-import { QUIZ_MODES, type ResponseProps } from './quizModes'
+import { QuizFeedback, QuizResponse, type ResponseProps } from './QuizResponse'
 
 export default function ChoiceResponse({
   q,
   paused,
   pending,
   score,
-  nextNow,
-  nextLabel,
+  manual,
 }: ResponseProps<ChoiceQuestion>) {
   const { state } = useLibrary()
   const optionsRef = useRef<HTMLDivElement>(null)
@@ -58,21 +56,21 @@ export default function ChoiceResponse({
   // A wrong pick says what it actually was, which is the useful part for look-alikes.
   const chosenWord = chosenOption ? state.words[chosenOption.id] : undefined
   const chosenNote =
-    pending?.correct === false && chosenOption && chosenWord
+    manual && chosenOption && chosenWord
       ? q.mode === 'zh2en'
         ? { word: chosenOption.label, gloss: meaningOf(chosenWord), meanings: chosenWord.meanings }
         : { word: chosenWord.text, gloss: chosenOption.label, meanings: chosenWord.meanings }
       : null
   return (
-    <div className="quiz-response" ref={optionsRef}>
-      <div className="quiz-instruction">
-        <span className="sr-only">{QUIZ_MODES[q.mode].instruction}</span>
-        {!pending && (
-          <span className="sr-only">
-            可按 A–{String.fromCharCode(64 + choices.length)} 或 1–{choices.length} 作答
-          </span>
-        )}
-      </div>
+    <QuizResponse
+      mode={q.mode}
+      ref={optionsRef}
+      details={!pending && (
+        <span className="sr-only">
+          可按 A–{String.fromCharCode(64 + choices.length)} 或 1–{choices.length} 作答
+        </span>
+      )}
+    >
       <div className="quiz-options" data-kind={q.mode}>
         {choices.map((option, i) => {
           const isAnswer = option.label === q.answer
@@ -109,8 +107,8 @@ export default function ChoiceResponse({
           )
         })}
       </div>
-      {pending?.correct === false ? (
-        <div className="quiz-feedback" data-tone="wrong">
+      {manual ? (
+        <QuizFeedback manual={manual}>
           <div className="min-w-0 space-y-2">
             {q.mode === 'zh2en' ? (
               <p className="text-sm">
@@ -132,11 +130,8 @@ export default function ChoiceResponse({
               </p>
             ) : null}
           </div>
-          <Button autoFocus className="pressable h-11 shrink-0" onClick={nextNow}>
-            {nextLabel}
-          </Button>
-        </div>
+        </QuizFeedback>
       ) : null}
-    </div>
+    </QuizResponse>
   )
 }

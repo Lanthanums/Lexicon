@@ -4,15 +4,14 @@ import type { SpellingQuestion } from '@/lib/quizRound'
 import { checkSpelling, nextSpellHint, spellHintView, SPELL_HINT_LIMIT } from '@/lib/quizRules'
 import { isComposing } from '@/components/ui/keyboard'
 import { Button } from '@/components/ui/button'
-import { QUIZ_MODES, type ResponseProps } from './quizModes'
+import { QuizFeedback, QuizResponse, type ResponseProps } from './QuizResponse'
 
 export default function SpellingResponse({
   q,
   paused,
   pending,
   score,
-  nextNow,
-  nextLabel,
+  manual,
 }: ResponseProps<SpellingQuestion>) {
   const spellRef = useRef<HTMLInputElement>(null)
   const [spellInput, setSpellInput] = useState('')
@@ -30,10 +29,7 @@ export default function SpellingResponse({
   }
 
   return (
-    <div className="quiz-response">
-      <div className="quiz-instruction">
-        <span className="sr-only">{QUIZ_MODES[q.mode].instruction}</span>
-      </div>
+    <QuizResponse mode={q.mode}>
       <div className="space-y-3">
         <div className="flex gap-2">
           <Input
@@ -46,7 +42,7 @@ export default function SpellingResponse({
               // after a wrong answer, and the correction is skipped.
               event.preventDefault()
               if (feedback === 'idle') answerSpell()
-              else if (feedback === 'wrong') nextNow()
+              else manual?.now()
             }}
             placeholder={feedback === 'wrong' ? '本题已提交…' : '拼出这个单词…'}
             aria-label="拼写答案"
@@ -106,28 +102,25 @@ export default function SpellingResponse({
           </div>
         ) : null}
 
-        {feedback === 'wrong' ? (
-          <div className="quiz-feedback" data-tone="wrong">
+        {manual ? (
+          <QuizFeedback manual={manual}>
             <div className="min-w-0 space-y-1">
               <p className="text-sm">
                 <span className="text-muted-foreground">正确拼写：</span>
                 <span className="font-word ml-1 text-xl font-medium text-primary">{q.answer}</span>
               </p>
-              {pending?.given ? (
+              {manual.answer.given ? (
                 <p className="text-xs text-muted-foreground">
                   你的拼写：
                   <span className="font-word text-sm line-through decoration-destructive/70">
-                    {pending?.given}
+                    {manual.answer.given}
                   </span>
                 </p>
               ) : null}
             </div>
-            <Button autoFocus className="pressable h-11 shrink-0" onClick={nextNow}>
-              {nextLabel}
-            </Button>
-          </div>
+          </QuizFeedback>
         ) : null}
       </div>
-    </div>
+    </QuizResponse>
   )
 }

@@ -7,6 +7,15 @@ async function checkInstruction(page, text) {
   assert.ok(snapshot.includes(text), snapshot)
 }
 
+// A manual correction or group breakdown must accept Enter without a mouse or a second focus change.
+async function advanceFeedback(page, label) {
+  const feedback = page.locator('.quiz-feedback')
+  const button = feedback.getByRole('button', { name: label, exact: true })
+  await button.waitFor()
+  assert.equal(await button.evaluate(node => document.activeElement === node), true, label)
+  await page.keyboard.press('Enter')
+}
+
 // Two deliveries in the same task see the same React render. Both are fresh events.
 async function doubleEnter(field) {
   await field.evaluate(node => {
@@ -58,7 +67,7 @@ await withBrowser(async (page, origin) => {
   await doubleEnter(boxes.last())
   await page.getByText('本题通过', { exact: true }).waitFor()
   await page.getByText('漏写', { exact: true }).waitFor()
-  await button('查看本轮结果').click()
+  await advanceFeedback(page, '查看本轮结果')
   await page.getByText('本轮成绩', { exact: true }).waitFor()
   await page.getByText('正确率 100% · 完美', { exact: true }).waitFor()
   await page.getByText('通过', { exact: true }).waitFor()
@@ -110,7 +119,7 @@ await withBrowser(async (page, origin) => {
   const graded = await page.evaluate(id => JSON.parse(localStorage.getItem('lexicon-state-v1')).stats[id], id)
   assert.equal(graded.wrong, stats[id].wrong + 1)
   assert.equal(graded.correct, stats[id].correct)
-  await button('下一题（Enter）').click()
+  await advanceFeedback(page, '下一题（Enter）')
   const second = await answerFor()
   await page.keyboard.press('abcd'[second])
   await page.getByText('第 3 题', { exact: true }).waitFor()
@@ -189,8 +198,7 @@ await withBrowser(async (page, origin) => {
   await button('错题重练（1）').click()
   await input.fill('bad')
   await doubleEnter(input)
-  await button('查看本轮结果').waitFor()
-  await button('查看本轮结果').click()
+  await advanceFeedback(page, '查看本轮结果')
   await page.getByText('答错', { exact: true }).waitFor()
   await button('错题重练（1）').click()
   await input.fill('able')

@@ -19,6 +19,18 @@ interface Props {
   onExit: () => void
 }
 
+// An answer is credited immediately. Only the move to the next question waits.
+function useQuestionAdvance(pending: AnswerRec | null, last: boolean, onNext: Props['onNext']) {
+  const automatic = pending?.correct && pending.q.mode !== 'synonym' ? pending : null
+  useEffect(() => {
+    if (!automatic) return
+    const timer = setTimeout(() => onNext(automatic), 750)
+    return () => clearTimeout(timer)
+  }, [automatic, onNext])
+
+  return pending && !automatic ? { answer: pending, last, now: () => onNext(pending) } : null
+}
+
 /** One mounted question owns its submission, feedback and advance. */
 export default function QuizQuestion({ q, index, total, correctSoFar, onNext, onExit }: Props) {
   const { state, getCurrentState, recordAnswers, librarySignal } = useLibrary()
@@ -28,12 +40,7 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
   const isStale = !pending && questionIsStale(state, q)
   const liveWord = q.mode === 'synonym' ? undefined : state.words[q.wordId]
 
-  // An answer is credited immediately. Only the move to the next question waits.
-  useEffect(() => {
-    if (!pending?.correct || pending.q.mode === 'synonym') return
-    const timer = setTimeout(() => onNext(pending), 750)
-    return () => clearTimeout(timer)
-  }, [pending, onNext])
+  const manual = useQuestionAdvance(pending, index + 1 >= total, onNext)
 
   function score(record: AnswerRec) {
     if (submitted.current || librarySignal.aborted || questionIsStale(getCurrentState(), record.q)) return
@@ -41,24 +48,13 @@ export default function QuizQuestion({ q, index, total, correctSoFar, onNext, on
     setPending(record)
     recordAnswers(masteryResults(record))
   }
-  function nextNow() {
-    if (pending) onNext(pending)
-  }
 
   function skipStale() {
     onNext({ q, correct: false, given: '', skipped: true })
   }
   const { label, description } = QUIZ_MODES[q.mode]
   const kindLabel = q.mode === 'synonym' ? '按词计分' : description
-  const last = index + 1 >= total
-
-  const response = {
-    paused: isStale,
-    pending,
-    score,
-    nextNow,
-    nextLabel: last ? '查看本轮结果' : q.mode === 'synonym' ? '下一题' : '下一题（Enter）',
-  }
+  const response = { paused: isStale, pending, score, manual }
   return (
     <div className="study-workspace" aria-label="抽查练习">
       <div className={isStale ? 'flex items-center gap-3' : 'quiz-progress'}>

@@ -9,7 +9,7 @@ import {
 } from '@/lib/quizRules'
 import { isComposing } from '@/components/ui/keyboard'
 import { Button } from '@/components/ui/button'
-import { QUIZ_MODES, type ResponseProps } from './quizModes'
+import { QuizFeedback, QuizResponse, type ResponseProps } from './QuizResponse'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,8 +27,7 @@ export default function SynonymResponse({
   paused,
   pending,
   score,
-  nextNow,
-  nextLabel,
+  manual,
 }: ResponseProps<SynonymQuestion>) {
   const [confirmEarly, setConfirmEarly] = useState(false)
   const [synonymInputs, setSynonymInputs] = useState<string[]>(() => Array(q.members.length).fill(''))
@@ -48,13 +47,14 @@ export default function SynonymResponse({
   }
 
   return (
-    <div className="quiz-response">
-      <div className="quiz-instruction">
-        <span className="sr-only">{QUIZ_MODES[q.mode].instruction}</span>
+    <QuizResponse
+      mode={q.mode}
+      details={
         <span className="tabular-nums">
           已填 {filled.length}/{q.members.length} · 需写对 {synonymRequired}
         </span>
-      </div>
+      }
+    >
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           {Array.from({ length: q.members.length }, (_, i) => (
@@ -102,8 +102,10 @@ export default function SynonymResponse({
                 : '还有空未填时按钮不高亮，但仍可点击；会先弹窗确认是否提前提交。'}
             </p>
           </div>
-        ) : pending?.synonym ? (
-          <SynonymFeedback evaluation={pending.synonym} onNext={nextNow} nextLabel={nextLabel} />
+        ) : manual?.answer.synonym ? (
+          <QuizFeedback manual={manual}>
+            <SynonymFeedback evaluation={manual.answer.synonym} />
+          </QuizFeedback>
         ) : null}
       </div>
       <AlertDialog open={confirmEarly} onOpenChange={setConfirmEarly}>
@@ -128,21 +130,13 @@ export default function SynonymResponse({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </QuizResponse>
   )
 }
 
-function SynonymFeedback({
-  evaluation,
-  onNext,
-  nextLabel,
-}: {
-  evaluation: SynonymEvaluation
-  onNext: () => void
-  nextLabel: string
-}) {
+function SynonymFeedback({ evaluation }: { evaluation: SynonymEvaluation }) {
   return (
-    <div className="quiz-feedback quiz-feedback-stack" data-tone={evaluation.passed ? 'right' : 'wrong'}>
+    <>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`text-sm font-medium ${evaluation.passed ? 'text-primary' : 'text-destructive'}`}>
           {evaluation.passed ? '本题通过' : '本题未通过'}
@@ -152,11 +146,6 @@ function SynonymFeedback({
         </span>
       </div>
       <SynonymBreakdown evaluation={evaluation} />
-      <div className="flex justify-end">
-        <Button autoFocus className="pressable h-11" onClick={onNext}>
-          {nextLabel}
-        </Button>
-      </div>
-    </div>
+    </>
   )
 }

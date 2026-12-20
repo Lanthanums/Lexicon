@@ -1,4 +1,4 @@
-import type { AnswerRec, Question, QuizMode } from '@/lib/quizRound'
+import type { Question, QuizMode } from '@/lib/quizRound'
 
 // Mixed and progressive select questions. Only concrete prompts have answer instructions.
 type ModeText = Record<QuizMode, { label: string; description: string }> &
@@ -12,13 +12,3 @@ export const QUIZ_MODES = {
   progressive: { label: '渐进掌握', description: '先认出 · 再写出' },
   synonym: { label: '近义组回忆', description: '每组一题 · 按词计分', instruction: '写出这个近义组里的英文单词，顺序不限' },
 } as const satisfies ModeText
-
-/** A paused question may resume after undo. Keep drafts until this question unmounts. */
-export interface ResponseProps<Q extends Question> {
-  q: Q
-  paused: boolean
-  pending: AnswerRec | null
-  score: (record: AnswerRec) => void
-  nextNow: () => void
-  nextLabel: string
-}

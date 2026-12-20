@@ -1,5 +1,5 @@
-import { prepareSpelling, SHAPE_THRESHOLD, similarityScore, wordPartition } from './similarity'
-import type { LearningState, LearningTrace, LibrarySnapshot, Word } from '../types'
+import { isShapeThreshold, prepareSpelling, SHAPE_THRESHOLD, similarityScore, wordPartition } from './similarity'
+import { isRecord, type LearningState, type LearningTrace, type LibrarySnapshot, type Word } from '../types'
 
 type ThresholdWord = Pick<Word, 'groupId' | 'text' | 'phonetic'>
 
@@ -14,6 +14,19 @@ export interface ThresholdSuggestion {
   f1: number
   /** number of same-group word pairs the learner could learn from */
   positivePairs: number
+}
+
+/** Only new worker results use today's bounds. Imported traces keep their historical values. */
+export function readThresholdSuggestion(value: unknown): ThresholdSuggestion | null {
+  if (value === null) return null
+  if (isRecord(value)) {
+    const { suggested, f1, positivePairs } = value
+    if (isShapeThreshold(suggested) && typeof f1 === 'number' && f1 >= 0 && f1 <= 1 &&
+        typeof positivePairs === 'number' && Number.isSafeInteger(positivePairs) && positivePairs > 0) {
+      return { suggested, f1, positivePairs }
+    }
+  }
+  throw new Error('阈值学习结果无效')
 }
 
 const ADD_INTERVAL = 50

@@ -1,4 +1,4 @@
-import type { ThresholdRequest, ThresholdSuggestion } from '../lib/learn'
+import { readThresholdSuggestion, type ThresholdRequest } from '../lib/learn'
 import { reclusterRequest, type ClusterPreview } from '../lib/libraryEdits'
 import { chooseSnapshot } from '../lib/state'
 
@@ -41,10 +41,10 @@ export async function restoreSnapshot(mirror: string | null | undefined, disk: s
 }
 
 export function learnThreshold(input: ThresholdRequest, signal: AbortSignal) {
-  return request<ThresholdSuggestion | null>(
+  return request<unknown>(
     () => new Worker(new URL('./threshold.worker.ts', import.meta.url), { type: 'module' }),
     input, signal,
-  )
+  ).then(readThresholdSuggestion)
 }
 
 export function previewClusters(preview: ClusterPreview, signal: AbortSignal) {

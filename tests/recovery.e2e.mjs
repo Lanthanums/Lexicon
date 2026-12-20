@@ -222,7 +222,7 @@ await withBrowser(async (page, origin) => {
 })
 console.log('Importing past milestones never synthesizes new learning history.')
 
-await withBrowser(async (page, origin) => {
+for (const invalidReply of [false, true]) await withBrowser(async (page, origin) => {
   const fixture = {
     words: {}, groups: {}, stats: {},
     settings: {
@@ -232,7 +232,10 @@ await withBrowser(async (page, origin) => {
     learning: { enabled: true, addCount: 49, traces: [] },
   }
   await page.addInitScript(state => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+    if (!sessionStorage.getItem('seeded')) {
+      localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+      sessionStorage.setItem('seeded', '1')
+    }
     const local = window.fetch.bind(window)
     window.fetch = (input, init) => String(input).includes('example.invalid')
       ? Promise.resolve(Response.json({ translation: '模拟词义' }))
@@ -243,7 +246,7 @@ await withBrowser(async (page, origin) => {
         if (!data.words || data.locked) return super.postMessage(data)
         this.job = {
           threshold: data.threshold, stopped: false,
-          finish: () => this.dispatchEvent(new MessageEvent('message', { data: null })),
+          finish: (result = null) => this.dispatchEvent(new MessageEvent('message', { data: result })),
         }
         window.jobs.push(this.job)
       }
@@ -261,6 +264,17 @@ await withBrowser(async (page, origin) => {
   await input.fill('flux')
   await input.press('Enter')
   await page.waitForFunction(() => window.jobs.length === 1)
+  if (invalidReply) {
+    await page.evaluate(() => window.jobs[0].finish({ suggested: .8, f1: Infinity, positivePairs: 2 }))
+    await page.getByText('本次阈值建议未生成，录入与复习已保存', { exact: true }).waitFor()
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.addCount === 50)
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces), [])
+    await page.reload()
+    await button('录入与管理词汇').click()
+    await page.locator('[data-card-id]').getByText('flux', { exact: true }).first().waitFor()
+    assert.equal(await page.evaluate(() => window.jobs.length), 0)
+    return
+  }
   await button('设置与备份').click()
   const slider = page.getByRole('slider', { name: '匹配阈值', exact: true })
   await slider.press('ArrowRight')
@@ -274,7 +288,7 @@ await withBrowser(async (page, origin) => {
   assert.deepEqual(pending, [[.7, true], [.71, false]])
   assert.deepEqual(recorded, [.71])
 })
-console.log('Only the pending learning job resamples when the threshold changes before a reply.')
+console.log('Only pending suggestions resample. Invalid replies cannot make the saved library unreadable.')
 
 await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(6000)

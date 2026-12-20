@@ -1,4 +1,4 @@
-import { indexEntryWords, normalizeEntryText } from './entryText'
+import { findEntryWord, indexEntryWords, normalizeEntryText } from './entryText'
 import { copyLibrary } from './libraryDefaults'
 import type {
   GroupKind,
@@ -117,7 +117,7 @@ function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: Lib
 /** A conflicting deletion can still recover the word without overwriting later relationship edits. */
 function restoreDeletedWord(before: LibrarySnapshot, current: LibrarySnapshot, id: string) {
   const original = before.words[id]
-  if (!original || current.words[id] || indexEntryWords(current).has(normalizeEntryText(original.text))) {
+  if (!original || current.words[id] || findEntryWord(Object.values(current.words), original.text)) {
     throw new Error('已存在同名词或该词已恢复，请在管理页检查；后续编辑已保留。')
   }
   const groupId = availableShapeId(current.groups, `recovered-${id}`)

@@ -11,7 +11,7 @@ export interface WordMeaning {
 
 export interface Word {
   id: string
-  /** lowercase normalized form, used for similarity */
+  /** New entries are normalized. Imports retain original spelling. Use entryText for duplicate checks. */
   text: string
   phonetic?: string
   /** primary Chinese gloss, editable */

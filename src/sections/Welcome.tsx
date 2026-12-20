@@ -6,6 +6,7 @@ import type { WordJump } from './navigation'
 import UnifiedEntry from './UnifiedEntry'
 import { useLibrary } from '@/store/libraryContext'
 import { useLearningTime } from '@/hooks/useLearningTime'
+import { findEntryWord } from '@/lib/entryText'
 import { dayKey } from '@/lib/localCalendar'
 import { reviewCounts, reviewedDates } from '@/lib/studyHistory'
 import { useDailyWord } from './useDailyWord'
@@ -104,11 +105,13 @@ function DailyCard({
 }) {
   const { librarySignal } = useLibrary()
   const local = daily.libWord
-  // Only an external article lacks a library identity. Older imports can repeat a spelling.
-  const saved = useMemo(
-    () => local ?? words.find((word) => word.text === daily.word),
-    [local, words, daily.word],
-  )
+  // Keep the local ID or exact legacy spelling. Only an Add candidate needs
+  // the same normalized duplicate check as manual entry.
+  const saved = useMemo(() => {
+    if (local) return local
+    const exact = words.find((word) => word.text === daily.word)
+    return exact ?? (daily.data && findEntryWord(words, daily.data.text))
+  }, [local, words, daily.word, daily.data])
   const phonetic = daily.data?.phonetic ?? local?.phonetic
   const [expandedWord, expand] = useState('')
   const expanded = !!daily.word && expandedWord === daily.word

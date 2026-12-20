@@ -24,6 +24,12 @@ export function parseEntries(value: string) {
   return { words, invalid, repeated }
 }
 
+/** For one lookup, stop at the first spelling the batch index would retain. */
+export function findEntryWord(words: readonly WordSnapshot[], text: string) {
+  const key = normalizeEntryText(text)
+  return words.find(word => normalizeEntryText(word.text) === key)
+}
+
 export function indexEntryWords(state: LibrarySnapshot): Map<string, WordSnapshot> {
   const index = new Map<string, WordSnapshot>()
   for (const word of Object.values(state.words)) {

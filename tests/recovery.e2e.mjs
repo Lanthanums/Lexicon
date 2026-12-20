@@ -609,6 +609,33 @@ await withBrowser(async (page, origin) => {
 }, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce' } })
 console.log('A daily word from a legacy library locates the displayed record when spellings coincide.')
 
+for (const exact of [false, true]) await withBrowser(async (page, origin) => {
+  await page.addInitScript(hasExact => {
+    const words = {}, groups = {}
+    const spellings = hasExact ? ['ＣＡＮ’Ｔ', "can't"] : ['ＣＡＮ’Ｔ']
+    for (const [index, text] of spellings.entries()) {
+      const id = 'word' + index
+      words[id] = { id, text, meanings: [], source: 'manual', addedAt: index, gloss: '旧释义', groupId: id }
+      groups[id] = { id, manual: false, wordIds: [id], createdAt: index }
+    }
+    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
+    const key = 'lexicon-daily-' + new Date().toLocaleDateString('sv-SE')
+    localStorage.setItem(key, JSON.stringify({
+      wotd: { word: "can't", definition: 'cannot' },
+      data: { text: "can't", gloss: '不能', meanings: [] },
+    }))
+  }, exact)
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const daily = page.locator('.daily')
+  await daily.getByText('cannot', { exact: true }).waitFor()
+  assert.equal(await daily.getByRole('button', { name: '加入词库' }).count(), 0)
+  await daily.getByRole('button', { name: '在词库中查看' }).click()
+  const highlighted = page.locator('[data-management-word][data-located]')
+  assert.equal(await highlighted.getAttribute('data-management-word'), exact ? 'word1' : 'word0')
+})
+console.log('An external daily entry prefers exact spelling and locates legacy variants before offering an add.')
+
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
     const provider = { id: 'custom-daily', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }

@@ -28,6 +28,21 @@ test('preflight keeps direct additions, a known word and malformed submissions s
   assert.deepEqual(batch.items[0].input, { ...direct, text: 'bank' })
 })
 
+test('single preflight and batch duplicate checks keep the first normalized legacy spelling', async () => {
+  const state = library()
+  state.words.b = { ...state.words.a, text: "can't", id: 'b' }
+  state.groups.g.wordIds.push('b')
+  assert.deepEqual(createEntryLookup("can't", state), { kind: 'existing', word: state.words.a })
+  const request = createEntryLookup('ＢＡＮＫ;ＣＡＮ’Ｔ', state)
+  assert.ok(request.kind === 'ready')
+  const calls: string[] = []
+  await request.run({
+    signal: new AbortController().signal, evidence, report,
+    lookup: async text => { calls.push(text); return definition(text) },
+  })
+  assert.deepEqual(calls, ['bank'])
+})
+
 test('four workers keep input order across missing, duplicate, failed and out-of-order definitions', async () => {
   const state = library()
   const request = createEntryLookup("one;can't;two;one;three;four;five;six;bad123", state)

@@ -1,6 +1,6 @@
 import type { LibrarySnapshot, LookupResult, Word } from '../types'
 import { createEntryPrefetch, type EntryEvidence } from './entryPlan'
-import { indexEntryWords, parseEntries } from './entryText'
+import { findEntryWord, indexEntryWords, parseEntries } from './entryText'
 import { dayKey } from './localCalendar'
 
 export const ENTRY_BATCH_LIMIT = 100
@@ -30,9 +30,11 @@ export function createEntryLookup(source: string | EntryInput, state: LibrarySna
   const single = parsed.words.length === 1 && !parsed.invalid.length && !parsed.repeated.length
   if (typeof source !== 'string' && !single) return { kind: 'invalid' } as const
   if (!parsed.words.length) return { kind: 'empty' } as const
-  const words = indexEntryWords(state)
-  const existing = words.get(parsed.words[0])
-  if (single && existing) return { kind: 'existing', word: existing } as const
+  if (single) {
+    const word = findEntryWord(Object.values(state.words), parsed.words[0])
+    if (word) return { kind: 'existing', word } as const
+  }
+  const words = single ? undefined : indexEntryWords(state)
 
   async function run({ signal, evidence, lookup, report }: LookupOptions): Promise<EntryBatch> {
     signal.throwIfAborted()
@@ -47,7 +49,7 @@ export function createEntryLookup(source: string | EntryInput, state: LibrarySna
       items[0].input = { ...source, text: items[0].text }
       return batch
     }
-    const pending = items.filter(item => !words.has(item.text))
+    const pending = words ? items.filter(item => !words.has(item.text)) : items
     if (!pending.length) return batch
     const prefetch = createEntryPrefetch(state, evidence, texts, signal)
     let next = 0, finished = 0, fallback = false, latest = ''

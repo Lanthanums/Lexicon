@@ -68,10 +68,33 @@ type AllowedDrop = {
   movedFrom?: GroupRef
   preview: string
 }
-export type DropPlan = AllowedDrop | {allowed: false; preview: string}
+type DropPlan = AllowedDrop | {allowed: false; preview: string}
+
+export interface DropPreview {
+  plans: Record<GroupKind, DropPlan>
+  recommended: GroupKind[]
+}
+
+type Memberships = Readonly<Record<string, readonly GroupRef[]>>
+
+/** Preview reuses the displayed snapshot's index. A commit always checks the live draft itself. */
+function affectedGroups(state: LibrarySnapshot, kind: GroupKind, ids: string[], memberships?: Memberships) {
+  const table = relationTable(state, kind)
+  if (!memberships) return Object.values(table)
+  const groups = new Set<string>()
+  for (const id of ids) {
+    for (const ref of memberships[id]) if (ref.kind === kind) groups.add(ref.id)
+    // Synonyms may overlap. Only a duplicate or a superset can affect the result,
+    // and either must include the first word. Exclusive kinds must check every word.
+    if (kind === 'synonym') break
+  }
+  return Array.from(groups, id => table[id])
+}
 
 /** A single-word drop preserves group cards; whole-card drops combine the participating groups. */
-export function planDrop(state: LibrarySnapshot, source: DragItem, target: GroupRef, kind: GroupKind): DropPlan {
+function planDrop(
+  state: LibrarySnapshot, source: DragItem, target: GroupRef, kind: GroupKind, memberships?: Memberships,
+): DropPlan {
   const from = source.ref
   if (sameGroup(from, target)) return {allowed: false, preview: '原卡片'}
   let fromIds: string[], targetIds: string[]
@@ -94,7 +117,7 @@ export function planDrop(state: LibrarySnapshot, source: DragItem, target: Group
   const groupLabel = RELATION_LABELS[kind]
   const selectedIds = new Set(wordIds)
   let movedFrom: GroupRef | undefined
-  for (const group of Object.values(relationTable(state, kind))) {
+  for (const group of affectedGroups(state, kind, wordIds, memberships)) {
     if (group.wordIds.length < 2 || consumed.some(ref => ref.kind === kind && ref.id === group.id)) continue
     const overlapping = group.wordIds.filter(id => selectedIds.has(id))
     if (overlapping.length === wordIds.length && group.wordIds.length === wordIds.length) {
@@ -142,8 +165,14 @@ export function mergeGroups(state: LibraryState, source: DragItem, target: Group
   return {kind, id}
 }
 
-/** Check a bounded number of pairs and use stored group evidence for synonyms. */
-export function recommendDropKinds(state: LibrarySnapshot, source: DragItem, target: GroupRef, plans: Record<GroupKind, DropPlan>, cachedEvidence?: (terms: string[]) => boolean): GroupKind[] {
+/** Calculate all hit zones and their recommendations together without starting network requests. */
+export function previewDrop(
+  state: LibrarySnapshot, source: DragItem, target: GroupRef, memberships: Memberships,
+  cachedEvidence?: (terms: string[]) => boolean,
+): DropPreview {
+  const plans = Object.fromEntries(
+    RELATION_KINDS.map(kind => [kind, planDrop(state, source, target, kind, memberships)]),
+  ) as DropPreview['plans']
   const recommended: GroupKind[] = []
   const shape = plans.shape
   if (shape.allowed) {
@@ -157,11 +186,11 @@ export function recommendDropKinds(state: LibrarySnapshot, source: DragItem, tar
   const synonym = plans.synonym
   if (synonym.allowed) {
     const ids = new Set(synonym.wordIds)
-    const recorded = Object.values(state.synonymSets).some(group =>
+    const recorded = affectedGroups(state, 'synonym', synonym.wordIds, memberships).some(group =>
       group.wordIds.length >= ids.size && group.wordIds.filter(id => ids.has(id)).length === ids.size)
     if (recorded || cachedEvidence?.(synonym.wordIds.map(id => state.words[id].text))) recommended.push('synonym')
   }
-  return recommended
+  return { plans, recommended }
 }
 
 interface GroupInput {

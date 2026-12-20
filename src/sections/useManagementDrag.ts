@@ -1,25 +1,25 @@
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { sameGroup } from '@/lib/relations'
-import { dropKindAt, planDrop, recommendDropKinds, type DropPlan } from '@/lib/grouping'
+import { dropKindAt, previewDrop, type DropPreview } from '@/lib/grouping'
+import type { ManagementView } from '@/lib/managementView'
 import { hasCachedSynonymEvidence } from '@/platform/synonyms'
 import { useLibrary } from '@/store/libraryContext'
-import { RELATION_KINDS, type DragItem, type GroupKind, type GroupRef, type LibrarySnapshot } from '@/types'
+import type { DragItem, GroupKind, GroupRef, LibrarySnapshot } from '@/types'
 
 const MIME = 'application/x-lexicon-group'
 const DROP_SURFACE = '[data-card-id], [data-list-drop-target]'
 const EDGE_SCROLL_BAND = 96
 const MAX_EDGE_SCROLL_SPEED = 300
 
-interface DropHover {
+interface DropHover extends DropPreview {
   target: GroupRef
   kind: GroupKind
-  plans: Record<GroupKind, DropPlan>
-  recommended: GroupKind[]
   snapshot: LibrarySnapshot
 }
 
 interface DragOptions {
+  relations: ManagementView['relations']
   active: boolean
   surface: RefObject<HTMLDivElement | null>
   startPractice?: (item: DragItem) => boolean
@@ -41,8 +41,8 @@ function edgeSpeed(y: number, height: number) {
 }
 
 /** Native card and list gestures share hit testing, feedback and one document listener lifetime. */
-export function useManagementDrag({ active, surface, startPractice, onDrop, onDetach }: DragOptions) {
-  const { librarySignal, getCurrentState } = useLibrary()
+export function useManagementDrag({ relations, active, surface, startPractice, onDrop, onDetach }: DragOptions) {
+  const { librarySignal, state } = useLibrary()
   const [source, setSource] = useState<{ item: DragItem; owner: AbortSignal } | null>(null)
   const [hover, setHover] = useState<DropHover | null>(null)
   const hint = useRef<HTMLDivElement>(null)
@@ -93,10 +93,8 @@ export function useManagementDrag({ active, surface, startPractice, onDrop, onDe
     if (current) {
       next = current.kind === kind ? current : { ...current, kind }
     } else {
-      const snapshot = getCurrentState()
-      const plans = Object.fromEntries(RELATION_KINDS.map(k => [k, planDrop(snapshot, item, target, k)])) as Record<GroupKind, DropPlan>
-      const recommended = recommendDropKinds(snapshot, item, target, plans, hasCachedSynonymEvidence)
-      next = { target, kind, plans, recommended, snapshot }
+      const preview = previewDrop(state, item, target, relations, hasCachedSynonymEvidence)
+      next = { ...preview, target, kind, snapshot: state }
     }
     // The next event must see the settled hit area of the currently selected zone.
     if (next !== current) flushSync(() => setHover(next))

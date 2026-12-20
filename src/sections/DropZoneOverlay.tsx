@@ -1,16 +1,14 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { Ban, Layers3, Link2, SpellCheck2 } from '@/components/ui/icons'
-import type { DropPlan } from '@/lib/grouping'
+import type { DropPreview } from '@/lib/grouping'
 import { RELATION_LABELS } from '@/lib/groupNames'
 import { RELATION_KINDS } from '@/types'
 import type { GroupKind } from '@/types'
 
 const icons = {shape: SpellCheck2, synonym: Link2, custom: Layers3}
 
-export default function DropZoneOverlay({ active, plans, recommended, toolbar }: {
+export default function DropZoneOverlay({ active, plans, recommended, toolbar }: DropPreview & {
   active: GroupKind | null
-  plans: Record<GroupKind, DropPlan>
-  recommended: GroupKind[]
   toolbar: RefObject<HTMLDivElement | null>
 }) {
   const overlay = useRef<HTMLDivElement>(null)

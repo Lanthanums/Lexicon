@@ -123,11 +123,21 @@ export function pickScheduled<T>(
 
   const result: T[] = []
   for (const pool of tiers) {
+    if (!pool.length || result.length >= n) continue
+    const unit = pool[0].weight
+    const uniform = Number.isInteger(unit) && pool.every(entry => entry.weight === unit)
     while (pool.length && result.length < n) {
-      // Sum in the original order on each draw, including exact floating-point boundaries.
-      let remainder = random() * pool.reduce((sum, entry) => sum + entry.weight, 0)
-      const chosen = pool.find(entry => (remainder -= entry.weight) <= 0) ?? pool[pool.length - 1]
+      // Equal integer weights have exact totals. Each upper edge belongs to the
+      // preceding item, and a roll of zero still selects the first item.
+      // Fractional weights require the original order of addition and subtraction.
+      const total = uniform ? unit * pool.length : pool.reduce((sum, entry) => sum + entry.weight, 0)
+      let roll = random() * total
+      const hit = uniform
+        ? pool[Math.max(0, Math.floor((Math.ceil(roll) - 1) / unit))]
+        : pool.find(entry => (roll -= entry.weight) <= 0)
+      const chosen = hit ?? pool[pool.length - 1]
       result.push(chosen.item)
+      // Repeated candidates consume their first occurrence, including in historical pools.
       pool.splice(pool.findIndex(entry => entry.item === chosen.item), 1)
     }
   }

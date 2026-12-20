@@ -88,6 +88,20 @@ test('sampling reads each candidate once and uses the earliest tier and highest 
   assert.deepEqual(pickScheduled([1, 2], () => [undefined], 2, now, () => .5), [1, 2])
 })
 
+test('equal weights include the upper edge and repeated candidates consume the first occurrence', () => {
+  const draw = (at: number) => pickScheduled(['a', 'b', 'c'], () => [undefined], 1, now, () => at)[0]
+  assert.equal(draw(0), 'a')
+  assert.equal(draw(1 / 3), 'a')
+  assert.equal(draw(1 / 3 + Number.EPSILON), 'b')
+  assert.equal(draw(2 / 3), 'b')
+  assert.equal(draw(1), 'c')
+  const rolls = [.7, 0, 0]
+  assert.deepEqual(
+    pickScheduled(['a', 'b', 'a', 'c'], () => [undefined], 3, now, () => rolls.shift()!),
+    ['a', 'b', 'a'],
+  )
+})
+
 test('one review preserves duplicate answer order, local midnight, missing words and the input snapshot', () => {
   const initial = emptyLibrary()
   initial.words.a = { id: 'a', text: 'able', groupId: 'g', addedAt: 1, gloss: '能够', meanings: [], source: 'manual' }

@@ -13,12 +13,12 @@ import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
 import {
   editableWord, editDraftWord, inspectManagementDraft,
-  removeDraftMember, restoreDraftMember,
+  removeDraftMember, restoreDraftMember, type EditorDraft,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { createMemberSearch, type ManagementView } from '@/lib/managementView'
 import { memberWords, type RelationTarget } from '@/lib/relations'
-import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
+import { RELATION_KINDS, type GroupRef, type LibrarySnapshot, type WordSnapshot } from '@/types'
 import { Button } from '@/components/ui/button'
 import WordFields from './WordFields'
 import { memberRemoval, useManagementConfirmation, useDraftUndo, type ManagementUndo } from './managementFeedback'
@@ -56,6 +56,40 @@ interface ManagementEditorProps extends EditorRequest {
   onCloseAutoFocus?: (event: Event) => void
 }
 
+function useEditorLabels(
+  words: LibrarySnapshot['words'],
+  { target, initial, ids, name, kind }: EditorDraft,
+  { sourceGroup, sourceMissing, single }: ReturnType<typeof inspectManagementDraft>,
+) {
+  const sourceTitle = useMemo(() => sourceGroup && target.kind !== 'isolated'
+    ? groupTitle(target.kind, sourceGroup, memberWords(words, sourceGroup.wordIds))
+    : RELATION_LABELS[target.kind], [sourceGroup, words, target.kind])
+
+  // Confirmation refers to the saved group even if its name or kind is being edited.
+  let groupLabel: string
+  if (target.kind === 'isolated') groupLabel = `「${words[target.id]?.text ?? '该单词'}」`
+  else if (sourceMissing) groupLabel = '该关系组'
+  else if (initial.groupId) groupLabel = `「${sourceTitle}」`
+  else groupLabel = `「${name.trim() || RELATION_LABELS[kind]}」`
+
+  const wordTitle = (id: string) => `管理「${words[id]?.text ?? '单词'}」`
+  if (single) {
+    return { groupLabel, headerTitle: wordTitle(ids[0]), saveLabel: '保存词条', saveNotice: '词条已保存' }
+  }
+
+  let headerTitle = sourceTitle
+  let saveLabel = '保存修改'
+  if (target.kind === 'isolated') {
+    headerTitle = wordTitle(target.id)
+    saveLabel = '保存并成组'
+  } else if (!initial.groupId) {
+    headerTitle = `新建${RELATION_LABELS[kind]}`
+    saveLabel = '创建关系组'
+  }
+  if (sourceMissing) headerTitle = '关系已不存在'
+  return { groupLabel, headerTitle, saveLabel, saveNotice: '更改已保存' }
+}
+
 function memberRow(section: HTMLElement | null, id: string) {
   return section?.querySelector<HTMLElement>(`[data-editor-row-id="${CSS.escape(id)}"]`)
 }
@@ -76,11 +110,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const confirmSave = useManagementConfirmation(true, onClose, error => {
     toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
   })
-  const { initial } = draft
-  const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } =
-    inspectManagementDraft(state, draft)
+  const status = inspectManagementDraft(state, draft)
+  const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } = status
+  const { headerTitle, groupLabel, saveLabel, saveNotice } = useEditorLabels(state.words, draft, status)
   const anchorId = target.kind === 'isolated' ? target.id : undefined
-  const anchorWord = anchorId ? state.words[anchorId] : undefined
   // The member list needs a word to edit. A picker may uncheck its last unsaved selection.
   const requiredId = draft.ids.length === 1 ? draft.ids[0] : anchorId
   const [picking, setPicking] = useState(() => !target.id)
@@ -90,25 +123,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const memberSection = useRef<HTMLElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const glossField = useRef<HTMLTextAreaElement>(null)
-
-  const sourceTitle = useMemo(() => sourceGroup && target.kind !== 'isolated'
-    ? groupTitle(target.kind, sourceGroup, memberWords(state.words, sourceGroup.wordIds))
-    : RELATION_LABELS[target.kind], [sourceGroup, state.words, target.kind])
-  const groupLabel = target.kind === 'isolated'
-    ? `「${anchorWord?.text ?? '该单词'}」`
-    : sourceMissing
-      ? '该关系组'
-      : initial.groupId
-        ? `「${sourceTitle}」`
-        : `「${draft.name.trim() || RELATION_LABELS[draft.kind]}」`
-
-  const headerTitle = singleWorkspace ? `管理「${state.words[draft.ids[0]]?.text??'单词'}」` : sourceMissing
-    ? '关系已不存在'
-    : initial.groupId
-      ? sourceTitle
-      : target.kind === 'isolated'
-        ? `管理「${anchorWord?.text ?? '单词'}」`
-        : `新建${RELATION_LABELS[draft.kind]}`
 
   const selecting = picking && !sourceMissing
   const searchMembers = useMemo(() => selecting
@@ -156,7 +170,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       return
     }
 
-    confirmSave(singleWorkspace ? '词条已保存' : '更改已保存', () => saveDraft(draft).undo)
+    confirmSave(saveNotice, () => saveDraft(draft).undo)
   }
 
   const restoreLocalMember = useCallback((wordId: string, index: number) => {
@@ -294,7 +308,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             <div className="group-fields">
               <input aria-label="组名" placeholder="组名" value={draft.name} disabled={sourceMissing}
                 onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} />
-              {initial.notes.includes('\n') ? (
+              {draft.initial.notes.includes('\n') ? (
                 <textarea rows={1} aria-label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
                   onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} />
               ) : (
@@ -361,7 +375,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             <div className="group-actions">
               <Button data-guide="editor-cancel" type="button" variant="ghost" onClick={requestClose}>取消</Button>
               <Button type="button" className="group-save" onClick={save} disabled={sourceMissing || incomplete}>
-                {singleWorkspace?'保存词条':target.kind==='isolated'?'保存并成组':initial.groupId?'保存修改':'创建关系组'}
+                {saveLabel}
               </Button>
             </div>
           </DialogFooter>

@@ -66,20 +66,21 @@ interface RepairOptions {
   newSingletonId?: (wordId: string) => string
 }
 
-/** Repair a private draft. Keep ordered memberships and historical singleton backing groups. */
-export function repairRelations(state: LibraryState, {
-  migrate = false, newSingletonId = wordId => 'single-' + wordId,
-}: RepairOptions = {}): LibraryState {
-  function validMembers(ids: string[]) {
-    const ordered = ids.length > 1 ? [...new Set(ids)] : ids
-    return ordered.filter(id => !!state.words[id])
-  }
+function validMembers(words: RelationData['words'], ids: readonly string[]) {
+  const ordered = ids.length > 1 ? [...new Set(ids)] : ids
+  return ordered.filter(id => !!words[id])
+}
 
+// Only shapes have singleton backing groups and a reverse link from each word.
+function repairShapes(
+  { words, groups }: Pick<LibraryState, 'words' | 'groups'>,
+  newSingletonId = (wordId: string) => 'single-' + wordId,
+) {
   // A real group wins even when its old singleton occurs earlier in the table.
-  const shapes = Object.entries(state.groups)
+  const shapes = Object.entries(groups)
   const memberships = new Map<string, string>()
   for (const [id, group] of shapes) {
-    group.wordIds = validMembers(group.wordIds)
+    group.wordIds = validMembers(words, group.wordIds)
     if (group.wordIds.length < 2) continue
     group.kind = 'confusable'
     for (const wid of group.wordIds) {
@@ -91,24 +92,30 @@ export function repairRelations(state: LibraryState, {
     if (group.wordIds.length > 1) continue
     const wid = group.wordIds[0]
     if (!group.wordIds.length || memberships.has(wid)) {
-      delete state.groups[id]
+      delete groups[id]
       continue
     }
     memberships.set(wid, id)
     group.kind = 'single'
   }
-  for (const word of Object.values(state.words)) {
+  for (const word of Object.values(words)) {
     let gid = memberships.get(word.id)
     if (!gid) {
       // A singleton's original ID may now identify a multi-word group.
-      gid = availableShapeId(state.groups, newSingletonId(word.id))
-      state.groups[gid] = { id: gid, wordIds: [word.id], kind: 'single', manual: false, createdAt: word.addedAt }
+      gid = availableShapeId(groups, newSingletonId(word.id))
+      groups[gid] = { id: gid, wordIds: [word.id], kind: 'single', manual: false, createdAt: word.addedAt }
     }
     word.groupId = gid
   }
+}
+
+/** Repair a private draft. Keep ordered memberships and historical singleton backing groups. */
+export function repairRelations(state: LibraryState, { migrate, newSingletonId }: RepairOptions = {}): LibraryState {
+  repairShapes(state, newSingletonId)
+
   const archive = archiveWriter(state)
   for (const [id, original] of Object.entries(state.synonymSets)) {
-    const ids = validMembers(original.wordIds)
+    const ids = validMembers(state.words, original.wordIds)
     // Old drafts with one member retain their text, but are not active relations.
     if (ids.length < 2) {
       if (migrate) archive(original, 'migration')
@@ -120,7 +127,7 @@ export function repairRelations(state: LibraryState, {
   const customAssigned = new Set<string>()
   state.customSets ??= {}
   for (const [id, group] of Object.entries(state.customSets)) {
-    group.wordIds = validMembers(group.wordIds)
+    group.wordIds = validMembers(state.words, group.wordIds)
     if (group.wordIds.length < 2) { delete state.customSets[id]; continue }
     for (const wid of group.wordIds) {
       if (customAssigned.has(wid)) throw new Error('一个词只能属于一个自定义组，请先移出原组')

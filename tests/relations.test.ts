@@ -159,6 +159,27 @@ test('legacy singleton migration only checks the ID and never duplicates a previ
   assert.deepEqual(migrated.relationArchive, library.relationArchive)
 })
 
+test('shape repair allocates IDs only for missing words, keeping colliding groups and word order', () => {
+  const state = fixture()
+  state.groups = { reserved: { ...state.groups.c, id: 'reserved' } }
+  state.synonymSets.s.wordIds = ['a', 'missing']
+  const allocations: string[] = []
+  const options = {
+    migrate: true,
+    newSingletonId(wordId: string) {
+      allocations.push(wordId)
+      return 'reserved'
+    },
+  }
+  repairRelations(state, options)
+  assert.deepEqual(allocations, ['a', 'b'])
+  assert.deepEqual(Object.keys(state.groups), ['reserved', 'reserved-2', 'reserved-3'])
+  assert.deepEqual(Object.values(state.words).map(word => word.groupId), ['reserved-2', 'reserved-3', 'reserved'])
+  assert.deepEqual(state.relationArchive?.[0].wordIds, ['a', 'missing'])
+  assert.deepEqual(repairRelations(structuredClone(state), options), state)
+  assert.deepEqual(allocations, ['a', 'b'])
+})
+
 test('repair prioritizes multi-member shape groups and keeps the first surviving singleton in table order', () => {
   const state = fixture()
   const lone = { wordIds: ['c'], manual: false, createdAt: 1 }

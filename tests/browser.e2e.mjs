@@ -18,12 +18,25 @@ async function checkRadioKeys(group, names) {
   }
 }
 
+async function checkProviderLabels(form, expected) {
+  const labels = form.locator('.provider-fields label')
+  await labels.first().waitFor()
+  assert.deepEqual(await labels.allTextContents(), expected)
+  for (const [index, text] of expected.entries()) {
+    const field = form.getByLabel(text, { exact: true })
+    await labels.nth(index).click()
+    assert.equal(await field.evaluate(input => input.labels.length === 1 && document.activeElement === input), true, text)
+  }
+  assert.equal(await form.locator('input[type=password]').count(), 1)
+}
+
 async function checkDictionaryPreferences(page) {
   const provider = name => page.locator('.provider-row').filter({ hasText: name })
   const persisted = async () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders)
   const form = page.getByRole('dialog')
   const addBaidu = page.getByRole('button', { name: '+ 百度翻译', exact: true })
   await addBaidu.click()
+  await checkProviderLabels(form, ['APP ID', '密钥'])
   await form.getByLabel('密钥', { exact: true }).fill('cancelled')
   await form.getByRole('button', { name: '保存并启用' }).click()
   await page.getByText('请填写完整的 ID 与密钥', { exact: true }).waitFor()
@@ -35,6 +48,7 @@ async function checkDictionaryPreferences(page) {
   await form.getByLabel('密钥', { exact: true }).fill(' sample ')
   await form.getByRole('button', { name: '保存并启用' }).click()
   await page.getByRole('button', { name: '+ 自定义 API', exact: true }).click()
+  await checkProviderLabels(form, ['名称', '接口地址模板', 'App ID（可选）', '密钥（可选）', '释义字段路径（可选）'])
   await form.getByLabel('名称', { exact: true }).fill(' Example ')
   await form.getByRole('button', { name: '添加', exact: true }).click()
   await page.getByText('接口地址必须包含 {word} 占位符', { exact: true }).waitFor()

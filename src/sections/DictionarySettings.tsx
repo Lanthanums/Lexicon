@@ -1,5 +1,5 @@
 import { SETTINGS } from './navigation'
-import { memo, useState } from 'react'
+import { memo, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { BookOpen } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
@@ -17,28 +17,14 @@ const blankCustom = { label: '', endpoint: '', appId: '', apiKey: '', glossPath:
 export default memo(function DictionarySettings() {
   const { state, changeDictionary } = useLibrary()
   const { rows, missingPresets } = dictionarySettings(state.settings.dictProviders)
-  const [keys, setKeys] = useState<DictionaryCredentials | null>(null)
-  const keyTarget = keys?.preset
-
-  const [customOpen, setCustomOpen] = useState(false)
-  const [custom, setCustom] = useState(blankCustom)
+  const [target, setTarget] = useState<DictionaryCredentials | null>(null)
 
   function openKeyDialog(preset: DictionaryCredentials['preset'], row?: ProviderRow) {
-    setKeys({
+    setTarget({
       preset, key: row?.key,
       appId: row?.provider.appId ?? '',
       apiKey: row?.provider.apiKey ?? '',
     })
-  }
-
-  function saveKeys() {
-    if (!keys) return
-    if (!changeDictionary({ type: 'credentials', ...keys })) {
-      toast.error('请填写完整的 ID 与密钥')
-      return
-    }
-    toast.success(`「${keys.preset.label}」已启用`)
-    setKeys(null)
   }
 
   function toggleProvider(row: ProviderRow, on: boolean) {
@@ -47,16 +33,6 @@ export default memo(function DictionarySettings() {
       return
     }
     changeDictionary({ type: 'toggle', key: row.key, enabled: on })
-  }
-
-  function saveCustom() {
-    if (!changeDictionary({ type: 'custom', fields: custom })) {
-      toast.error('接口地址必须包含 {word} 占位符')
-      return
-    }
-    toast.success('自定义 API 已添加')
-    setCustomOpen(false)
-    setCustom(blankCustom)
   }
 
   return (
@@ -145,64 +121,100 @@ export default memo(function DictionarySettings() {
             + {preset.label}
           </Button>
         ))}
-        <Button
-          variant="outline"
-          size="sm"
-          className="pressable"
-          onClick={() => setCustomOpen(true)}
-        >
-          + 自定义 API
-        </Button>
+        <CustomProvider />
       </div>
 
-      {/* key dialog for registered providers */}
-      <Dialog
-        open={keys !== null}
-        onOpenChange={(o) => !o && setKeys(null)}
-      >
+      <Dialog open={target !== null} onOpenChange={open => !open && setTarget(null)}>
         <DialogContent className="provider-dialog">
-          <DialogHeader>
-            <DialogTitle>配置「{keyTarget?.label}」</DialogTitle>
-            <DialogDescription className="sr-only">
-              保存后启用此词典。
-            </DialogDescription>
-          </DialogHeader>
-          <div className="provider-fields">
-            <div className="space-y-2">
-              <Label>{keyTarget?.appIdLabel}</Label>
-              <Input aria-label={keyTarget?.appIdLabel}
-                value={keys?.appId ?? ''}
-                onChange={(e) => keys && setKeys({ ...keys, appId: e.target.value })}
-                placeholder="例如 20240101000xxxxxx"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>{keyTarget?.apiKeyLabel}</Label>
-              <Input aria-label={keyTarget?.apiKeyLabel}
-                type="password"
-                value={keys?.apiKey ?? ''}
-                onChange={(e) => keys && setKeys({ ...keys, apiKey: e.target.value })}
-                placeholder="应用密钥"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              className="pressable"
-              onClick={() => setKeys(null)}
-            >
-              取消
-            </Button>
-            <Button className="pressable" onClick={saveKeys}>
-              保存并启用
-            </Button>
-          </DialogFooter>
+          <CredentialForm
+            key={target?.key ?? target?.preset.id}
+            target={target}
+            close={() => setTarget(null)}
+          />
         </DialogContent>
       </Dialog>
+    </div>
+  )
+})
 
-      {/* custom provider dialog */}
-      <Dialog open={customOpen} onOpenChange={setCustomOpen}>
+function ProviderField({ label, value, onChange, placeholder, secret }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  secret?: boolean
+}) {
+  const id = useId()
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type={secret ? 'password' : 'text'} value={value}
+        onChange={event => onChange(event.target.value)} placeholder={placeholder} />
+    </div>
+  )
+}
+
+// The row key scopes an edit. Closing the dialog discards unsubmitted credentials.
+function CredentialForm({ target, close }: { target: DictionaryCredentials | null; close: () => void }) {
+  const { changeDictionary } = useLibrary()
+  const [appId, setAppId] = useState(target?.appId ?? '')
+  const [apiKey, setApiKey] = useState(target?.apiKey ?? '')
+  const preset = target?.preset
+
+  function saveKeys() {
+    if (!target) return
+    if (!changeDictionary({ type: 'credentials', ...target, appId, apiKey })) {
+      toast.error('请填写完整的 ID 与密钥')
+      return
+    }
+    toast.success(`「${target.preset.label}」已启用`)
+    close()
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>配置「{preset?.label}」</DialogTitle>
+        <DialogDescription className="sr-only">保存后启用此词典。</DialogDescription>
+      </DialogHeader>
+      <div className="provider-fields">
+        <ProviderField label={preset?.appIdLabel ?? ''} value={appId} onChange={setAppId}
+          placeholder="例如 20240101000xxxxxx" />
+        <ProviderField label={preset?.apiKeyLabel ?? ''} secret value={apiKey} onChange={setApiKey}
+          placeholder="应用密钥" />
+      </div>
+      <DialogFooter>
+        <Button variant="ghost" className="pressable" onClick={close}>取消</Button>
+        <Button className="pressable" onClick={saveKeys}>保存并启用</Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+// A custom template survives cancellation within this library, until added or the settings unmount.
+function CustomProvider() {
+  const { changeDictionary } = useLibrary()
+  const [open, setOpen] = useState(false)
+  const [custom, setCustom] = useState(blankCustom)
+  const change = (field: keyof typeof blankCustom) => (value: string) =>
+    setCustom(current => ({ ...current, [field]: value }))
+
+  function saveCustom() {
+    if (!changeDictionary({ type: 'custom', fields: custom })) {
+      toast.error('接口地址必须包含 {word} 占位符')
+      return
+    }
+    toast.success('自定义 API 已添加')
+    setOpen(false)
+    setCustom(blankCustom)
+  }
+
+  return (
+    <>
+      <Button variant="outline" size="sm" className="pressable" onClick={() => setOpen(true)}>
+        + 自定义 API
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="provider-dialog">
           <DialogHeader>
             <DialogTitle>添加自定义查词 API</DialogTitle>
@@ -211,55 +223,23 @@ export default memo(function DictionarySettings() {
             </DialogDescription>
           </DialogHeader>
           <div className="provider-fields">
-            <div className="space-y-2">
-              <Label>名称</Label>
-              <Input aria-label="名称"
-                value={custom.label}
-                onChange={(e) => setCustom({ ...custom, label: e.target.value })}
-                placeholder="例如 我的词典 API"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>接口地址模板</Label>
-              <Input aria-label="接口地址模板"
-                value={custom.endpoint}
-                onChange={(e) => setCustom({ ...custom, endpoint: e.target.value })}
-                placeholder="https://api.example.com/dict?w={word}"
-              />
-            </div>
+            <ProviderField label="名称" value={custom.label} onChange={change('label')}
+              placeholder="例如 我的词典 API" />
+            <ProviderField label="接口地址模板" value={custom.endpoint} onChange={change('endpoint')}
+              placeholder="https://api.example.com/dict?w={word}" />
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label>App ID（可选）</Label>
-                <Input aria-label="App ID（可选）" value={custom.appId} onChange={(e) => setCustom({ ...custom, appId: e.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label>密钥（可选）</Label>
-                <Input aria-label="密钥（可选）" type="password" value={custom.apiKey} onChange={(e) => setCustom({ ...custom, apiKey: e.target.value })} />
-              </div>
+              <ProviderField label="App ID（可选）" value={custom.appId} onChange={change('appId')} />
+              <ProviderField label="密钥（可选）" secret value={custom.apiKey} onChange={change('apiKey')} />
             </div>
-            <div className="space-y-2">
-              <Label>释义字段路径（可选）</Label>
-              <Input aria-label="释义字段路径（可选）"
-                value={custom.glossPath}
-                onChange={(e) => setCustom({ ...custom, glossPath: e.target.value })}
-                placeholder="例如 data.translation"
-              />
-            </div>
+            <ProviderField label="释义字段路径（可选）" value={custom.glossPath} onChange={change('glossPath')}
+              placeholder="例如 data.translation" />
           </div>
           <DialogFooter>
-            <Button
-              variant="ghost"
-              className="pressable"
-              onClick={() => setCustomOpen(false)}
-            >
-              取消
-            </Button>
-            <Button className="pressable" onClick={saveCustom}>
-              添加
-            </Button>
+            <Button variant="ghost" className="pressable" onClick={() => setOpen(false)}>取消</Button>
+            <Button className="pressable" onClick={saveCustom}>添加</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
-})
+}

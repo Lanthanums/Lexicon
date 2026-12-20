@@ -3,7 +3,7 @@ import type { EntryBatch } from '@/lib/entryLookup'
 import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
 import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import { saveManagementEdits, type EditorDraft } from '@/lib/managementEdits'
-import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
+import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
 import {
   applyClusters, deleteManagedItem, editLibrary, replaceDefinition, StaleDefinition,
@@ -61,7 +61,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
   let lifetime = new AbortController()
   let dictionaryLifetime = new AbortController()
   let learnedCycle = learningProgress(current.learning.addCount).cycle
-  let pendingSuggestion: ReturnType<typeof prepareSuggestion>
+  let pendingSuggestion: ReturnType<typeof suggestionJob> | undefined
   let importing = false
   const listeners = new Set<() => void>()
   const openDrafts = new Set<symbol>()
@@ -80,16 +80,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     const resetDictionary = change === 'replace' ||
       (providers !== previous && JSON.stringify(providers) !== JSON.stringify(previous))
     current = snapshot(next, before)
-    if (change === 'replace' || !next.learning.enabled) {
-      learnedCycle = learningProgress(next.learning.addCount).cycle
-      pendingSuggestion = undefined
-    } else if (
-      next.learning.addCount !== before.learning.addCount ||
-      next.words !== before.words ||
-      next.settings.threshold !== before.settings.threshold
-    ) {
-      pendingSuggestion = prepareSuggestion()
-    }
+    refreshSuggestion(before, change === 'replace')
     // Abort handlers can read the session synchronously. Publish both new scopes first.
     const oldLibrary = change === 'replace' ? lifetime : undefined
     const oldDictionary = resetDictionary ? dictionaryLifetime : undefined
@@ -135,12 +126,23 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     publish({ ...current, learning: { ...current.learning, ...patch } })
   }
 
-  /** Only the latest sample can consume the cycle, even before a worker receives cancellation. */
-  function prepareSuggestion() {
-    const { addCount } = current.learning
+  function refreshSuggestion(before: LibrarySnapshot, replacing: boolean) {
+    const { enabled, addCount } = current.learning
     const cycle = learningProgress(addCount).cycle
+    if (replacing || !enabled) {
+      learnedCycle = cycle
+      pendingSuggestion = undefined
+      return
+    }
     if (!addCount || cycle <= learnedCycle) return
-    const request = thresholdRequest(current)
+    const active = addCount === before.learning.addCount ? pendingSuggestion?.request : undefined
+    if (active && before.words === current.words && active.threshold === current.settings.threshold) return
+    const request = thresholdRequest(current, active)
+    if (request !== active) pendingSuggestion = suggestionJob(request, cycle)
+  }
+
+  /** Only the latest sample can consume the cycle, even before a worker receives cancellation. */
+  function suggestionJob(request: ThresholdRequest, cycle: number) {
     function settle(): boolean {
       if (pendingSuggestion?.request !== request) return false
       pendingSuggestion = undefined

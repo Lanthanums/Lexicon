@@ -25,11 +25,19 @@ export function learningProgress(addCount: number) {
   return { cycle: Math.floor(addCount / ADD_INTERVAL), untilNext: ADD_INTERVAL - addCount % ADD_INTERVAL }
 }
 
-export function thresholdRequest(state: LibrarySnapshot): ThresholdRequest {
+export function thresholdRequest(state: LibrarySnapshot, active?: ThresholdRequest): ThresholdRequest {
+  const words = Object.values(state.words).slice(-SAMPLE_SIZE)
+  const { threshold } = state.settings
+  // A draft always copies the word table. A changed note, gloss or word outside
+  // the sample does not change the learner's input or invalidate its reply.
+  if (active && active.threshold === threshold && active.words.length === words.length &&
+      active.words.every(({ groupId, text, phonetic }, index) => {
+        const word = words[index]
+        return groupId === word.groupId && text === word.text && phonetic === word.phonetic
+      })) return active
   return {
-    words: Object.values(state.words).slice(-SAMPLE_SIZE)
-      .map(({ groupId, text, phonetic }) => ({ groupId, text, phonetic })),
-    threshold: state.settings.threshold,
+    words: words.map(({ groupId, text, phonetic }) => ({ groupId, text, phonetic })),
+    threshold,
   }
 }
 

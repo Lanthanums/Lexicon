@@ -227,6 +227,28 @@ test('a pending threshold suggestion follows its current sample without repeatin
   assert.equal(session.getPendingSuggestion(), undefined)
 })
 
+test('unrelated edits reuse a pending sample, while a phonetic change needs a fresh result', async () => {
+  const session = createLibrarySession(fixture(), feedback())
+  const { getCurrentState, dictionarySignal, replaceDefinition } = session.actions
+  await addWords(session.actions, 50)
+  const sample = session.getPendingSuggestion()!
+  const originalWords = getCurrentState().words
+  changeGloss(session.actions, '新的中文释义')
+  assert.notEqual(getCurrentState().words, originalWords)
+  assert.equal(session.getPendingSuggestion(), sample)
+  const updated = getCurrentState().words.a
+  replaceDefinition(updated, {
+    text: updated.text, gloss: updated.gloss, phonetic: '/ˈeɪbəl/', meanings: [],
+  }, dictionarySignal)
+  const changed = session.getPendingSuggestion()!
+  assert.notEqual(changed, sample)
+  assert.equal(changed.request.words[0].phonetic, '/ˈeɪbəl/')
+  sample.complete(null)
+  assert.equal(getCurrentState().learning.traces.length, 0)
+  changed.complete(null)
+  assert.equal(getCurrentState().learning.traces.length, 1)
+})
+
 test('replacement serializes writes, rejects stale results and releases the lock after every exit', async () => {
   let confirm!: (result: 'saved') => void
   const pending = new Promise<'saved'>(resolve => { confirm = resolve })

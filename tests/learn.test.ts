@@ -21,6 +21,17 @@ test('learner sees a bounded recent sample without personal annotations', () => 
   assert.equal(input.words.length, 300)
   assert.deepEqual(input.words[0], { text: 'w1', groupId: 'g1', phonetic: '/x/' })
   assert.equal(input.words.at(-1)?.text, 'w300')
+  state.words.w0.text = 'outside'
+  state.words.w1.usageNote = 'updated annotation'
+  assert.equal(thresholdRequest(state, input), input)
+  for (const patch of [{ groupId: 'other' }, { text: 'updated' }, { phonetic: undefined }]) {
+    const words = { ...state.words, w1: { ...state.words.w1, ...patch } }
+    assert.notEqual(thresholdRequest({ ...state, words }, input), input)
+  }
+  const { w1, ...rest } = state.words
+  assert.notEqual(thresholdRequest({ ...state, words: { ...rest, w1 } }, input), input)
+  const settings = { ...state.settings, threshold: .8 }
+  assert.notEqual(thresholdRequest({ ...state, settings }, input), input)
   const result = recordSuggestion(state.learning, input, null, 100)
   assert.equal(result.traces[0].groupCount, 2)
   assert.equal(result.traces[0].ack, true)

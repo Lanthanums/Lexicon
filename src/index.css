@@ -402,7 +402,9 @@
 .app-dialog-motion, .app-popover-motion { animation-fill-mode: both; }
 .app-popover-motion[data-state=open] { animation: surface-enter 160ms var(--ease-out-strong) both; }
 .app-popover-motion[data-state=closed] { animation: surface-exit 110ms ease-in both; pointer-events:none; }
-.app-dialog-motion[data-state=open] { animation:veil-enter 160ms ease-out both; }
+/* Keep the open subtree stable when Radix disables pointer events on body.
+   Radix's inline style still blocks a dialog beneath a newer modal. */
+.app-dialog-motion[data-state=open] { animation: veil-enter 160ms ease-out both; pointer-events: auto; }
 .app-dialog-motion[data-state=closed] { animation:veil-exit 110ms ease-in both;pointer-events:none; }
 .app-popover-motion { transform-origin:var(--radix-popover-content-transform-origin); }
 .app-overlay-motion[data-state=open] { animation: veil-enter 160ms ease-out both; }

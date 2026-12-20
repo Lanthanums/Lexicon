@@ -1,4 +1,5 @@
-import type { DictProviderConfig, LookupResult, WordSnapshot } from '@/types'
+import type { DictProviderConfig, LookupResult } from '@/types'
+import { isUsableBackup } from '../lib/definitionQuality'
 import { CREDENTIAL_DICTIONARIES, WIKTIONARY, YOUDAO_WEB } from '../lib/dictionaryProviders'
 import { customLookup } from './dictionary/custom'
 import { baiduLookup, youdaoCloudLookup } from './dictionary/translation'
@@ -94,25 +95,10 @@ async function lookupWithProviders(
   throw new WordNotFoundError(text)
 }
 
-function hasUnverifiedGloss(result: Pick<WordSnapshot, 'phonetic' | 'gloss' | 'meanings'>): boolean {
-  if (result.phonetic?.trim() || result.meanings.some(meaning => meaning.en.trim())) return false
-  // Legacy web_trans imports could contain several untyped Chinese snippets.
-  return /^\p{Script=Han}+$/u.test(result.gloss.trim()) ||
-    result.meanings.every(meaning => !meaning.pos.trim())
-}
-
-function isUsableBackup(result: LookupResult): boolean {
-  return /\p{Script=Han}/u.test(result.gloss) && !hasUnverifiedGloss(result)
-}
-
 function addBuiltInBackup(providers: DictProviderConfig[]) {
   if (!providers.some(provider => provider.id === WIKTIONARY.configured.id)) {
     providers.push(WIKTIONARY_FALLBACK)
   }
-}
-
-export function needsDefinitionRetry(word: WordSnapshot): boolean {
-  return word.source === 'api' && hasUnverifiedGloss(word)
 }
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000

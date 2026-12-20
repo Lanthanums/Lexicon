@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { LayoutGrid, List, Pencil, Plus, Refresh, Search, LibraryBig, Unlink } from '@/components/ui/icons'
+import { LayoutGrid, List, Pencil, Plus, Search, LibraryBig, Unlink } from '@/components/ui/icons'
 import { toast } from 'sonner'
 import { notifyManagementChange } from './managementFeedback'
 import { useManagementPage } from './useManagementPage'
@@ -23,7 +23,6 @@ import {
   type ManagementSort,
   type RelationFilter,
 } from '@/lib/managementView'
-import { needsDefinitionRetry } from '@/platform/dictionary'
 import { useDefinitionRetry } from './useDefinitionRetry'
 import { RELATION_LABELS } from '@/lib/groupNames'
 import { RelationTag } from './RelationTag'
@@ -38,12 +37,6 @@ import { Button } from '@/components/ui/button'
 import PageControls from './PageControls'
 import LibrarySearch from './LibrarySearch'
 import { sameGroup } from '@/lib/relations'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const sortLabels: Record<ManagementSort, string> = {
@@ -229,53 +222,7 @@ export default function Management({
     },
     [guideTask, resumeInput, librarySignal],
   )
-  const { retryWord, retrying } = useDefinitionRetry(notifyUndo)
-  function retryButton(suspect: WordSnapshot[]) {
-    if (!suspect.length) return null
-    const word = suspect[0]
-    if (suspect.length === 1) {
-      const busy = retrying.includes(word.id)
-      const label = busy ? `正在重试 ${word.text} 的释义` : `重试 ${word.text} 的释义`
-      return (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          data-hint={label}
-          disabled={busy}
-          onClick={() => void retryWord(word)}
-        >
-          <Refresh className={busy ? 'animate-spin' : ''} />
-        </Button>
-      )
-    }
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="重试组内单词的释义"
-            data-hint="重试组内单词的释义"
-          >
-            <Refresh />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onCloseAutoFocus={restoreFocus}>
-          {suspect.map((word) => (
-            <DropdownMenuItem
-              key={word.id}
-              disabled={retrying.includes(word.id)}
-              onSelect={() => void retryWord(word)}
-            >
-              {retrying.includes(word.id) ? '正在重试' : '重试'}{' '}
-              <span className="font-word text-base">{word.text}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    )
-  }
+  const retryButton = useDefinitionRetry(notifyUndo, restoreFocus)
   const { drag, hover, dragProps, dropProps, detachHint } = useManagementDrag({
     previewDrop: model.previewDrop,
     surface: surfaceRef,
@@ -399,7 +346,7 @@ export default function Management({
             </h3>
           )}
           <div className="row-tools flex shrink-0 gap-1">
-            {retryButton(card.words.filter(needsDefinitionRetry))}
+            {retryButton(card.words)}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -623,7 +570,7 @@ export default function Management({
                 {...dropProps(ref)}
               >
                 <div className="min-w-0 flex-1">{wordBody(word)}</div>
-                {needsDefinitionRetry(word) && retryButton([word])}
+                {retryButton([word])}
                 <Button
                   variant="ghost"
                   size="icon-sm"

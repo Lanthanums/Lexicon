@@ -133,7 +133,10 @@ function add(file, specifier) {
   const other = layerOf(target)
   const restrictedStyle = target.endsWith('.css') && ['types', 'lib', 'platform', 'store'].includes(layer)
   const outsideSession = name === session && !['lib', 'types'].includes(other)
-  if (restrictedStyle || outsideSession || entries.includes(target) || name === 'electron/preload.cjs' ||
+  const bypassesDictionary = layer !== 'platform' && layer !== 'tests' && (
+    target.startsWith('src/platform/dictionary/') || (target === 'src/platform/dictionary.ts' && layer !== 'store')
+  )
+  if (restrictedStyle || outsideSession || bypassesDictionary || entries.includes(target) || name === 'electron/preload.cjs' ||
       (layer !== other && !layers[layer]?.includes(other))) {
     failures.push(`${name} may not depend on ${target}`)
   }

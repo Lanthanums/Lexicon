@@ -77,7 +77,10 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/lib/words.ts', "import '../pages/Home'; import 'reicon-react'; import('node:fs'); import(name)")
   put('src/platform/storage.ts', "export interface Storage {}; new Worker(new URL('./tool.worker.ts', import.meta.url))")
   put('src/store/librarySession.ts', "import 'reicon-react'; import type { Storage } from '../platform/storage'")
-  put('src/sections/Card.tsx', "import Check from 'reicon-react/icons/Check'")
+  put('src/platform/dictionary.ts', "import './dictionary/example'")
+  put('src/platform/dictionary/example.ts', 'export {}')
+  put('src/sections/Card.tsx', "import Check from 'reicon-react/icons/Check'; import '@/platform/dictionary'")
+  put('src/store/direct.ts', "import '../platform/dictionary/example'")
   put('src/orphan.css', 'body { color: #abc; background: hsl(5 0% 20%); border: 1px solid rgba(0,0,0,.1) }')
   put('src/components/Badge.tsx', `const badge = <path fill="#1188ff" stroke={'#fff'}
     style={{ backgroundColor: '#456', 'border': '1px solid #abc' }} />
@@ -100,6 +103,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     'Unknown layer for src/extra/file.ts', 'references ./missing outside', 'src/lib/words.ts may not depend on src/pages/Home.tsx',
     'cannot import UI package reicon-react', 'cannot import node:fs in lib', 'non-literal module reference',
     'src/platform/storage.ts must use the platform worker lifecycle',
+    'src/sections/Card.tsx may not depend on src/platform/dictionary.ts',
+    'src/store/direct.ts may not depend on src/platform/dictionary/example.ts',
     'src/store/librarySession.ts may not depend on src/platform/storage.ts',
     'src/store/librarySession.ts cannot import UI package', 'src/sections/Card.tsx must use the shared icon frame',
     'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',

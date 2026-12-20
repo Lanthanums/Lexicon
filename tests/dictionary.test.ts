@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { isUsableBackup, needsDefinitionRetry } from '../src/lib/definitionQuality'
 import { createDictionary, WordLookupNetworkError, WordNotFoundError } from '../src/platform/dictionary'
-import type { DictProviderConfig } from '../src/types'
+import type { DictProviderConfig, Word } from '../src/types'
 
 function dictionary(providers: DictProviderConfig[]) {
   return createDictionary(new AbortController().signal, providers)
@@ -16,6 +17,42 @@ function youdaoEntry(headword: string, gloss: string) {
     trs: [{ tr: [{ l: { i: [gloss] } }] }],
   }
 }
+
+test('retry is for suspect provider entries and leaves manual or supported definitions alone', () => {
+  const base: Word = {
+    id: 'bank', text: 'bank', addedAt: 1, groupId: 'g', source: 'api', gloss: '银行', meanings: [],
+  }
+  const typed = [{ pos: 'n.', en: '' }]
+  assert.equal(needsDefinitionRetry(base), true)
+  assert.equal(isUsableBackup(base), false)
+  assert.equal(isUsableBackup({ ...base, phonetic: '/bæŋk/' }), true)
+  assert.equal(isUsableBackup({ ...base, gloss: 'river edge', phonetic: '/bæŋk/' }), false)
+  assert.equal(needsDefinitionRetry({ ...base, source: 'manual' }), false)
+  assert.equal(needsDefinitionRetry({ ...base, phonetic: '  ', meanings: typed }), true)
+  assert.equal(needsDefinitionRetry({ ...base, phonetic: '/bæŋk/' }), false)
+  assert.equal(needsDefinitionRetry({ ...base, meanings: [{ pos: '', en: ' A river edge ' }] }), false)
+  assert.equal(needsDefinitionRetry({ ...base, gloss: '银行；岸', meanings: [{ pos: ' ', en: '' }] }), true)
+  assert.equal(needsDefinitionRetry({ ...base, gloss: '银行；岸', meanings: typed }), false)
+})
+
+test('a primary custom gloss can be cached but cannot replace a suspected definition on its own', async t => {
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const request = new URL(input, 'https://lexicon.invalid')
+    if (request.searchParams.get('url')?.includes('custom.example')) {
+      requests.push(request.searchParams.get('url')!)
+      return Response.json({ translation: '银行' })
+    }
+    return new Response(null, { status: 404 })
+  })
+  const { lookupWord, retryDefinition } = dictionary([
+    { id: 'custom', label: 'Custom', enabled: true, endpoint: 'https://custom.example/{word}' },
+  ])
+  assert.equal((await lookupWord(' Bank ')).gloss, '银行')
+  await assert.rejects(retryDefinition('BaNk'), WordNotFoundError)
+  assert.equal((await lookupWord('bank')).gloss, '银行')
+  assert.deepEqual(requests, ['https://custom.example/bank', 'https://custom.example/bank'])
+})
 
 test('parses a matching Youdao array entry and keeps its phonetic and part of speech', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({

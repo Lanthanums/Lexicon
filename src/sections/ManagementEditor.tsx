@@ -87,6 +87,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const [announce, setAnnounce] = useState('')
   const addSearch = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const glossField = useRef<HTMLTextAreaElement>(null)
 
   const selectedWords = useMemo(() => memberWords(state.words, draft.ids), [draft.ids, state.words])
   const sourceTitle = useMemo(() => sourceGroup && target.kind !== 'isolated'
@@ -168,8 +169,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     }
     if (blankGloss) {
       const blankWord = state.words[blankGloss]
-      inspectMember(blankGloss)
-      toast.error('中文释义不能为空', { description: `请补充「${blankWord?.text ?? '该单词'}」的释义，或撤销这次修改。` })
+      inspectMember(blankGloss, 'gloss')
+      const description = draft.ids.includes(blankGloss)
+        ? `请补充「${blankWord.text}」的释义，或撤销这次修改。`
+        : `请补充「${blankWord.text}」的释义。`
+      toast.error('中文释义不能为空', { description })
       return
     }
 
@@ -233,10 +237,15 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     return undo
   }
 
-  function inspectMember(id?: string) {
+  function inspectMember(id?: string, focus: 'row' | 'gloss' = 'row') {
     setPicking(false)
     setExpandedId(id ?? null)
     requestAnimationFrame(() => {
+      if (focus === 'gloss' && glossField.current) {
+        glossField.current.focus()
+        glossField.current.closest('label')?.scrollIntoView({ block: 'nearest' })
+        return
+      }
       const row = id && document.querySelector<HTMLElement>(`[data-editor-row-id="${CSS.escape(id)}"]`)
       if (row) row.querySelector<HTMLButtonElement>('.management-grip')?.focus()
       else titleRef.current?.focus({ preventScroll: true })
@@ -278,7 +287,14 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     if (feedback) report(...feedback)
   }, [draft.ids, lesson, level, report, announce])
 
+  function fields(word: WordSnapshot, detached = false) {
+    return <WordFields word={word} edit={draft.edits[word.id] ?? editableWord(word)}
+      glossField={glossField} detached={detached} draftUndo={draftUndo} update={apply => updateWordEdit(word, apply)} />
+  }
+
   function renderMembers() {
+    const detached = expandedId && draft.edits[expandedId] && !draft.ids.includes(expandedId)
+      ? state.words[expandedId] : undefined
     const ordinalWidth = { width: `${String(selectedWords.length).length}ch` }
     return (
       <ul className="space-y-3" aria-label="已选单词，可拖动或使用方向键排序">
@@ -346,10 +362,11 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                 />
               </div>
 
-              {expanded && <WordFields word={word} edit={edit ?? editableWord(word)} draftUndo={draftUndo} update={apply => updateWordEdit(word, apply)} />}
+              {expanded && fields(word)}
             </li>
           )
         })}
+        {detached && <li role="presentation">{fields(detached, true)}</li>}
       </ul>
     )
   }

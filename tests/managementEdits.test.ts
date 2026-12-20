@@ -35,6 +35,39 @@ test('creation requires two members, while isolated word edits need only the anc
   assert.throws(() => saveManagementEdits(state, single), /单词已不存在/)
 })
 
+test('every live word edit needs a gloss even after its membership is removed', () => {
+  for (const operation of ['local', 'detach'] as const) {
+    const state = fixture()
+    const original = openManagementDraft(state, target)
+    const id = operation === 'local' ? 'd' : 'b'
+    const edit = { ...editableWord(state.words[id]), gloss: '  ', usageNote: 'pending' }
+    const ids = operation === 'local' ? [...original.ids, id] : original.ids
+    const draft = removeDraftMember({ ...original, ids, edits: { [id]: edit } }, id, operation)
+    const before = structuredClone(state)
+    assert.equal(inspectManagementDraft(state, draft).blankGloss, id)
+    assert.throws(() => saveManagementEdits(state, draft), /释义不能为空/)
+    assert.deepEqual(state, before)
+    saveManagementEdits(state, { ...draft, edits: { [id]: { ...edit, gloss: ' corrected ' } } })
+    assert.equal(state.words[id].gloss, 'corrected')
+    assert.equal(state.words[id].usageNote, 'pending')
+    assert.deepEqual(state.synonymSets.group.wordIds, draft.ids)
+  }
+})
+
+test('visible edits take priority for corrections and missing words cannot block a save', () => {
+  const state = fixture()
+  const draft = openManagementDraft(state, target)
+  const empty = (id: string) => ({ ...editableWord(state.words[id]), gloss: '' })
+  draft.edits = { d: empty('d'), b: empty('b'), a: empty('a') }
+  assert.equal(inspectManagementDraft(state, draft).blankGloss, 'a')
+  delete state.words.d
+  delete state.groups.d
+  draft.edits = { d: draft.edits.d }
+  assert.equal(inspectManagementDraft(state, draft).blankGloss, undefined)
+  saveManagementEdits(state, draft)
+  assert.equal(state.words.d, undefined)
+})
+
 test('local changes do not advance the baseline, but persisted detachments do', () => {
   const state = fixture()
   const original = openManagementDraft(state, target)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
+import { checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function removeFirstMeaning(page, dialog) {
@@ -30,6 +30,37 @@ async function openMemberEditor(page, origin, size = 3) {
   await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
   return page.getByRole('dialog')
 }
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
+  const row = dialog.locator('[data-editor-row-id="adapt"]')
+  const gloss = dialog.getByLabel('编辑 adapt 的中文释义', { exact: true })
+  await row.getByRole('button', { name: '编辑词条' }).click()
+  await gloss.fill('  ')
+  await dialog.getByLabel('编辑 adapt 的用法笔记', { exact: true }).fill('待保存的笔记')
+  await row.getByRole('button', { name: '收起词条编辑' }).click()
+  await row.getByRole('button', { name: '管理「adapt」的成员操作' }).click()
+  const menu = page.locator('.member-menu')
+  await menu.getByRole('button', { name: /^移出本组/ }).click()
+  await menu.getByRole('button', { name: '移出本组', exact: true }).click()
+  await row.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).groups.g.wordIds.length === 2)
+  const save = dialog.getByRole('button', { name: '保存修改', exact: true })
+  await save.click()
+  await page.getByText('中文释义不能为空', { exact: true }).waitFor()
+  await dialog.locator('textarea[aria-label="编辑 adapt 的中文释义"]:focus').waitFor()
+  const label = dialog.getByText(/「adapt」已移出本组/)
+  await label.waitFor()
+  assert.ok(await label.evaluate(node => node.getBoundingClientRect().top >= node.closest('ul').getBoundingClientRect().top - 1))
+  assert.equal((await readMirror(page)).words.adapt.gloss, '例词')
+  assert.equal(await row.count(), 0)
+  await gloss.fill('适应')
+  const saved = await editAndWaitForMirror(page, () => save.click())
+  assert.deepEqual(saved.groups.g.wordIds, ['adept', 'adopt'])
+  assert.equal(saved.words.adapt.gloss, '适应')
+  assert.equal(saved.words.adapt.usageNote, '待保存的笔记')
+}, { pageOptions: { viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' } })
+console.log('A detached word can be corrected and saved without joining the group again.')
 
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin, 1002)

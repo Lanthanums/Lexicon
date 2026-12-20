@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Plus } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
@@ -10,11 +11,13 @@ import type { useDraftUndo } from './managementFeedback'
 interface WordFieldsProps {
   word: Pick<Word, 'id' | 'text'>
   edit: WordEdit
+  glossField: RefObject<HTMLTextAreaElement | null>
+  detached: boolean
   draftUndo: ReturnType<typeof useDraftUndo>
   update: (apply: (current: WordEdit) => WordEdit) => void
 }
 
-export default function WordFields({ word, edit, draftUndo, update }: WordFieldsProps) {
+export default function WordFields({ word, edit, glossField, detached, draftUndo, update }: WordFieldsProps) {
   const visible = edit.meanings.flatMap((meaning, slot) => meaning ? [{ meaning, slot }] : [])
 
   function change(fields: Partial<Omit<WordEdit, 'meanings'>>) {
@@ -42,8 +45,8 @@ export default function WordFields({ word, edit, draftUndo, update }: WordFields
   return (
     <div id={`word-fields-${word.id}`} className="management-word-fields grid min-w-0 gap-3 p-3 sm:grid-cols-2 sm:p-4">
       <label className="grid min-w-0 gap-2 text-xs font-medium sm:col-span-2">
-        中文释义
-        <Textarea aria-label={`编辑 ${word.text} 的中文释义`} rows={2} value={edit.gloss}
+        <span className="break-words">中文释义{detached && ` · 「${word.text}」已移出本组`}</span>
+        <Textarea ref={glossField} aria-label={`编辑 ${word.text} 的中文释义`} rows={2} value={edit.gloss}
           onChange={event => change({ gloss: event.target.value })} />
       </label>
       <label className="grid min-w-0 gap-2 text-xs font-medium">

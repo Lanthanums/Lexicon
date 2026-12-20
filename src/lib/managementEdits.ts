@@ -58,11 +58,15 @@ export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraf
     : !!target.id && !sourceGroup && !ownMembershipChange
   const single = ids.length === 1 && (target.kind === 'isolated' || ownMembershipChange)
   const incomplete = ids.length < 2 && !single
-  const blankGloss = ids.find(id => draft.edits[id] && !draft.edits[id].gloss.trim())
+  // Membership and word edits are independent. Save writes all live edits,
+  // including a word that was detached. Correct visible rows in display order first.
+  const edits = Object.keys(draft.edits)
+  const blank = (id: string) => draft.edits[id] && state.words[id] && !draft.edits[id].gloss.trim()
+  const blankGloss = edits.length ? ids.find(blank) ?? edits.find(blank) : undefined
   const nameChanged = draft.name.trim() !== initial.name.trim()
   const dirty = nameChanged || draft.notes !== initial.notes || draft.kind !== initial.kind ||
     ids.length !== baselineIds.length || ids.some((id, i) => baselineIds[i] !== id) ||
-    Object.keys(draft.edits).length > 0 || Object.keys(draft.mastery).length > 0
+    edits.length > 0 || Object.keys(draft.mastery).length > 0
   return { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged, dirty }
 }
 

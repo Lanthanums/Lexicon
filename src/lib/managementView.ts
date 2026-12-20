@@ -182,18 +182,55 @@ export function memberCandidates(
     compareLabels(a.text, b.text)).slice(0, CANDIDATE_LIMIT)
 }
 
-// Build only while a query is active. Normalise group names and glosses once
-// per library snapshot, preserving the original substring and sort semantics.
+// A phrase can span the gloss and a group or several successive groups.
+// Keep only enough of each side to match across a space, even for very long titles.
+function spansFields(
+  text: string, groups: readonly GroupLink[], titles: ReadonlyMap<GroupLink, string>, needle: string,
+) {
+  const width = needle.length - 1
+  let tail = text.slice(-width)
+  for (const group of groups) {
+    const title = titles.get(group)!
+    const boundary = tail + ' ' + title.slice(0, width)
+    if (boundary.includes(needle)) return true
+    tail = title.length >= width ? title.slice(-width) : boundary.slice(-width)
+  }
+  return false
+}
+
+// Build only while a query is active. Retain and search each title once per group.
 export function createManagementSearch(view: ManagementView) {
+  const titles = new Map<GroupLink, string>()
+  const boundaries = new Set<string>()
   const rows = view.words.map(word => {
-    const names = view.relations[word.id].map(group => ' ' + group.name).join('')
+    const groups = view.relations[word.id]
+    for (const group of groups) {
+      if (titles.has(group)) continue
+      const title = group.name.toLocaleLowerCase()
+      titles.set(group, title)
+      boundaries.add(' ' + title[0])
+    }
     const senses = word.meanings.map(m => `${m.en} ${m.zh ?? ''}`).join(' ')
-    return { word, text: `${word.text} ${word.gloss} ${senses} ${names}`.toLocaleLowerCase() }
+    // The original text has a trailing space and a space before each group.
+    const text = `${word.text} ${word.gloss} ${senses} `.toLocaleLowerCase()
+    return { word, text, groups }
   })
+  const starts = [...boundaries]
   return (query: string) => {
     const needle = query.trim().toLocaleLowerCase()
-    const words = needle ? rows.filter(row => row.text.includes(needle)).map(row => row.word)
-      .sort((a, b) => a.text.localeCompare(b.text)) : []
+    const words: WordSnapshot[] = []
+    if (!needle) return { needle, words }
+    const matches = new Set<GroupLink>()
+    for (const [group, title] of titles) if (title.includes(needle)) matches.add(group)
+    const mayCross = starts.some(start => needle.includes(start))
+    const related = (group: GroupLink) => matches.has(group)
+    for (const { word, text, groups } of rows) {
+      if (
+        text.includes(needle) || groups.some(related) ||
+        (mayCross && groups.length && spansFields(text, groups, titles, needle))
+      ) words.push(word)
+    }
+    words.sort((a, b) => a.text.localeCompare(b.text))
     return { needle, words }
   }
 }

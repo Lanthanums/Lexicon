@@ -123,6 +123,26 @@ test('search matches group name, English and Chinese gloss', () => {
   assert.equal(search('  AdO  ').needle, 'ado')
 })
 
+test('search normalizes a shared title once and preserves phrases across multiple field boundaries', () => {
+  const copy = structuredClone(state)
+  copy.words.a.meanings = [{ pos: 'v.', en: 'Change', zh: '转变' }]
+  copy.customSets = { theme: { id: 'theme', name: '课文', notes: '', wordIds: ['a', 'b'], createdAt: 1 } }
+  const view = deriveManagementView(copy)
+  let reads = 0
+  const shared = view.relations.a.map(link => ({
+    ...link, get name() { reads++; return link.name },
+  }))
+  const search = createManagementSearch({ ...view, relations: { a: shared, b: shared, c: [] } })
+  const ids = (query: string) => search(query).words.map(word => word.id)
+  assert.deepEqual(ids('转变  形近组'), ['a'])
+  assert.deepEqual(ids('转变 形近组'), [])
+  assert.deepEqual(ids('CHANGE 转变  形近组 · adapt / adopt 近义组 · 改变 自定义组 · 课'), ['a'])
+  assert.deepEqual(ids('adopt 近义组'), ['a', 'b'])
+  assert.deepEqual(ids('改变 自定义组'), ['a', 'b'])
+  assert.deepEqual(ids('课文'), ['a', 'b'])
+  assert.equal(reads, shared.length)
+})
+
 test('member links retain overlapping senses in order, badges collapse only the kind', () => {
   const copy = structuredClone(state)
   copy.synonymSets.second = { ...copy.synonymSets.syn, id: 'second' }

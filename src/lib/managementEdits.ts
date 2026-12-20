@@ -26,7 +26,7 @@ interface GroupFields {
   ids: string[]
 }
 
-interface EditorDraft extends GroupFields {
+export interface EditorDraft extends GroupFields {
   target: RelationTarget
   initial: GroupFields & { groupId?: string }
   baselineIds: string[]

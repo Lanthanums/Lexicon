@@ -15,10 +15,9 @@ import {
 import { toast } from 'sonner'
 import { memberFeedback, type MemberPractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
-import { removeGroupMember } from '@/lib/grouping'
 import {
   editableWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
-  removeDraftMember, restoreDraftMember, saveManagementEdits, type WordEdit,
+  removeDraftMember, restoreDraftMember, type WordEdit,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { memberCandidates, membershipsOf, type ManagementView } from '@/lib/managementView'
@@ -168,7 +167,7 @@ function WordRowMenu({
  */
 export default function ManagementEditor({ target, relations, onClose, onCloseAutoFocus, focusWordId, practice }: ManagementEditorProps) {
   const guided = !!practice
-  const { state, managementTransaction, deleteManaged, librarySignal, protectDraft } = useLibrary()
+  const { state, saveDraft, removeGroupMember, deleteManaged, librarySignal, protectDraft } = useLibrary()
   useLayoutEffect(protectDraft, [protectDraft])
 
   const [draft, setDraft] = useState(() => openManagementDraft(state, target))
@@ -271,7 +270,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     }
 
     try {
-      const { undo } = managementTransaction(transactionDraft => saveManagementEdits(transactionDraft, draft))
+      const { undo } = saveDraft(draft)
       notifyManagementChange(librarySignal, singleWorkspace ? '词条已保存' : '更改已保存', undo)
     } catch (error) {
       toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
@@ -298,7 +297,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
       return draftUndo(word.id, restore)
     }
     const source: GroupRef = {kind: target.kind, id: target.id}
-    const { undo } = managementTransaction(transactionDraft => removeGroupMember(transactionDraft, source, word.id))
+    const { undo } = removeGroupMember(source, word.id)
     setDraft(current => removeDraftMember(current, word.id, 'detach'))
     setAnnounce(`已把「${word.text}」移出本组，可在提示中撤销。`)
     return () => { if (undo() === 'restored') restore() }

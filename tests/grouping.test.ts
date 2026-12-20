@@ -13,7 +13,7 @@ function fixture():LibraryState {
  const words=Object.fromEntries('abcdefxy'.split('').map((id,i)=>[id,{id,text:id,gloss:'含义'+id,meanings:[],groupId:id,addedAt:i,source:'manual' as const}]))
  return {words,groups:Object.fromEntries(Object.keys(words).map(id=>[id,{id,wordIds:[id],manual:false,kind:'single' as const,createdAt:1}])),synonymSets:{},customSets:{},stats:{a:{correct:8,wrong:1,level:3}},settings:{threshold:.7,dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]},activity:{}}
 }
-function grouped(){const s=fixture();saveGroup(s,{kind:'shape'},{name:'形近',notes:'字形笔记',wordIds:['a','b','c']});saveGroup(s,{kind:'synonym'},{name:'意思',notes:'语义笔记',wordIds:['d','e']});return s}
+function grouped(){const s=fixture();saveGroup(s,{kind:'shape'},{name:'形近',notes:'字形笔记',wordIds:['a','b','c']});saveGroup(s,{kind:'synonym'},{name:'意思',notes:'语义笔记',wordIds:['d','e']});return repairRelations(s)}
 
 test('removing the first member cannot overwrite the group that grew from its singleton', () => {
  const before = fixture()
@@ -49,12 +49,12 @@ test('two isolated words create the selected group, can be edited, and can be un
 
 test('isolated into a typed card joins when the target type is selected; same-type whole cards union without losing notes',()=>{
  const s=grouped(),target=Object.values(s.groups).find(g=>g.wordIds.length>1)!
- const result=mergeGroups(s,{ref:{kind:'isolated',id:'x'}},{kind:'shape',id:target.id},'shape')
- assert.equal(result.kind,'shape');assert.equal(s.groups[target.id].wordIds.length,4)
- const second=saveGroup(s,{kind:'shape'},{name:'第二组',notes:'另一条笔记',wordIds:['f','y']})
- mergeGroups(s,{ref:second},{kind:'shape',id:target.id},'shape')
- assert.equal(s.groups[target.id].wordIds.length,6);assert.ok(!s.groups[second.id]);assert.match(s.groups[target.id].notes!,/另一条笔记/)
- assert.equal(s.words.y.groupId,target.id)
+ const {value:result,after:joined}=editLibrary(s,draft=>mergeGroups(draft,{ref:{kind:'isolated',id:'x'}},{kind:'shape',id:target.id},'shape'))
+ assert.equal(result.kind,'shape');assert.equal(joined.groups[target.id].wordIds.length,4)
+ const second=saveGroup(joined,{kind:'shape'},{name:'第二组',notes:'另一条笔记',wordIds:['f','y']})
+ const {after}=editLibrary(joined,draft=>mergeGroups(draft,{ref:second},{kind:'shape',id:target.id},'shape'))
+ assert.equal(after.groups[target.id].wordIds.length,6);assert.ok(!after.groups[second.id]);assert.match(after.groups[target.id].notes!,/另一条笔记/)
+ assert.equal(after.words.y.groupId,target.id)
 })
 
 test('cross-type cards consume their selected relations but preserve unrelated memberships and every word',()=>{
@@ -79,12 +79,12 @@ test('dragging one word between shape and synonym cards preserves the source rel
  assert.deepEqual(s.synonymSets[near.id].wordIds,['d','e','a'])
  assert.deepEqual(undo(s).state.synonymSets,before.synonymSets)
 
- const joinedShape=mergeGroups(s,{ref:nearRef,wordId:'d'},shapeRef,'shape')
+ const {value:joinedShape,after}=editLibrary(s,draft=>mergeGroups(draft,{ref:nearRef,wordId:'d'},shapeRef,'shape'))
  assert.deepEqual(joinedShape,shapeRef)
- assert.deepEqual(s.groups[shape.id].wordIds,['a','b','c','d'])
- assert.deepEqual(s.synonymSets[near.id].wordIds,['d','e','a'])
- assert.equal(Object.keys(s.customSets!).length,0)
- const view=deriveManagementView(normalizeState(s))
+ assert.deepEqual(after.groups[shape.id].wordIds,['a','b','c','d'])
+ assert.deepEqual(after.synonymSets[near.id].wordIds,['d','e','a'])
+ assert.equal(Object.keys(after.customSets!).length,0)
+ const view=deriveManagementView(normalizeState(after))
  for (const id of ['a','d']){
   assert.deepEqual(view.relations[id].map(({kind,id}) => ({kind,id})), [shapeRef, nearRef])
  }
@@ -131,11 +131,12 @@ test('all three choices apply the same rules across the nine card pairs and six 
       saveGroup(state,{kind:fromKind},{name:'来源',notes:'来源笔记',wordIds:['a','b']})
     const target: GroupRef = targetKind === 'isolated' ? {kind:'isolated',id:'d'} :
       saveGroup(state,{kind:targetKind},{name:'目标',notes:'目标笔记',wordIds:['d','e']})
+    repairRelations(state)
     const source: DragItem = singleMember ? {ref:from,wordId:'a'} : {ref:from}
     const plan = planDrop(state,source,target,chosen)
     assert.ok(plan.allowed)
-    const result = mergeGroups(state,source,target,chosen)
-    const view = deriveManagementView(state)
+    const {value:result, after} = editLibrary(state, draft=> mergeGroups(draft,source,target,chosen))
+    const view = deriveManagementView(after)
     const find = (ref:GroupRef) => view.cards.find(card => card.kind === ref.kind && card.id === ref.id)
     assert.equal(result.kind,chosen)
     assert.deepEqual(find(result)?.words.map(word=>word.id),
@@ -145,8 +146,8 @@ test('all three choices apply the same rules across the nine card pairs and six 
     if(fromKind !== 'isolated' && result.id !== from.id) {
      assert.equal(!!find(from),singleMember && (fromKind !== chosen || chosen === 'synonym'))
     }
-    assert.deepEqual(state.stats,fixture().stats)
-    normalizeState(state)
+    assert.deepEqual(after.stats,fixture().stats)
+    normalizeState(after)
    }
   }
  }
@@ -173,6 +174,7 @@ test('exclusive memberships in uninvolved groups block only the affected drop ch
  const target = {kind:'synonym' as const,id:Object.keys(state.synonymSets)[0]}
  const otherShape = saveGroup(state,{kind:'shape'},{name:'别组',notes:'别组笔记',wordIds:['d','f']})
  const otherCustom = saveGroup(state,{kind:'custom'},{name:'别组',notes:'自定义笔记',wordIds:['a','x']})
+ repairRelations(state)
  const before = structuredClone(state)
  assert.match(planDrop(state,source,target,'shape').preview,/其他形近组/)
  assert.match(planDrop(state,source,target,'custom').preview,/其他自定义组/)
@@ -235,18 +237,18 @@ test('a shape edit from an isolated word preserves the selected member’s custo
   const state = fixture()
   const custom = saveGroup(state, { kind: 'custom' }, { name: '主题', notes: '保留', wordIds: ['b', 'c'] })
   const edit = { ...editableWord(state.words.b), gloss: ' 新释义 ', meanings: [{ pos: 'n.', en: 'example' }] }
-  saveManagementEdits(state, {
+  const { after } = editLibrary(state, draft=>saveManagementEdits(draft, {
     ...openManagementDraft(state, { kind: 'isolated', id: 'a' }),
     kind: 'shape', ids: ['a', 'b'], edits: { b: edit }, mastery: { b: 4 },
-  }, 1000)
-  assert.deepEqual(state.groups[state.words.a.groupId].wordIds, ['a', 'b'])
-  assert.deepEqual(state.customSets?.[custom.id].wordIds, ['b', 'c'])
-  assert.equal(state.customSets?.[custom.id].notes, '保留')
-  assert.equal(state.words.b.gloss, '新释义')
-  assert.deepEqual(state.words.b.meanings, edit.meanings)
-  assert.notStrictEqual(state.words.b.meanings, edit.meanings)
-  assert.equal(state.stats.b.level, 4)
-  assert.equal(state.stats.b.correct, 0)
+  }, 1000))
+  assert.deepEqual(after.groups[after.words.a.groupId].wordIds, ['a', 'b'])
+  assert.deepEqual(after.customSets?.[custom.id].wordIds, ['b', 'c'])
+  assert.equal(after.customSets?.[custom.id].notes, '保留')
+  assert.equal(after.words.b.gloss, '新释义')
+  assert.deepEqual(after.words.b.meanings, edit.meanings)
+  assert.notStrictEqual(after.words.b.meanings, edit.meanings)
+  assert.equal(after.stats.b.level, 4)
+  assert.equal(after.stats.b.correct, 0)
 })
 
 test('a type conversion only moves final selected members to the new relation', () => {

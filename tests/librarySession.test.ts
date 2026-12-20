@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
+import { openManagementDraft } from '../src/lib/managementEdits'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
 import { createLibrarySession, type LibraryApi } from '../src/store/librarySession'
@@ -397,4 +398,37 @@ test('dictionary changes end only obsolete requests, identical edits keep the sa
   assert.equal(next.aborted, true)
   assert.equal(librarySignal.aborted, true)
   assert.equal(actions.dictionarySignal.aborted, false)
+})
+
+test('manual group edits allocate fresh singleton IDs while a removal keeps the historical name', () => {
+  const state = fixture()
+  for (const id of ['b', 'c', 'd']) {
+    const groupId = id === 'd' ? 'other' : 'g'
+    state.words[id] = { ...state.words.a, id, text: id, groupId, addedAt: 2 }
+  }
+  state.groups.g.wordIds.push('b', 'c')
+  state.groups.other = { id: 'other', wordIds: ['d'], createdAt: 1, manual: false }
+  const ref = { kind: 'shape', id: 'g' } as const
+  for (const scenario of ['save', 'merge', 'remove']) {
+    const { actions } = createLibrarySession(state, feedback())
+    const draft = openManagementDraft(actions.getCurrentState(), ref)
+    const { undo } = scenario === 'remove'
+      ? actions.removeGroupMember(ref, 'a')
+      : scenario === 'merge'
+        ? actions.mergeGroups({ ref }, { kind: 'isolated', id: 'd' }, 'custom')
+        : actions.saveDraft({ ...draft, kind: 'custom' })
+    const { words, groups } = actions.getCurrentState()
+    if (scenario === 'remove') {
+      assert.equal(words.a.groupId, 'single-a')
+      assert.deepEqual(groups.g.wordIds, ['b', 'c'])
+    } else {
+      for (const id of ['a', 'b', 'c']) {
+        assert.match(words[id].groupId, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+        assert.deepEqual(groups[words[id].groupId].wordIds, [id])
+      }
+    }
+    assert.equal(words.d.groupId, 'other')
+    assert.equal(undo(), 'restored')
+    assert.deepEqual(actions.getCurrentState().groups.g.wordIds, ['a', 'b', 'c'])
+  }
 })

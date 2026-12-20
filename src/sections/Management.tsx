@@ -22,7 +22,6 @@ import {
   type ManagementSort,
   type RelationFilter,
 } from '@/lib/managementView'
-import { mergeGroups, removeGroupMember } from '@/lib/grouping'
 import { needsDefinitionRetry } from '@/platform/dictionary'
 import { useDefinitionRetry } from './useDefinitionRetry'
 import { RELATION_LABELS } from '@/lib/groupNames'
@@ -63,7 +62,7 @@ export default function Management({
   active?: boolean
   locateRequest?: WordJump
 }) {
-  const { state, getCurrentState, managementTransaction, librarySignal } = useLibrary()
+  const { state, getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
   const guideTask = practice?.id
   const board = practice?.screen === 'board' ? practice : undefined
   const [choosing, setChoosing] = useState(false)
@@ -238,7 +237,7 @@ export default function Management({
     onDetach(ref, wordId) {
       try {
         const word = getCurrentState().words[wordId]
-        const { undo } = managementTransaction((draft) => removeGroupMember(draft, ref, wordId))
+        const { undo } = removeGroupMember(ref, wordId)
         setFilters((current) => changeFilters(current, 'isolated', 'reveal'))
         notifyUndo(`已将「${word.text}」移出本组`, undo)
       } catch (error) {
@@ -261,9 +260,7 @@ export default function Management({
       }
       try {
         if (getCurrentState() !== snapshot) throw new Error('词库已变化，请重新拖放')
-        const { value: result, undo } = managementTransaction((draft) =>
-          mergeGroups(draft, source, target, kind),
-        )
+        const { value: result, undo } = mergeGroups(source, target, kind)
         setFilters((current) => changeFilters(current, kind, 'reveal'))
         revealGroup(result)
         notifyUndo(
@@ -286,7 +283,7 @@ export default function Management({
       board.report(false, wrongDrop(board, kind))
       return
     }
-    managementTransaction((draft) => mergeGroups(draft, source, target, kind))
+    mergeGroups(source, target, kind)
     setChoosing(false)
     board.report(true, board.success)
   }

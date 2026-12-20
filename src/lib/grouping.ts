@@ -2,7 +2,7 @@ import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, Syno
 import { RELATION_KINDS } from '../types'
 import { RELATION_LABELS, storedGroupName, userNotes } from './groupNames'
 import { prepareSpelling, shapeScore } from './similarity'
-import { readRelation, relationTable, repairRelations, sameGroup, type RelationTarget } from './relations'
+import { readRelation, relationTable, sameGroup, type RelationTarget } from './relations'
 
 export function dropKindAt(position: number, active: GroupKind | null): GroupKind {
   // Use the settled widths. An active zone keeps a wider hit area as the
@@ -14,7 +14,7 @@ export function dropKindAt(position: number, active: GroupKind | null): GroupKin
 
 type Group = WordGroup | SynonymSet
 const uid=()=>crypto.randomUUID()
-const draftRepair = { newSingletonId: uid }
+
 function requireGroup(state: LibraryState, ref: GroupRef): Group
 function requireGroup(state: LibrarySnapshot, ref: GroupRef): NonNullable<ReturnType<typeof readRelation>>
 function requireGroup(state: LibrarySnapshot, ref: GroupRef) {
@@ -119,7 +119,7 @@ export function planDrop(state: LibrarySnapshot, source: DragItem, target: Group
   return {allowed: true, action, wordIds, keepId, consumed, movedFrom, preview}
 }
 
-/** Use the same validation for preview and for the transaction that commits the selected type. */
+/** Recheck the preview against the private draft. The transaction reconciles memberships once. */
 export function mergeGroups(state: LibraryState, source: DragItem, target: GroupRef, kind: GroupKind): GroupRef {
   const plan = planDrop(state, source, target, kind)
   if (!plan.allowed) throw new Error(plan.preview)
@@ -139,7 +139,6 @@ export function mergeGroups(state: LibraryState, source: DragItem, target: Group
     nameSource: inherited && 'nameSource' in inherited ? inherited.nameSource : undefined,
     createdAt: inherited?.createdAt,
   })
-  repairRelations(state, draftRepair)
   return {kind, id}
 }
 
@@ -173,6 +172,7 @@ interface GroupInput {
   nameSource?: 'auto' | 'manual'
 }
 
+/** Write the edited relation. Only the transaction reconciles final memberships. */
 export function saveGroup(state: LibraryState, ref: RelationTarget, input: GroupInput): GroupRef {
   const ids = [...new Set(input.wordIds)]
   if (ids.some(id => !state.words[id])) throw new Error('有单词已被删除，请重新选择')
@@ -191,6 +191,5 @@ export function saveGroup(state: LibraryState, ref: RelationTarget, input: Group
     notes: input.notes,
     nameSource: input.nameSource ?? (input.name.trim() ? 'manual' : 'auto'),
   })
-  repairRelations(state, draftRepair)
   return { kind, id }
 }

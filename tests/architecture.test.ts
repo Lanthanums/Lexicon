@@ -205,3 +205,22 @@ test('only the startup profilers can write production console logs', async () =>
     assert.equal(report.messages.some(message => message.ruleId === 'no-console'), !allowed, filePath)
   }
 })
+
+test('only library transactions and decoders can repair all memberships', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  for (const [filePath, source, mayRepair] of [
+    ['src/lib/state.ts', './relations', true],
+    ['src/lib/libraryEdits.ts', './relations', true],
+    ['src/lib/grouping.ts', './relations', false],
+    ['src/sections/Management.tsx', '@/lib/relations', false],
+    ['src/store/librarySession.ts', '../lib/relations', false],
+  ] as const) {
+    const [report] = await lint.lintText(
+      `import { repairRelations as fix } from '${source}'
+import { readRelation } from '${source}'`,
+      { filePath },
+    )
+    const blocked = report.messages.filter(m => m.ruleId === 'no-restricted-imports').map(m => m.line)
+    assert.deepEqual(blocked, mayRepair ? [] : [1], filePath)
+  }
+})

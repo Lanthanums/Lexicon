@@ -33,7 +33,7 @@ test('undo restores deleted relations and preserves unrelated later additions; r
 
 test('conflicting deletion undo can recover the word independently without replacing later relationships',()=>{
  const before=fixture();before.stats.a={level:3,correct:8,wrong:1}
- const {after, undo}=editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), 'a')
+ const {after, undo}=editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), { recoverWordId: 'a' })
  const current=structuredClone(after)
  current.groups.g.wordIds=['b','c'];delete current.groups.c;current.words.c.groupId='g';current.synonymSets={}
  const {state:recovered, recovered:independent}=undo(current)
@@ -46,7 +46,7 @@ test('conflicting deletion undo can recover the word independently without repla
 test('undo cannot resurrect a deleted word after its spelling was added again', () => {
   const before = fixture()
   const deletion = (fallback?: string) =>
-    editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), fallback)
+    editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), { recoverWordId: fallback })
   const exact = deletion()
   const current = structuredClone(exact.after)
   current.words.new = { ...before.words.a, id: 'new', text: 'ＣＡＬＭ', groupId: 'new' }
@@ -85,7 +85,7 @@ test('edit publishes only validated drafts and recovers a deletion around later 
   before.stats.a = { level: 3, correct: 8, wrong: 1 }
   assert.throws(() => editLibrary(before, draft => { draft.words.a.text = '' }), /单词/)
   assert.equal(before.words.a.text, 'calm')
-  const deletion = editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), 'a')
+  const deletion = editLibrary(before, draft => deleteManagedItem(draft, 'word', 'a'), { recoverWordId: 'a' })
   assert.equal(deletion.after.stats.a, undefined)
   assert.equal(deletion.after.relationArchive?.[0].notes, '原始笔记')
   const undo = deletion.undo(deletion.after)

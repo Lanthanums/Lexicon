@@ -15,11 +15,18 @@ import { normalizeState, validateLibraryTables } from './state'
 export type DraftEdit<T> = (draft: LibraryState) => T & (T extends PromiseLike<unknown> ? never : unknown)
 export type ManagedKind = GroupKind | 'word'
 
+interface EditOptions {
+  recoverWordId?: string
+  newSingletonId?: () => string
+}
+
 /** Validate a private draft before publishing it. Undo is relative to the latest library. */
-export function editLibrary<T>(before: LibrarySnapshot, edit: DraftEdit<T>, recoverWordId?: string) {
+export function editLibrary<T>(
+  before: LibrarySnapshot, edit: DraftEdit<T>, { recoverWordId, newSingletonId }: EditOptions = {},
+) {
   const draft = copyLibrary(before)
   const value = edit(draft)
-  repairRelations(draft)
+  repairRelations(draft, { newSingletonId })
   archiveDissolvedRelations(before, draft)
   const after = validateLibraryTables(draft)
 

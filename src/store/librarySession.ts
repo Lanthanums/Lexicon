@@ -1,10 +1,12 @@
 import { changeProviders, type DictionaryChange } from '@/lib/dictionaryProviders'
+import { mergeGroups, removeGroupMember } from '@/lib/grouping'
+import { saveManagementEdits, type EditorDraft } from '@/lib/managementEdits'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
 import { applyClusters, deleteManagedItem, editLibrary, type ClusterPreview, type DraftEdit, type ManagedKind } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
 import { decodeLibrary } from '@/lib/state'
-import type { LibrarySnapshot, LibraryState, Settings } from '@/types'
+import type { DragItem, GroupKind, GroupRef, LibrarySnapshot, LibraryState, Settings } from '@/types'
 
 export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
 export type LibraryImportResult =
@@ -105,6 +107,12 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     return { value: edit.value, undo }
   }
 
+  // Manual group changes give displaced words fresh singleton IDs. Removal and recovery
+  // retain their historical deterministic IDs, including collision handling.
+  function editGroup<T>(update: DraftEdit<T>) {
+    return commitEdit(editLibrary(current, update, { newSingletonId: () => crypto.randomUUID() }))
+  }
+
   function changeSettings(patch: Partial<LibrarySnapshot['settings']>) {
     publish({ ...current, settings: { ...current.settings, ...patch } })
   }
@@ -178,9 +186,18 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     managementTransaction<T>(update: DraftEdit<T>) {
       return commitEdit(editLibrary(current, update))
     },
+    mergeGroups(source: DragItem, target: GroupRef, kind: GroupKind) {
+      return editGroup(draft => mergeGroups(draft, source, target, kind))
+    },
+    saveDraft(changes: EditorDraft) {
+      return editGroup(draft => saveManagementEdits(draft, changes))
+    },
+    removeGroupMember(ref: GroupRef, wordId: string) {
+      return commitEdit(editLibrary(current, draft => removeGroupMember(draft, ref, wordId)))
+    },
     deleteManaged(kind: ManagedKind, id: string) {
       return commitEdit(editLibrary(current, draft => deleteManagedItem(draft, kind, id),
-        kind === 'word' ? id : undefined)).undo
+        { recoverWordId: kind === 'word' ? id : undefined })).undo
     },
     recluster(preview: ClusterPreview) {
       return commitEdit(applyClusters(current, preview)).undo

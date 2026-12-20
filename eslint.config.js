@@ -62,6 +62,17 @@ export default defineConfig([
     files: ['src/{lib,types}/**/*.{ts,tsx,mts,cts}', 'src/store/librarySession.ts'],
     rules: restrictGlobals([...effects, 'window', 'document', 'navigator', 'self']),
   },
+  {
+    files: ['src/**/*.{ts,tsx,mts,cts}'],
+    ignores: ['src/lib/state.ts', 'src/lib/libraryEdits.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{
+        regex: '(^|/)relations([.]ts)?$',
+        importNames: ['repairRelations'],
+        message: 'Only decoding and library transactions may reconcile the whole library.',
+      }] }],
+    },
+  },
   ...platformOwners.map(([file, allowed]) => ({
     files: [file],
     rules: restrictGlobals(effects.filter(name => name !== allowed)),

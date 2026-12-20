@@ -2,12 +2,14 @@ import type { LibrarySnapshot, WordSnapshot } from '../types/index'
 import { prepareSpelling, shapeScore } from './similarity'
 import { normalizeLemma, WORDNET_LABEL, type SynonymSense } from './wordnet'
 
+type KnownTerms = { readonly has: (term: string) => boolean }
+
 export interface EntryEvidence {
   lookup(word: string): Promise<readonly SynonymSense[]>
-  verify(word: string, signal?: AbortSignal): Promise<ReadonlySet<string>>
+  verify(word: string, signal?: AbortSignal): Promise<KnownTerms>
 }
 
-function matchingTerms(sense: SynonymSense, lemma: string, known: { has(term: string): boolean }) {
+function matchingTerms(sense: SynonymSense, lemma: string, known: KnownTerms) {
   return sense.terms.filter(term => term !== lemma && known.has(term))
 }
 

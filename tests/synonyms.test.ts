@@ -89,7 +89,12 @@ test('a batch verifier shares requests per lemma and fails fast after the servic
   }) as typeof fetch)
   const [first, second] = await Promise.all([ok.verify('Serene'), ok.verify('serene')])
   assert.equal(first, second)
-  await ok.verify('serene')
+  assert.equal(first.has('calm'), true)
+  assert.equal('add' in first, false)
+  assert.equal('delete' in first, false)
+  assert.equal('clear' in first, false)
+  assert.equal(Reflect.set(first, 'has', () => true), false)
+  assert.equal((await ok.verify('serene')).has('unverified'), false)
   assert.deepEqual(calls, ['serene'])
 
   let requests = 0

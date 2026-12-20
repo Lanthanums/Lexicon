@@ -78,8 +78,23 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
  * once, the remaining words fail fast instead of each waiting for a timeout.
  */
 export function createEntryEvidence(key: string, batch: AbortSignal, request?: typeof fetch): EntryEvidence {
-  const results = new Map<string, Promise<Set<string>>>()
+  const results = new Map<string, ReturnType<EntryEvidence['verify']>>()
   let failure: Error | undefined
+
+  async function requestTerms(lemma: string) {
+    if (failure) throw failure
+    try {
+      const terms = await verifySynonyms(lemma, key, batch, request)
+      // Freezing a Set leaves its entries mutable. Keep it private to this response.
+      return Object.freeze({ has: (term: string) => terms.has(term) })
+    } catch (error) {
+      if (batch.aborted) throw error
+      failure ??= error instanceof Error && !/^(AbortError|TimeoutError)$/.test(error.name)
+        ? error : new Error('联网校验超时，本批其余单词已跳过校验。')
+      throw failure
+    }
+  }
+
   return {
     async lookup(word) {
       // The shard is shared by the whole page. Only cancel this batch's wait.
@@ -93,11 +108,7 @@ export function createEntryEvidence(key: string, batch: AbortSignal, request?: t
       const lemma = normalizeLemma(word)
       let pending = results.get(lemma)
       if (!pending) {
-        pending = failure ? Promise.reject(failure) : verifySynonyms(lemma, key, batch, request).catch(error => {
-          if (!batch.aborted) failure ??= error instanceof Error && !/^(AbortError|TimeoutError)$/.test(error.name)
-            ? error : new Error('联网校验超时，本批其余单词已跳过校验。')
-          throw failure ?? error
-        })
+        pending = requestTerms(lemma)
         results.set(lemma, pending)
       }
       return waitFor(pending, active)

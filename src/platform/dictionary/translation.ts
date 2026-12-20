@@ -1,4 +1,5 @@
 import type { DictProviderConfig, LookupResult, WordMeaning } from '@/types'
+import { plainDefinition } from '../../lib/definitionQuality'
 import { md5 } from 'js-md5'
 import { fetchLexical } from '../lexicalTransport'
 
@@ -31,13 +32,7 @@ export async function baiduLookup(
     trans_result?: Array<{ src: string; dst: string }>
     error_code?: string
   }
-  const dst = data.trans_result?.[0]?.dst?.trim()
-  if (!dst) return null
-  return {
-    text: word,
-    gloss: dst,
-    meanings: [{ pos: '', en: '', zh: dst }],
-  }
+  return plainDefinition(word, data.trans_result?.[0]?.dst)
 }
 
 /* ---------- provider: youdao zhiyun (registered) ---------- */
@@ -66,7 +61,6 @@ export async function youdaoCloudLookup(
     basic?: { phonetic?: string; explains?: string[] }
   }
   if (data.errorCode !== '0' || !data.translation?.[0]) return null
-  const gloss = data.translation[0].trim()
   const meanings: WordMeaning[] = (data.basic?.explains ?? [])
     .slice(0, 4)
     .map((e) => {
@@ -75,11 +69,12 @@ export async function youdaoCloudLookup(
         ? { pos: m[1], en: '', zh: m[2].trim() }
         : { pos: '', en: '', zh: e.trim() }
     })
-  if (meanings.length === 0) meanings.push({ pos: '', en: '', zh: gloss })
+  const definition = plainDefinition(word, data.translation[0])
+  if (!definition) return null
   return {
     text: word,
     phonetic: data.basic?.phonetic ? `/${data.basic.phonetic}/` : undefined,
-    gloss,
-    meanings,
+    gloss: definition.gloss,
+    meanings: meanings.length ? meanings : definition.meanings,
   }
 }

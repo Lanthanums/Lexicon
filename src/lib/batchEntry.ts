@@ -1,4 +1,5 @@
 import type { LibrarySnapshot, LibraryState } from '../types'
+import { plainDefinition } from './definitionQuality'
 import { memberWords } from './relations'
 import { copyLibrary } from './libraryDefaults'
 import { coreGloss, firstCoreGloss, groupTitle, titleWithoutKind } from './groupNames'
@@ -151,8 +152,8 @@ export type EntryResult = ReturnType<typeof entryResult>
 function applyGlosses(items: EntryBatch['items'], answer?: EntryReviewAnswer) {
   if (answer?.kind !== 'gloss') return false
   for (const item of items) {
-    const gloss = answer.values[item.id]?.trim()
-    if (gloss) item.input = { text: item.text, gloss, meanings: [{ pos: '', en: '', zh: gloss }], source: 'manual' }
+    const definition = plainDefinition(item.text, answer.values[item.id])
+    if (definition) item.input = { ...definition, source: 'manual' }
   }
   return true
 }

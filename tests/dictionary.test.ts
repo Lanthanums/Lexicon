@@ -165,6 +165,87 @@ test('emits one progress event before querying the backup for an incorrect Youda
   await assert.rejects(lookupWord('fallbackfixture', undefined, () => events.push('notice')), WordNotFoundError)
   assert.deepEqual(events, ['youdao', 'notice', 'backup'])
 })
+const baidu = { id: 'baidu', label: 'Baidu', appId: '10001', apiKey: 'fixture-only', enabled: true }
+const cloud = { ...baidu, id: 'youdao-cloud', label: 'Youdao Cloud', appId: 'abc+xyz' }
+
+test('configured translators forward signed requests and preserve the response fields', async t => {
+  const salt = '00000000-0000-4000-8000-000000000012'
+  t.mock.method(Date, 'now', () => 1_700_000_000_123)
+  t.mock.method(crypto, 'randomUUID', () => salt)
+  const requests: URL[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const forwarded = new URL(input, 'https://lexicon.invalid')
+    assert.equal(forwarded.pathname, '/fwd')
+    const url = new URL(forwarded.searchParams.get('url')!)
+    requests.push(url)
+    if (url.hostname === 'fanyi-api.baidu.com') {
+      return Response.json({ trans_result: [{ src: 'field note', dst: ' 现场笔记 ' }, { dst: 'ignored' }] })
+    }
+    return Response.json({
+      errorCode: '0', translation: [' 极为详尽 '],
+      basic: { phonetic: 'ipa', explains: ['adj. 详细的', '详尽', 'v. 展开', 'abbr. 缩写', 'ignored'] },
+    })
+  })
+  assert.deepEqual(await dictionary([baidu]).lookupWord(' Field Note '), {
+    text: 'field note', gloss: '现场笔记', meanings: [{ pos: '', en: '', zh: '现场笔记' }],
+  })
+  const phrase = 'extraordinarily elaborate'
+  const entry = await dictionary([cloud]).lookupWord(phrase)
+  assert.deepEqual(entry, {
+    text: phrase, gloss: '极为详尽', phonetic: '/ipa/',
+    meanings: [
+      { pos: 'adj.', en: '', zh: '详细的' }, { pos: '', en: '', zh: '详尽' },
+      { pos: 'v.', en: '', zh: '展开' }, { pos: 'abbr.', en: '', zh: '缩写' },
+    ],
+  })
+  // Fixed synthetic credentials and time make the wire contract independent of the adapters.
+  assert.deepEqual(requests.map(url => [url.origin + url.pathname, Object.fromEntries(url.searchParams)]), [
+    ['https://fanyi-api.baidu.com/api/trans/vip/translate', {
+      q: 'field note', from: 'en', to: 'zh', appid: '10001', salt: '1700000000123',
+      sign: '922d8bf112c9fbb777df0a988c4a483f',
+    }],
+    ['https://openapi.youdao.com/api', {
+      q: phrase, from: 'en', to: 'zh-CHS', appKey: 'abc+xyz', salt,
+      sign: '48f1b8273a94c8958a49dda24ee3c1dbdedc2389082994704d41f7c7e9687178',
+      signType: 'v3', curtime: '1700000000',
+    }],
+  ])
+})
+
+test('missing credentials never send a request and blank translations advance to the next service', async t => {
+  const calls = t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const url = new URL(input, 'https://lexicon.invalid').searchParams.get('url')!
+    if (url.startsWith('https://openapi.youdao.com/')) return Response.json({ errorCode: '0', translation: [' '] })
+    if (url.startsWith('https://fanyi-api.baidu.com/')) return Response.json({ trans_result: [{ dst: ' ' }] })
+    return new Response(' 现场笔记 ')
+  })
+  const custom = { id: 'custom-test', label: 'Test', enabled: true, endpoint: 'https://example.invalid/{word}' }
+  const { lookupWord } = dictionary([{ ...cloud, appId: '' }, { ...baidu, apiKey: '' }, baidu, cloud, custom])
+  assert.deepEqual(await lookupWord('field note'), {
+    text: 'field note', gloss: '现场笔记', meanings: [{ pos: '', en: '', zh: '现场笔记' }],
+  })
+  assert.equal(calls.mock.callCount(), 3)
+})
+
+test('a translation without separate senses still has a single untyped meaning', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ errorCode: '0', translation: [' 笔记 '] }))
+  const result = await dictionary([cloud]).lookupWord('note')
+  assert.equal(result.gloss, '笔记')
+  assert.deepEqual(result.meanings, [{ pos: '', en: '', zh: '笔记' }])
+})
+
+test('custom providers fall back to the first translation when the configured string is blank', async t => {
+  const provider = {
+    id: 'custom-test', label: 'Test', enabled: true,
+    endpoint: 'https://example.invalid/{word}', glossPath: 'data.phrase',
+  }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    data: { phrase: '  ' }, translation: [' 笔记 ', 'ignored'], dst: 'ignored',
+  }))
+  const result = await dictionary([provider]).lookupWord('note')
+  assert.deepEqual(result, { text: 'note', gloss: '笔记', meanings: [{ pos: '', en: '', zh: '笔记' }] })
+})
+
 test('configured custom providers receive the same encoded fields and nested gloss contract', async t => {
   const request = t.mock.method(globalThis, 'fetch', async (input: string) => {
     const forwarded = new URL(input, 'https://lexicon.invalid')

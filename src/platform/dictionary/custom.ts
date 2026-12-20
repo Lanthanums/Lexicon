@@ -1,4 +1,5 @@
 import type { DictProviderConfig, LookupResult } from '@/types'
+import { plainDefinition } from '../../lib/definitionQuality'
 import { fetchLexical } from '../lexicalTransport'
 
 function getPath(obj: unknown, path: string): unknown {
@@ -8,6 +9,18 @@ function getPath(obj: unknown, path: string): unknown {
     cur = (cur as Record<string, unknown>)[key]
   }
   return cur
+}
+
+function customGloss(data: unknown, path?: string) {
+  if (path) {
+    const selected = getPath(data, path)
+    if (typeof selected === 'string' && selected.trim()) return selected
+  }
+  for (const field of ['translation', 'dst', 'data.translation', 'result', 'text']) {
+    const value = getPath(data, field)
+    if (typeof value === 'string' && value.trim()) return value
+    if (Array.isArray(value) && typeof value[0] === 'string') return value[0]
+  }
 }
 
 export async function customLookup(
@@ -23,40 +36,6 @@ export async function customLookup(
   const res = await fetchLexical(url, { route: 'forward', signal })
   if (!res.ok) return null
   const ct = res.headers.get('content-type') ?? ''
-  let gloss = ''
-  if (ct.includes('json')) {
-    const data = (await res.json()) as unknown
-    if (cfg.glossPath) {
-      const v = getPath(data, cfg.glossPath)
-      if (typeof v === 'string') gloss = v.trim()
-    }
-    if (!gloss) {
-      // try a few common shapes before giving up
-      for (const p of [
-        'translation',
-        'dst',
-        'data.translation',
-        'result',
-        'text',
-      ]) {
-        const v = getPath(data, p)
-        if (typeof v === 'string' && v.trim()) {
-          gloss = v.trim()
-          break
-        }
-        if (Array.isArray(v) && typeof v[0] === 'string') {
-          gloss = v[0].trim()
-          break
-        }
-      }
-    }
-  } else {
-    gloss = (await res.text()).trim()
-  }
-  if (!gloss) return null
-  return {
-    text: word,
-    gloss,
-    meanings: [{ pos: '', en: '', zh: gloss }],
-  }
+  const gloss = ct.includes('json') ? customGloss(await res.json(), cfg.glossPath) : await res.text()
+  return plainDefinition(word, gloss)
 }

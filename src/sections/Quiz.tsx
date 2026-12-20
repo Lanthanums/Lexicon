@@ -28,29 +28,16 @@ interface Round {
   history: RoundHistory
 }
 
-function ScopeSelect({ active, choices, value, onChange }: {
-  active: boolean
-  choices: { value: string; label: string }[]
-  value: string
-  onChange: (value: string) => void
-}) {
+function useScopeMenu(
+  pool: ReturnType<typeof quizPool> | undefined, mode: QuizMode, scope: string, visible: boolean,
+) {
   // Radix mounts closed items for typeahead. Prepare the rest on keyboard focus or pointer open.
   const [ready, setReady] = useState(false)
-  if (!active && ready) setReady(false)
-  const prepare = () => setReady(true)
-  const items = ready ? choices : choices.filter(item => item.value === value)
-  return (
-    <Select value={value} onValueChange={onChange} onOpenChange={prepare}>
-      <SelectTrigger id="quiz-scope" className="w-full min-w-0" onFocus={prepare}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map(item => (
-          <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
+  if (!visible && ready) setReady(false)
+  const value = ready ? undefined : scope
+  const items = useMemo(() => pool?.scopeChoices(mode, value) ?? [], [pool, mode, value])
+  const available = useMemo(() => pool?.available(mode, scope) ?? 0, [pool, mode, scope])
+  return { items, available, prepare: () => setReady(true) }
 }
 
 export default function Quiz({ active, autoStart }: { active: boolean; autoStart: boolean }) {
@@ -65,22 +52,17 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
   const [round, setRound] = useState<Round | null>(null)
   const results = useMemo(() => scoreRound(round?.answers ?? []), [round?.answers])
   const running = !!round && round.answers.length < round.questions.length
-  const scopes = useMemo(() => running ? [] : pool.scopeChoices(mode), [pool, mode, running])
-  const availableCount = useMemo(() => pool.available(mode, scope), [pool, mode, scope])
+  const menu = useScopeMenu(running ? undefined : pool, mode, scope, active && !round)
 
   function setScope(value: string) {
     selectScope({ scope: value, owner: librarySignal })
-  }
-
-  function hasScope(value: string) {
-    return value === 'all' || scopes.some(item => item.value === value)
   }
 
   if (owner !== librarySignal) {
     setScope('all')
     setRound(null)
     setNotice(round ? '词库已更换，请重新开始抽查。' : '')
-  } else if (!running && !hasScope(scope)) {
+  } else if (!running && !menu.items.some(item => item.value === scope)) {
     setScope('all')
   }
 
@@ -101,7 +83,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
 
   function startRound(config: RoundConfig, history?: RoundHistory) {
     // A continuation promises the original scope. Never broaden it after a group disappears.
-    if (history && !hasScope(config.scope)) {
+    if (history && !pool.scopeChoices(config.mode, config.scope).length) {
       setNotice('本轮的抽查范围已失效。可以重练错题，或返回设置重新选择。')
       return
     }
@@ -120,7 +102,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
   }
 
   function start() {
-    if (availableCount === 0) {
+    if (menu.available === 0) {
       setNotice(
         mode === 'synonym'
           ? '当前范围没有可考察的近义组。请先在「录入与管理词汇」中创建至少两个成员的近义组。'
@@ -148,7 +130,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
 
   if (!round) {
     const synonymMode = mode === 'synonym'
-    const none = availableCount === 0
+    const none = menu.available === 0
     const countSuffix = synonymMode ? '组' : '题'
     return (
       <div className="space-y-6">
@@ -187,7 +169,16 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)] gap-3 sm:gap-4">
                 <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-scope">范围</Label>
-                  <ScopeSelect active={active} value={scope} onChange={setScope} choices={scopes} />
+                  <Select value={scope} onValueChange={setScope} onOpenChange={menu.prepare}>
+                    <SelectTrigger id="quiz-scope" className="w-full min-w-0" onFocus={menu.prepare}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {menu.items.map(item => (
+                        <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid min-w-0 gap-3">
                   <Label htmlFor="quiz-count">题量</Label>
@@ -200,7 +191,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
                       <SelectItem value="10">10 {countSuffix}</SelectItem>
                       <SelectItem value="20">20 {countSuffix}</SelectItem>
                       <SelectItem value="all">
-                        全部（{availableCount} {countSuffix}）
+                        全部（{menu.available} {countSuffix}）
                       </SelectItem>
                     </SelectContent>
                   </Select>

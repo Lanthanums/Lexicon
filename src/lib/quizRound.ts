@@ -191,17 +191,38 @@ export interface RoundHistory {
   sets: string[]
 }
 
+/** An omitted value requests the complete menu. A missing or mismatched ID selects nothing. */
+function scopeRows<T>(rows: Readonly<Record<string, T>>, prefix: string, value?: string) {
+  if (value === undefined) return Object.values(rows)
+  if (!value.startsWith(prefix)) return []
+  const id = value.slice(prefix.length)
+  return Object.hasOwn(rows, id) ? [rows[id]] : []
+}
+
 /** Counts, draws and retries share the same word and membership index. Each draw receives live review data. */
 export function quizPool(state: RelationData) {
-  const allWords = Object.values(state.words)
-  const synonymGroups = Object.values(state.synonymSets)
-    .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
-    .sort((a, b) => b.createdAt - a.createdAt)
+  type SynonymGroup = RelationData['synonymSets'][string]
+  let words: WordSnapshot[] | undefined
+  let synonyms: SynonymGroup[] | undefined
+  const allWords = () => words ??= Object.values(state.words)
+
+  function selectable(set: SynonymGroup) {
+    let found = 0
+    for (const id of set.wordIds) {
+      if (state.words[id] && ++found === 2) return true
+    }
+    return false
+  }
+
+  function synonymGroups(value?: string) {
+    if (value !== undefined) return scopeRows(state.synonymSets, SCOPE.synonym, value).filter(selectable)
+    return synonyms ??= Object.values(state.synonymSets).filter(selectable).sort((a, b) => b.createdAt - a.createdAt)
+  }
 
   let planChoice: ReturnType<typeof indexChoices> | undefined
   function wordQuestion(word: WordSnapshot, mode: WordQuestion['mode']): WordQuestion {
     if (mode !== 'spell') {
-      planChoice ??= indexChoices(allWords)
+      planChoice ??= indexChoices(allWords())
       const choice = planChoice(word, mode)
       if (choice) return choice
     }
@@ -213,42 +234,47 @@ export function quizPool(state: RelationData) {
     }
   }
 
-  // Derive labels only when showing setup. Running rounds need no list of every selectable group.
-  function scopeChoices(mode: QuizMode) {
-    if (mode === 'synonym') {
-      return [
-        { value: 'all', label: `全部近义组（${synonymGroups.length}）` },
-        ...synonymGroups.map(set => {
-          const words = memberWords(state.words, set.wordIds)
-          const title = groupTitle('synonym', set, words)
-          return { value: SCOPE.synonym + set.id, label: `${title}（${words.length} 词）` }
-        }),
-      ]
+  // A closed menu and a continuation both need only the original selection.
+  function scopeChoices(mode: QuizMode, value?: string) {
+    const choices: { value: string; label: string }[] = []
+    if (value === undefined || value === 'all') {
+      const label = mode === 'synonym' ? `全部近义组（${synonymGroups().length}）` : `全部单词（${allWords().length}）`
+      choices.push({ value: 'all', label })
+      if (value === 'all') return choices
     }
-    const shapes = Object.values(state.groups)
+    if (mode === 'synonym') {
+      for (const set of synonymGroups(value)) {
+        const members = memberWords(state.words, set.wordIds)
+        const title = groupTitle('synonym', set, members)
+        choices.push({ value: SCOPE.synonym + set.id, label: `${title}（${members.length} 词）` })
+      }
+      return choices
+    }
+    const shapes = scopeRows(state.groups, SCOPE.shape, value)
       .filter(group => group.kind !== 'single' && group.wordIds.length > 1)
       .sort((a, b) => b.wordIds.length - a.wordIds.length)
-      .map(group => {
-        const words = memberWords(state.words, group.wordIds)
-        return { value: SCOPE.shape + group.id, label: `${memberPreview(words)}（${words.length}）` }
-      })
-    const custom = Object.values(state.customSets ?? {}).map(group => ({
-      value: SCOPE.custom + group.id,
-      label: `${groupTitle('custom', group, memberWords(state.words, group.wordIds))}（${group.wordIds.length}）`,
-    }))
-    return [{ value: 'all', label: `全部单词（${allWords.length}）` }, ...shapes, ...custom]
+    for (const group of shapes) {
+      const members = memberWords(state.words, group.wordIds)
+      choices.push({ value: SCOPE.shape + group.id, label: `${memberPreview(members)}（${members.length}）` })
+    }
+    for (const group of scopeRows(state.customSets ?? {}, SCOPE.custom, value)) {
+      const title = groupTitle('custom', group, memberWords(state.words, group.wordIds))
+      choices.push({ value: SCOPE.custom + group.id, label: `${title}（${group.wordIds.length}）` })
+    }
+    return choices
   }
 
   function wordsInScope(scope: string) {
     if (scope.startsWith(SCOPE.custom)) {
-      return memberWords(state.words, state.customSets?.[scope.slice(SCOPE.custom.length)]?.wordIds ?? [])
+      const [group] = scopeRows(state.customSets ?? {}, SCOPE.custom, scope)
+      return memberWords(state.words, group?.wordIds ?? [])
     }
-    const group = scope.startsWith(SCOPE.shape) && state.groups[scope.slice(SCOPE.shape.length)]
-    return group ? memberWords(state.words, group.wordIds) : allWords
+    const [group] = scopeRows(state.groups, SCOPE.shape, scope)
+    return group ? memberWords(state.words, group.wordIds) : allWords()
   }
 
   function setsInScope(scope: string) {
-    return scope.startsWith(SCOPE.synonym) ? synonymGroups.filter(set => set.id === scope.slice(SCOPE.synonym.length)) : synonymGroups
+    return synonymGroups(scope.startsWith(SCOPE.synonym) ? scope : undefined)
   }
 
   function available(mode: QuizMode, scope: string) {

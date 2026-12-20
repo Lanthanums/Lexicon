@@ -187,6 +187,38 @@ test('only valid groups are selectable and each quiz scope counts the same items
   assert.deepEqual(updated.scopeChoices('synonym').map(item => item.value), ['all'])
 })
 
+test('a closed scope resolves the same option without reading other groups or expanding a missing ID', () => {
+  const state = fixture()
+  const pool = quizPool(state)
+  const ids = ['all', 'group:g', 'custom:x', 'set:s', 'group:missing', 'custom:missing', 'set:missing',
+    'group:constructor', 'custom:toString', 'set:__proto__', 'unknown']
+  for (const mode of ['mixed', 'synonym'] as const) {
+    const choices = pool.scopeChoices(mode)
+    for (const value of ids) {
+      assert.deepEqual(pool.scopeChoices(mode, value), choices.filter(item => item.value === value))
+    }
+  }
+
+  const single = { ...state.groups.g, kind: 'single' as const, id: 'single' }
+  state.groups.single = single
+  state.synonymSets.s.wordIds = ['gone', 'b']
+  const updated = quizPool(state)
+  assert.deepEqual(updated.scopeChoices('spell', 'group:single'), [])
+  assert.deepEqual(updated.scopeChoices('synonym', 'set:s'), [])
+
+  const unused = () => { throw new Error('unrelated table was read') }
+  const local = quizPool({
+    ...state,
+    groups: new Proxy(state.groups, { ownKeys: unused }),
+    customSets: new Proxy(state.customSets!, { ownKeys: unused }),
+    synonymSets: new Proxy(state.synonymSets, { ownKeys: unused }),
+    words: new Proxy(state.words, { ownKeys: unused }),
+  })
+  assert.equal(local.scopeChoices('spell', 'group:g')[0].label, 'a / b / c …（5）')
+  assert.equal(local.available('spell', 'custom:x'), 2)
+  assert.equal(local.available('synonym', 'set:s'), 0)
+})
+
 test('choice phonetics, spelling hints and group prompts use their own data', () => {
   const state = fixture()
   for (const word of Object.values(state.words)) word.phonetic = '/test/'

@@ -21,10 +21,11 @@ interface DropHover extends DropPreview {
 interface DragOptions {
   previewDrop: ManagementView['previewDrop']
   active: boolean
-  surface: RefObject<HTMLDivElement | null>
-  startPractice?: (item: DragItem) => boolean
+  scrollSurface?: RefObject<HTMLDivElement | null>
+  draggable?: (item: DragItem) => boolean
+  canStart?: (item: DragItem) => boolean
   onDrop: (item: DragItem, hover: DropHover | null) => void
-  onDetach: (ref: GroupRef, wordId: string) => void
+  onDetach?: (ref: GroupRef, wordId: string) => void
 }
 
 function targetOf(element: HTMLElement): GroupRef {
@@ -41,14 +42,15 @@ function edgeSpeed(y: number, height: number) {
 }
 
 /** Native card and list gestures share hit testing, feedback and one document listener lifetime. */
-export function useManagementDrag({ previewDrop, active, surface, startPractice, onDrop, onDetach }: DragOptions) {
+export function useManagementDrag({
+  previewDrop, active, scrollSurface, draggable, canStart, onDrop, onDetach,
+}: DragOptions) {
   const { librarySignal, state } = useLibrary()
   const [source, setSource] = useState<{ item: DragItem; owner: AbortSignal } | null>(null)
   const [hover, setHover] = useState<DropHover | null>(null)
   const hint = useRef<HTMLDivElement>(null)
-  const practice = !!startPractice
   const drag = source?.item
-  const canDetach = !!drag?.wordId && drag.ref.kind !== 'isolated'
+  const canDetach = !!onDetach && !!drag?.wordId && drag.ref.kind !== 'isolated'
 
   const end = useCallback(() => {
     setSource(null)
@@ -58,11 +60,13 @@ export function useManagementDrag({ previewDrop, active, surface, startPractice,
   if (source && (!active || source.owner !== librarySignal)) end()
 
   function dragProps(item: DragItem) {
+    const enabled = draggable?.(item) ?? true
     return {
+      draggable: enabled,
       onDragStart(event: DragEvent) {
         event.stopPropagation()
-        if (!active || librarySignal.aborted || (event.target as Element).closest('button,input,textarea,select') ||
-            (startPractice && !startPractice(item))) {
+        if (!enabled || !active || librarySignal.aborted || (event.target as Element).closest('button,input,textarea,select') ||
+            (canStart && !canStart(item))) {
           event.preventDefault()
           return
         }
@@ -123,7 +127,7 @@ export function useManagementDrag({ previewDrop, active, surface, startPractice,
   }
 
   const retarget = useEffectEvent((element: HTMLElement, x: number) => selectZone(targetOf(element), element, x))
-  const detach = useEffectEvent(onDetach)
+  const detach = useEffectEvent((ref: GroupRef, id: string) => onDetach?.(ref, id))
 
   useLayoutEffect(() => {
     if (!source) return
@@ -156,10 +160,10 @@ export function useManagementDrag({ previewDrop, active, surface, startPractice,
     }
 
     function speed() {
-      if (practice || !pointer) return 0
+      if (!scrollSurface || !pointer) return 0
       const value = edgeSpeed(pointer.y, window.innerHeight)
       if (!value) return 0
-      const bounds = surface.current?.getBoundingClientRect()
+      const bounds = scrollSurface.current?.getBoundingClientRect()
       return bounds && pointer.x >= bounds.left && pointer.x < bounds.right ? value : 0
     }
 
@@ -182,7 +186,7 @@ export function useManagementDrag({ previewDrop, active, surface, startPractice,
         window.scrollBy({ top: step, behavior: 'instant' })
         const { x, y } = pointer
         const element = document.elementFromPoint(x, y)?.closest<HTMLElement>(DROP_SURFACE)
-        if (element && surface.current?.contains(element)) {
+        if (element && scrollSurface?.current?.contains(element)) {
           hideHint()
           retarget(element, x)
         } else showOutside(x, y)
@@ -241,7 +245,7 @@ export function useManagementDrag({ previewDrop, active, surface, startPractice,
       stopScrolling()
       listeners.abort()
     }
-  }, [source, canDetach, end, practice, surface])
+  }, [source, canDetach, end, scrollSurface])
 
   return { drag, hover, dragProps, dropProps, detachHint: canDetach ? hint : null }
 }

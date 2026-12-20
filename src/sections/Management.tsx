@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LayoutGrid, List, Pencil, Plus, Search, LibraryBig, Unlink } from '@/components/ui/icons'
 import { toast } from 'sonner'
@@ -7,32 +7,27 @@ import { useManagementPage } from './useManagementPage'
 import type { WordJump } from './navigation'
 import { useRelationView } from '@/hooks/useRelationView'
 import { useLibrary } from '@/store/libraryContext'
-import { guideBoard, wrongDrop, type GuidePractice } from '@/sections/tutorial'
-import { RELATION_KINDS, type DragItem, type GroupKind, type GroupRef, type WordSnapshot } from '@/types'
+import ManagementItem from './ManagementItem'
+import type { GroupRef } from '@/types'
 import {
   changeFilters,
   RELATION_FILTERS,
   managementOrder,
-  membershipsOf,
+  groupKey,
   deriveManagementView,
   managementWords,
   sortManagementCards,
   type ManagementCard,
   type ManagementFilters,
-  type ManagementView,
   type ManagementSort,
   type RelationFilter,
 } from '@/lib/managementView'
 import { useDefinitionRetry } from './useDefinitionRetry'
 import { RELATION_LABELS } from '@/lib/groupNames'
-import { RelationTag } from './RelationTag'
 import { useManagementDrag } from './useManagementDrag'
 import UnifiedEntry from '@/sections/UnifiedEntry'
 import ManagementEditor, { type EditorRequest } from '@/sections/ManagementEditor'
-import MasteryControl from '@/sections/MasteryControl'
-import CollapsibleGloss from '@/sections/CollapsibleGloss'
 import MasonryCards from '@/sections/MasonryCards'
-import DropZoneOverlay from '@/sections/DropZoneOverlay'
 import { Button } from '@/components/ui/button'
 import PageControls from './PageControls'
 import LibrarySearch from './LibrarySearch'
@@ -45,75 +40,14 @@ const sortLabels: Record<ManagementSort, string> = {
   az: 'A → Z',
   za: 'Z → A',
 }
-const groupKey = (ref: GroupRef) => ref.kind + ':' + ref.id
-
-// Drag feedback changes on every zone crossing. Definitions and mastery only
-// depend on the displayed word, its level and any links shown in list view.
-const WordSummary = memo(function WordSummary({
-  word,
-  level,
-  links,
-  locateWord,
-}: {
-  word: WordSnapshot
-  level: number
-  links?: ManagementView['relations'][string]
-  locateWord: (id: string, group: GroupRef) => void
-}) {
-  return (
-    <>
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="font-word min-w-0 [overflow-wrap:anywhere] text-xl">
-            <span className="word-headword">{word.text}</span>
-          </span>
-          {word.phonetic && (
-            <span className="font-word min-w-0 [overflow-wrap:anywhere] text-sm text-muted-foreground">
-              {word.phonetic}
-            </span>
-          )}
-          {links && (
-            <span className="flex flex-wrap gap-1">
-              {membershipsOf(links).map((kind) => (
-                <RelationTag key={kind} kind={kind} />
-              ))}
-            </span>
-          )}
-        </div>
-        <MasteryControl value={level} />
-      </div>
-      <CollapsibleGloss text={word.gloss} className="mt-2" />
-      {links && links.length > 0 && (
-        <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-          {links.map((group) => (
-            <button
-              key={groupKey(group)}
-              type="button"
-              onClick={() => locateWord(word.id, group)}
-              className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline"
-            >
-              {group.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  )
-})
-
 export default function Management({
-  practice,
   active = true,
   locateRequest,
 }: {
-  practice?: GuidePractice
   active?: boolean
   locateRequest?: WordJump
 }) {
   const { state, getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
-  const guideTask = practice?.id
-  const board = practice?.screen === 'board' ? practice : undefined
-  const [choosing, setChoosing] = useState(false)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const stickyFrame = useRef<HTMLDivElement>(null)
@@ -214,29 +148,18 @@ export default function Management({
   }, [active, librarySignal, locateRequest, locateWord])
   const notifyUndo = useCallback(
     (title: string, undo: () => void) => {
-      if (guideTask) return
       notifyManagementChange(librarySignal, title, () => {
         undo()
         resumeInput()
       })
     },
-    [guideTask, resumeInput, librarySignal],
+    [resumeInput, librarySignal],
   )
   const retryButton = useDefinitionRetry(notifyUndo, restoreFocus)
-  const { drag, hover, dragProps, dropProps, detachHint } = useManagementDrag({
+  const gestures = useManagementDrag({
     previewDrop: model.previewDrop,
-    surface: surfaceRef,
+    scrollSurface: surfaceRef,
     active,
-    startPractice: practice
-      ? (item) => {
-          setChoosing(false)
-          if (board?.id === 'card' && item.wordId) {
-            practice.report(false, board.wordDragHint)
-            return false
-          }
-          return true
-        }
-      : undefined,
     onDetach(ref, wordId) {
       try {
         const word = getCurrentState().words[wordId]
@@ -251,10 +174,6 @@ export default function Management({
     onDrop(source, current) {
       resumeInput()
       if (!current) return
-      if (practice) {
-        practiceDrop(source, current.target, current.kind)
-        return
-      }
       const { kind, target, choices, snapshot } = current
       const choice = choices[kind]
       if (!choice.allowed) {
@@ -279,158 +198,34 @@ export default function Management({
       }
     },
   })
-  // Both input methods use the production transaction, scoped to the temporary provider.
-  function practiceDrop(source: DragItem, target: GroupRef, kind: GroupKind) {
-    if (!board) return
-    if (kind !== board.kind) {
-      board.report(false, wrongDrop(board, kind))
-      return
-    }
-    mergeGroups(source, target, kind)
-    setChoosing(false)
-    board.report(true, board.success)
-  }
-  function dropOverlay(target: GroupRef) {
-    return hover && sameGroup(hover.target, target) ? (
-      <DropZoneOverlay
-        active={hover.kind}
-        choices={hover.choices}
-        recommended={hover.recommended}
-        toolbar={toolbarRef}
-      />
-    ) : null
-  }
-  function wordBody(word: WordSnapshot, card?: ManagementCard) {
-    const ref: GroupRef = card ? { kind: card.kind, id: card.id } : { kind: 'isolated', id: word.id }
-    const item: DragItem = { ref, wordId: word.id }
-    return (
-      <div
-        {...locationProps(word.id, card)}
-        data-management-word={word.id}
-        data-drag-word={word.id}
-        draggable={!board || word.id === board.dragWord || (!board.dragWord && card?.id === board.from)}
-        {...dragProps(item)}
-        className={'management-word min-w-0 px-2 py-3 ' + (drag?.wordId === word.id ? 'is-dragging' : '')}
-      >
-        <WordSummary
-          word={word}
-          level={state.stats[word.id]?.level ?? 0}
-          links={card ? undefined : model.relations[word.id]}
-          locateWord={locateWord}
-        />
-      </div>
-    )
-  }
+
+  const { detachHint } = gestures
   function renderCard(card: ManagementCard) {
-    const ref: GroupRef = { kind: card.kind, id: card.id }
-    const hint = !!editHint && sameGroup(editHint, ref),
-      isSource = drag && !drag.wordId && sameGroup(drag.ref, ref)
-    const title = card.heading
+    const hint = !!editHint && sameGroup(editHint, card)
     return (
-      <article
-        key={groupKey(ref)}
-        data-card-id={card.id}
-        data-card-kind={card.kind}
-        draggable={!board || (!board.dragWord && card.id === board.from)}
-        {...dragProps({ ref })}
-        {...dropProps(ref)}
-        className={
-          'management-card drop-zone-surface min-w-0 rounded-2xl bg-muted ' + (isSource ? 'is-dragging' : '')
-        }
+      <ManagementItem
+        key={groupKey(card)}
+        card={card}
+        gestures={gestures}
+        locationProps={locationProps}
+        toolbar={toolbarRef}
       >
-        <div className="card-heading">
-          {card.kind !== 'isolated' && <RelationTag kind={card.kind} />}
-          {title && (
-            <h3 className="line-clamp-2 break-words" data-hint-overflow="" data-hint={title}>
-              {title}
-            </h3>
-          )}
-          <div className="row-tools flex shrink-0 gap-1">
-            {retryButton(card.words)}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              data-edit-hint={hint || undefined}
-              className={hint ? 'text-primary' : undefined}
-              data-hint={card.kind === 'isolated' ? '编辑单词' : '编辑词组'}
-              aria-label={'编辑 ' + card.name}
-              onClick={() => setEditor({ target: ref })}
-            >
-              <Pencil />
-            </Button>
-          </div>
-        </div>
-        <div className="card-words space-y-6">
-          {card.words.map((word) => (
-            <div key={word.id}>{wordBody(word, card)}</div>
-          ))}
-        </div>
-        {dropOverlay(ref)}
-      </article>
-    )
-  }
-  if (practice?.screen === 'members') {
-    return (
-      <ManagementEditor
-        target={practice.target}
-        practice={practice}
-        relations={model.relations}
-        onClose={() => {}}
-      />
-    )
-  }
-  if (board) {
-    const { from, to, result } = guideBoard(board, cards)
-    if (result)
-      return (
-        <div className="guide-result" inert>
-          {renderCard(result)}
-        </div>
-      )
-    if (!from || !to) return null
-    const pick = (kind: GroupKind) => practiceDrop({ ref: from, wordId: board.dragWord }, to, kind)
-    const choose = () => {
-      setChoosing((value) => !value)
-      board.report(false, '')
-    }
-    return (
-      <div className="guide-board" ref={surfaceRef}>
-        <div
-          data-guide-source
-          role="button"
-          tabIndex={0}
-          aria-pressed={choosing}
-          aria-label={board.selection}
-          onClick={choose}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              choose()
-            }
-          }}
+        {retryButton(card.words)}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-edit-hint={hint || undefined}
+          className={hint ? 'text-primary' : undefined}
+          data-hint={card.kind === 'isolated' ? '编辑单词' : '编辑词组'}
+          aria-label={'编辑 ' + card.name}
+          onClick={() => setEditor({ target: { kind: card.kind, id: card.id } })}
         >
-          {renderCard(from)}
-        </div>
-        <div data-guide-destination>
-          {renderCard(to)}
-          {!drag && (choosing || board.preview) && (
-            <div className="guide-choices" aria-label="选择关系类型" role="group">
-              {RELATION_KINDS.map((kind) => (
-                <button
-                  type="button"
-                  key={kind}
-                  data-demo={(board.preview && kind === board.kind) || undefined}
-                  onClick={() => pick(kind)}
-                >
-                  {RELATION_LABELS[kind]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+          <Pencil />
+        </Button>
+      </ManagementItem>
     )
   }
+
   return (
     <div
       ref={surfaceRef}
@@ -563,13 +358,15 @@ export default function Management({
           {listing.items.map((word) => {
             const ref: GroupRef = { kind: 'isolated', id: word.id }
             return (
-              <div
+              <ManagementItem
                 key={word.id}
-                data-list-drop-target={word.id}
-                className="drop-zone-surface flex min-w-0 items-center gap-2"
-                {...dropProps(ref)}
+                word={word}
+                links={model.relations[word.id]}
+                locateWord={locateWord}
+                gestures={gestures}
+                locationProps={locationProps}
+                toolbar={toolbarRef}
               >
-                <div className="min-w-0 flex-1">{wordBody(word)}</div>
                 {retryButton([word])}
                 <Button
                   variant="ghost"
@@ -582,8 +379,7 @@ export default function Management({
                 >
                   <Pencil />
                 </Button>
-                {dropOverlay(ref)}
-              </div>
+              </ManagementItem>
             )
           })}
         </div>

@@ -2,10 +2,25 @@ import { useCallback, useEffect, useState } from 'react'
 import { CircleCheckIcon, Refresh } from '@/components/ui/icons'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { LibraryProvider } from '@/store/library'
-import { createGuideLibrary, GUIDE_INITIAL_LEVEL, type GuideTask, type GuideLesson } from './tutorial'
+import {
+  createGuideLibrary,
+  GUIDE_INITIAL_LEVEL,
+  guideBoard,
+  wrongDrop,
+  type GuideTask,
+  type GuideLesson,
+  type GuidePractice as Practice,
+} from './tutorial'
 import GuideGesture from './GuideGesture'
 import GuideTerms from './GuideTerms'
-import Management from './Management'
+import { useLibrary } from '@/store/libraryContext'
+import { useRelationView } from '@/hooks/useRelationView'
+import { deriveManagementView, type ManagementView } from '@/lib/managementView'
+import { RELATION_KINDS, type DragItem, type GroupRef, type GroupKind } from '@/types'
+import { RELATION_LABELS } from '@/lib/groupNames'
+import { useManagementDrag } from './useManagementDrag'
+import ManagementItem from './ManagementItem'
+import ManagementEditor from './ManagementEditor'
 
 export default function GuidePractice({
   lesson,
@@ -60,7 +75,7 @@ export default function GuidePractice({
     <>
       <div className="guide-practice" onPointerDownCapture={takeControl} onKeyDownCapture={takeControl}>
         <LibraryProvider key={attempt} practice={library}>
-          <Management
+          <LessonView
             practice={{ ...lesson, report, preview: demo, previewLevel: demo ? previewLevel : undefined }}
           />
         </LibraryProvider>
@@ -83,5 +98,111 @@ export default function GuidePractice({
         )}
       </div>
     </>
+  )
+}
+
+function LessonView({ practice }: { practice: Practice }) {
+  const { state } = useLibrary()
+  const model = useRelationView(state, deriveManagementView)
+  return practice.screen === 'members' ? (
+    <ManagementEditor
+      target={practice.target}
+      practice={practice}
+      relations={model.relations}
+      onClose={() => {}}
+    />
+  ) : (
+    <PracticeBoard board={practice} model={model} />
+  )
+}
+
+function PracticeBoard({
+  board,
+  model,
+}: {
+  board: Extract<Practice, { screen: 'board' }>
+  model: ManagementView
+}) {
+  const { mergeGroups } = useLibrary()
+  const [choosing, setChoosing] = useState(false)
+  const { cards, previewDrop } = model
+  const gestures = useManagementDrag({
+    active: true,
+    previewDrop,
+    draggable({ ref, wordId }) {
+      return board.dragWord ? wordId === board.dragWord : ref.id === board.from
+    },
+    canStart(item) {
+      setChoosing(false)
+      if (board.id === 'card' && item.wordId) {
+        board.report(false, board.wordDragHint)
+        return false
+      }
+      return true
+    },
+    onDrop(source, current) {
+      if (current) practiceDrop(source, current.target, current.kind)
+    },
+  })
+
+  // Both input methods use the production transaction, scoped to the temporary provider.
+  function practiceDrop(source: DragItem, target: GroupRef, kind: GroupKind) {
+    if (kind !== board.kind) {
+      board.report(false, wrongDrop(board, kind))
+      return
+    }
+    mergeGroups(source, target, kind)
+    setChoosing(false)
+    board.report(true, board.success)
+  }
+  const { from, to, result } = guideBoard(board, cards)
+  if (result)
+    return (
+      <div className="guide-result" inert>
+        <ManagementItem card={result} gestures={gestures} />
+      </div>
+    )
+  if (!from || !to) return null
+  const pick = (kind: GroupKind) => practiceDrop({ ref: from, wordId: board.dragWord }, to, kind)
+  const choose = () => {
+    setChoosing((value) => !value)
+    board.report(false, '')
+  }
+  return (
+    <div className="guide-board">
+      <div
+        data-guide-source
+        role="button"
+        tabIndex={0}
+        aria-pressed={choosing}
+        aria-label={board.selection}
+        onClick={choose}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            choose()
+          }
+        }}
+      >
+        <ManagementItem card={from} gestures={gestures} />
+      </div>
+      <div data-guide-destination>
+        <ManagementItem card={to} gestures={gestures} />
+        {!gestures.drag && (choosing || board.preview) && (
+          <div className="guide-choices" aria-label="选择关系类型" role="group">
+            {RELATION_KINDS.map((kind) => (
+              <button
+                type="button"
+                key={kind}
+                data-demo={(board.preview && kind === board.kind) || undefined}
+                onClick={() => pick(kind)}
+              >
+                {RELATION_LABELS[kind]}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

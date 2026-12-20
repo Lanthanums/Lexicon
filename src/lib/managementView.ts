@@ -36,6 +36,10 @@ export function managementPage<T>(rows: readonly T[], requested: number) {
   return { page, pages, items: rows.slice(start, start + PAGE_SIZE) }
 }
 
+export function groupKey(ref: GroupRef) {
+  return ref.kind + ':' + ref.id
+}
+
 interface GroupLink {
   readonly kind: GroupKind
   readonly id: string

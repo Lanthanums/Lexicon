@@ -9,13 +9,13 @@ const icons = {shape: SpellCheck2, synonym: Link2, custom: Layers3}
 
 export default function DropZoneOverlay({ active, choices, recommended, toolbar }: DropPreview & {
   active: GroupKind | null
-  toolbar: RefObject<HTMLDivElement | null>
+  toolbar?: RefObject<HTMLDivElement | null>
 }) {
   const overlay = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = overlay.current
     if (!element) return
-    const controls = toolbar.current
+    const controls = toolbar?.current
     let frame = 0
     function placeLabels() {
       if (!element) return

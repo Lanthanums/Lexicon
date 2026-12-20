@@ -247,11 +247,9 @@ export function createLibrarySession(
     changeDictionary(change: DictionaryChange, owner: AbortSignal) {
       // An occurrence key can refer to a different row after removal or promotion.
       if (owner !== dictionaryLifetime.signal) return false
-      const before = current.settings.dictProviders
-      const providers = changeProviders(before, change)
-      if (providers === before) return false
-      // A valid resubmission keeps the existing requests, cache and save guard.
-      if (JSON.stringify(providers) !== JSON.stringify(before)) changeSetting('dictProviders', providers)
+      const providers = changeProviders(current.settings.dictProviders, change)
+      if (!providers) return false
+      changeSetting('dictProviders', providers)
       return true
     },
     setThreshold(threshold: number) {

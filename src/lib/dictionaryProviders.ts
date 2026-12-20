@@ -99,11 +99,25 @@ export type DictionaryChange =
   | { type: 'toggle'; key: RowKey; enabled: boolean }
   | { type: 'remove' | 'prefer'; key: RowKey }
 
-/** Provider order is persisted. A newly configured service precedes the slow fallback. */
+function promote(providers: readonly DictProviderConfig[], index: number) {
+  if (index <= 0) return
+  const provider = providers[index]
+  const preceding = providers.slice(0, index)
+  // A rotation can be invisible only among identical rows. Compare all
+  // imported fields in their stored order, including unknown metadata.
+  if (preceding.every(row => row.id === provider.id)) {
+    const stored = JSON.stringify(provider)
+    if (preceding.every(row => JSON.stringify(row) === stored)) return providers
+  }
+  return [provider, ...preceding, ...providers.slice(index + 1)]
+}
+
+/** Reject invalid changes with undefined. Reuse the list on a valid, unchanged submission. */
 export function changeProviders(
   providers: readonly DictProviderConfig[],
   change: DictionaryChange,
-): readonly DictProviderConfig[] {
+): readonly DictProviderConfig[] | undefined {
+  // Newly configured services precede the slow fallback.
   function insert(provider: DictProviderConfig) {
     const index = providers.findIndex((p) => p.id === WIKTIONARY.configured.id)
     const next = [...providers]
@@ -112,20 +126,22 @@ export function changeProviders(
   }
   const target = 'key' in change ? change.key : undefined
   const index = target === undefined ? -1 : providerRows(providers).findIndex((row) => row.key === target)
-  if (target !== undefined && index < 0) return providers
+  if (target !== undefined && index < 0) return
+  const row = providers[index]
   switch (change.type) {
     case 'credentials': {
       const { id, label } = change.preset
       const keys = { enabled: true, appId: change.appId.trim(), apiKey: change.apiKey.trim() }
-      if (!keys.appId || !keys.apiKey) return providers
-      if (index < 0) return providers.some((p) => p.id === id) ? providers : insert({ id, label, ...keys })
+      if (!keys.appId || !keys.apiKey) return
+      if (!row) return providers.some((p) => p.id === id) ? undefined : insert({ id, label, ...keys })
+      if (row.id !== id) return
+      if (row.enabled && row.appId === keys.appId && row.apiKey === keys.apiKey) return providers
       // Preserve the chosen row's imported label and any extra attributes.
-      if (providers[index].id !== id) return providers
       return providers.map((p, i) => (i === index ? { ...p, ...keys } : p))
     }
     case 'custom': {
       const { label, endpoint, appId, apiKey, glossPath } = change.fields
-      if (!endpoint.includes('{word}')) return providers
+      if (!endpoint.includes('{word}')) return
       return insert({
         id: customId(providers),
         label: label.trim() || '自定义 API',
@@ -137,12 +153,11 @@ export function changeProviders(
       })
     }
     case 'toggle':
+      if (row.enabled === change.enabled) return providers
       return providers.map((p, i) => (i === index ? { ...p, enabled: change.enabled } : p))
     case 'remove':
       return providers.filter((_, i) => i !== index)
-    case 'prefer': {
-      if (index <= 0) return providers
-      return [providers[index], ...providers.slice(0, index), ...providers.slice(index + 1)]
-    }
+    case 'prefer':
+      return promote(providers, index)
   }
 }

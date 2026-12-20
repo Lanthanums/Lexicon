@@ -27,7 +27,9 @@ test('new providers precede the fallback or append when it is absent, preserving
     glossPath: ' item ',
   }
   const configured = changeProviders(original, credentials)
+  assert.ok(configured)
   const withCustom = changeProviders(configured, { type: 'custom', fields })
+  assert.ok(withCustom)
   const custom = {
     id: withCustom[2].id,
     label: 'Example',
@@ -56,9 +58,9 @@ test('editing credentials keeps imported metadata and order, promotion moves onl
   assert.deepEqual(next, [first, edited, last])
   const primary = changeProviders(next, { type: 'prefer', key })
   assert.deepEqual(primary, [edited, first, last])
-  assert.equal(changeProviders(primary, { type: 'prefer', key }), primary)
+  assert.equal(changeProviders(primary, { type: 'prefer', key }), undefined)
   const withoutPreset = [first]
-  assert.equal(changeProviders(withoutPreset, { type: 'prefer', key }), withoutPreset)
+  assert.equal(changeProviders(withoutPreset, { type: 'prefer', key }), undefined)
   const disabled = changeProviders(primary, { type: 'toggle', key, enabled: false })
   assert.deepEqual(disabled, [{ ...edited, enabled: false }, first, last])
   assert.deepEqual(changeProviders(disabled, { type: 'remove', key }), [first, last])
@@ -68,15 +70,18 @@ test('editing credentials keeps imported metadata and order, promotion moves onl
 test('invalid forms do not publish changes and a repeated timestamp cannot overwrite a custom dictionary', (t) => {
   const providers = defaultDictionaryProviders()
   const fields = { label: '', endpoint: 'no placeholder', appId: '', apiKey: '', glossPath: '' }
-  assert.equal(changeProviders(providers, { type: 'custom', fields }), providers)
-  assert.equal(changeProviders(providers, { ...credentials, appId: ' ' }), providers)
-  assert.equal(changeProviders(providers, { ...credentials, apiKey: '' }), providers)
+  assert.equal(changeProviders(providers, { type: 'custom', fields }), undefined)
+  assert.equal(changeProviders(providers, { ...credentials, appId: ' ' }), undefined)
+  assert.equal(changeProviders(providers, { ...credentials, apiKey: '' }), undefined)
   t.mock.method(Date, 'now', () => 35)
   fields.endpoint = 'https://example.invalid/{word}'
   const add = { type: 'custom', fields } as const
   const first = changeProviders(providers, add)
+  assert.ok(first)
   const second = changeProviders(first, add)
+  assert.ok(second)
   const third = changeProviders(second, add)
+  assert.ok(third)
   assert.equal(first[1].label, '自定义 API')
   assert.deepEqual(
     third.slice(1, 4).map((p) => p.id),
@@ -111,14 +116,25 @@ test('a backup can keep multiple rows per service without editing or promoting t
     first,
     { ...second, appId: 'app', apiKey: 'example' },
   ])
-  assert.equal(changeProviders(original, credentials), original)
+  assert.equal(changeProviders(original, credentials), undefined)
   assert.equal(
     changeProviders(original, { ...credentials, key, preset: CREDENTIAL_DICTIONARIES.youdaoCloud }),
-    original,
+    undefined,
   )
   const remaining = [first]
-  assert.equal(changeProviders(remaining, { type: 'remove', key }), remaining)
-  assert.equal(changeProviders(remaining, { ...credentials, key }), remaining)
+  assert.equal(changeProviders(remaining, { type: 'remove', key }), undefined)
+  assert.equal(changeProviders(remaining, { ...credentials, key }), undefined)
+})
+
+test('confirming the same enabled state or credentials reuses the provider list', () => {
+  const row = { id: 'baidu', label: '导入名称', enabled: true, appId: 'app', apiKey: 'example' }
+  const providers = [row, { ...row }]
+  const { key } = dictionarySettings(providers).rows[1]
+  assert.equal(changeProviders(providers, { ...credentials, key }), providers)
+  assert.equal(changeProviders(providers, { type: 'toggle', key, enabled: true }), providers)
+  assert.equal(changeProviders(providers, { type: 'prefer', key }), providers)
+  const disabled = [row, { ...row, enabled: false }]
+  assert.deepEqual(changeProviders(disabled, { ...credentials, key }), providers)
 })
 
 test('settings may edit private provider rows but cannot rewrite the shared presets or routes', () => {

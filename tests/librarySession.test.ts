@@ -176,6 +176,29 @@ test('dictionary changes cannot act twice on siblings with the same stored ID', 
   assert.deepEqual(getCurrentState().settings.dictProviders, [])
 })
 
+test('promoting indistinguishable providers keeps requests live but imported metadata distinguishes siblings', () => {
+  const source = fixture()
+  const row = { id: 'custom-1', label: 'First', enabled: true, extra: { location: 1 } }
+  const other = { ...row, extra: { location: 2 } }
+  source.settings.dictProviders = [row, structuredClone(row), other, structuredClone(row)]
+  const { actions, subscribe } = createLibrarySession(source, feedback())
+  const changed = mock.fn()
+  subscribe(changed)
+  const { dictionarySignal, changeDictionary, getCurrentState } = actions
+  const before = getCurrentState()
+  const { rows } = dictionarySettings(before.settings.dictProviders)
+  const prefer = (index: number) => changeDictionary({ type: 'prefer', key: rows[index].key }, dictionarySignal)
+  assert.equal(prefer(0), false)
+  assert.equal(prefer(1), true)
+  assert.equal(getCurrentState(), before)
+  assert.equal(changed.mock.callCount(), 0)
+  assert.equal(dictionarySignal.aborted, false)
+  assert.equal(prefer(3), true)
+  assert.equal(changed.mock.callCount(), 1)
+  assert.equal(dictionarySignal.aborted, true)
+  assert.deepEqual(getCurrentState().settings.dictProviders, [row, row, row, other])
+})
+
 test('saving unchanged preferences succeeds without publishing an edit or retiring providers', () => {
   const { actions, subscribe } = createLibrarySession(fixture(), feedback())
   const changes = mock.fn()

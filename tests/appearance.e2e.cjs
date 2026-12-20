@@ -195,11 +195,16 @@ run(async () => {
   await checkQuizSetup('dark')
   await page.getByRole('button', { name: '看中文 · 选英文 再认练习', exact: true }).click()
   await page.getByRole('button', { name: /^开始/  }).click()
-  while (!(await page.locator('.quiz-prompt-text').textContent()).includes('房地产')) {
-    const prompt = await page.locator('.quiz-prompt-text').textContent()
-    const answer = prompt.includes('业主') ? 'proprietor' : prompt.includes('礼节') ? 'propriety' : 'proprietary'
+  // The four prompts are shuffled. Wait for the next question even on a slow renderer.
+  const progress = page.locator('.quiz-progress')
+  const question = page.locator('.quiz-prompt-text')
+  for (let index = 1; index <= 4; index++) {
+    await progress.getByText(index + '/4', { exact: true }).waitFor()
+    const text = await question.textContent()
+    if (text.includes('房地产')) break
+    assert.ok(index < 4, 'The round did not include the long definition')
+    const answer = text.includes('业主') ? 'proprietor' : text.includes('礼节') ? 'propriety' : 'proprietary'
     await page.locator('.quiz-option').filter({ hasText: new RegExp('^[A-D]\\s*' + answer + '$') }).click()
-    await page.waitForTimeout(850)
   }
   await shot('17-quiz-long-dark')
   const prompt = await page.locator('.quiz-prompt').boundingBox()

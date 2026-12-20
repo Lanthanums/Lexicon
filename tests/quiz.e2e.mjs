@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
 import { withBrowser } from './browserFixture.mjs'
 
+async function checkInstruction(page, text) {
+  const snapshot = await page.locator('.quiz-instruction').ariaSnapshot()
+  assert.ok(snapshot.includes(text), snapshot)
+}
+
 // Two deliveries in the same task see the same React render. Both are fresh events.
 async function doubleEnter(field) {
   await field.evaluate(node => {
@@ -41,6 +46,7 @@ await withBrowser(async (page, origin) => {
   assert.ok(await button('开始抽查').isEnabled())
   await button('近义组回忆 每组一题 · 按词计分').click()
   await button('开始抽查').click()
+  await checkInstruction(page, '写出这个近义组里的英文单词，顺序不限')
   const boxes = page.getByRole('textbox', { name: /近义组成员拼写/ })
   await boxes.first().fill('adapt')
   await checkComposition(boxes.first())
@@ -71,6 +77,7 @@ await withBrowser(async (page, origin) => {
 
   await button('看中文 · 选英文 再认练习').click()
   await button('开始抽查').click()
+  await checkInstruction(page, '选出对应的英文单词')
   const options = page.locator('.quiz-option')
   const promptedWord = async () => spellings[Number((await page.locator('.quiz-prompt-text').textContent()).slice(-1)) - 1]
   const answerFor = async () => {
@@ -108,6 +115,11 @@ await withBrowser(async (page, origin) => {
   await button('结束本轮').click()
   await page.locator('#quiz-mode-label').waitFor()
 
+  await button('看英文 · 选中文 再认练习').click()
+  await button('开始抽查').click()
+  await checkInstruction(page, '选出正确的中文释义')
+  await button('结束本轮').click()
+
   await button('近义组回忆 每组一题 · 按词计分').click()
   await button('开始抽查').click()
   for (const [i, value] of ['ADAPT', 'adept', 'AdApt', 'aple', 'zzzzzzzz'].entries()) await boxes.nth(i).fill(value)
@@ -141,6 +153,7 @@ await withBrowser(async (page, origin) => {
   await quiz.click()
   await button('听义拼写 主动回忆').click()
   await button('开始抽查').click()
+  await checkInstruction(page, '拼出这个单词')
   const input = page.getByLabel('拼写答案')
   await input.fill('able')
   await button('设置与备份').click()

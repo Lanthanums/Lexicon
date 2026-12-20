@@ -4,7 +4,7 @@ import test, { mock } from 'node:test'
 import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { decodeLibrary } from '../src/lib/state'
-import { replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
+import { inspectClusters, replaceDefinition, StaleDefinition } from '../src/lib/libraryEdits'
 import { createLibrarySession, type LibraryApi } from '../src/store/librarySession'
 
 function fixture() {
@@ -260,6 +260,21 @@ test('a key that exceeds the import limit cannot make a live library unreadable'
   assert.equal(reopened.settings.synonymApiKey, key)
   assert.equal(actions.setSynonymApiKey('  '), true)
   assert.equal(actions.getCurrentState().settings.synonymApiKey, '')
+})
+
+test('changing a preview after inspection cannot publish a partial regrouping', () => {
+  const { actions, subscribe } = createLibrarySession(fixture(), feedback())
+  const before = actions.getCurrentState()
+  const { words, groups, settings } = before
+  const clusters = [['a']]
+  const preview = { words, groups, threshold: settings.threshold, clusters }
+  const listener = mock.fn()
+  subscribe(listener)
+  assert.deepEqual(inspectClusters(preview), { multi: 0, grouped: 0 })
+  clusters.pop()
+  assert.throws(() => actions.recluster(preview), /分组预览/)
+  assert.equal(actions.getCurrentState(), before)
+  assert.equal(listener.mock.callCount(), 0)
 })
 
 test('reclustering does not retain or freeze the preview worker response', () => {

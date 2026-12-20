@@ -1,4 +1,4 @@
-import { applyClusters, deleteManagedItem, editLibrary, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
+import { applyClusters, deleteManagedItem, editLibrary, inspectClusters, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {archiveDissolvedRelations,repairRelations} from '../src/lib/relations'
@@ -141,6 +141,7 @@ test('preview guards use the worker inputs, preserve curated metadata and allow 
   })
   const current = { ...before, stats: { a: { level: 1, correct: 1, wrong: 0 } } }
   assert.equal(matchesPreview(preview, current), true)
+  assert.deepEqual(inspectClusters(preview), { multi: 1, grouped: 2 })
   assert.equal(matchesPreview(preview, current, threshold + .01), false)
   assert.throws(() => applyClusters(current, { ...preview, words: { ...words } }), /变化/)
   assert.throws(() => applyClusters(current, { ...preview, groups: { ...groups } }), /变化/)
@@ -150,6 +151,22 @@ test('preview guards use the worker inputs, preserve curated metadata and allow 
   assert.deepEqual(edit.after.groups.g.wordIds, ['b', 'a'])
   assert.deepEqual(edit.undo(edit.after).state.groups.g, before.groups.g)
   assert.deepEqual(edit.after.stats, current.stats)
+})
+
+test('reclustering rejects partial, duplicate or mixed memberships before repairing the draft', () => {
+  const state = repairRelations(fixture())
+  state.groups.g.notes = 'manual'
+  const preview = { words: state.words, groups: state.groups, threshold: state.settings.threshold }
+  for (const clusters of [
+    [], [['a', 'b']], [['c'], ['b'], ['a']], [['a', 'b', 'c']],
+    [['a', 'c'], ['b']], [['c', 'b'], ['a']], [['a', 'b'], ['c', 'c']],
+    [['a', 'b'], ['c'], ['c']], [['a', 'b'], ['c'], ['ghost']], [['a', 'b'], ['c'], []],
+  ]) {
+    assert.equal(inspectClusters({ ...preview, clusters }), null)
+    assert.throws(() => applyClusters(state, { ...preview, clusters }), /分组预览/, JSON.stringify(clusters))
+  }
+  assert.deepEqual(state.groups.g.wordIds, ['a', 'b'])
+  assert.equal(state.groups.g.notes, 'manual')
 })
 
 test('dissolution respects relation kind and order while untyped archives use their historical key', () => {

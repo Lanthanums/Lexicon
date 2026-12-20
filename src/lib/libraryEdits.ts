@@ -177,12 +177,16 @@ export interface ClusterPreview {
   clusters?: string[][]
 }
 
+function isLocked(group: LibrarySnapshot['groups'][string]) {
+  return group.manual && group.wordIds.length > 1
+}
+
 export function reclusterRequest({ words, groups, threshold }: ClusterPreview): ReclusterRequest {
   return {
     words: Object.values(words).map(({ id, text, phonetic }) => ({ id, text, phonetic })),
     threshold,
     locked: Object.values(groups)
-      .filter((group) => group.manual && group.wordIds.length > 1)
+      .filter(isLocked)
       .map((group) => group.wordIds),
   }
 }
@@ -195,23 +199,44 @@ export function matchesPreview(
   return preview?.words === state.words && preview.groups === state.groups && preview.threshold === threshold
 }
 
+// A complete membership can retain its ID and notes even if the result lists it in a different order.
+function retainedGroup({ words, groups }: Pick<ClusterPreview, 'words' | 'groups'>, ids: string[]) {
+  const group = groups[words[ids[0]].groupId]
+  return group.wordIds.length === ids.length && ids.every(id => words[id].groupId === group.id)
+    ? group : undefined
+}
+
+/** A worker must return a partition. Never let ordinary draft repair fill a gap in its result. */
+export function inspectClusters(preview: ClusterPreview) {
+  const { words, groups, clusters } = preview
+  if (!Array.isArray(clusters)) return null
+  const remaining = new Set(Object.keys(words))
+  let multi = 0
+  let grouped = 0
+  for (const ids of clusters) {
+    if (!Array.isArray(ids) || !ids.length) return null
+    for (const id of ids) if (!remaining.delete(id)) return null
+    if (!retainedGroup(preview, ids) && ids.some(id => isLocked(groups[words[id].groupId]))) return null
+    if (ids.length > 1) {
+      multi++
+      grouped += ids.length
+    }
+  }
+  return remaining.size ? null : { multi, grouped }
+}
+
 /** Check object identity before cloning. A review-only stats update is safe. */
 export function applyClusters(current: LibrarySnapshot, preview: ClusterPreview) {
   const { clusters } = preview
   if (!clusters || !matchesPreview(preview, current)) {
     throw new Error('计算期间词库或阈值发生变化，请重新分组')
   }
+  if (!inspectClusters(preview)) throw new Error('分组预览无效，请重新计算')
   return editLibrary(current, (draft) => {
     const groups: Record<string, WordGroup> = {}
     for (const cluster of clusters) {
-      const existing = draft.groups[draft.words[cluster[0]].groupId]
-      const preserved =
-        !!existing &&
-        existing.wordIds.length === cluster.length &&
-        cluster.every((id) => draft.words[id].groupId === existing.id)
-      const group = preserved ? existing : { id: crypto.randomUUID(), manual: false, createdAt: Date.now() }
+      const group = retainedGroup(draft, cluster) ?? { id: crypto.randomUUID(), manual: false, createdAt: Date.now() }
       groups[group.id] = { ...group, wordIds: cluster, kind: cluster.length > 1 ? 'confusable' : 'single' }
-      for (const id of cluster) draft.words[id].groupId = group.id
     }
     draft.groups = groups
   })

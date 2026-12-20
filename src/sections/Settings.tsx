@@ -1,6 +1,6 @@
 import { SETTINGS, type SettingsSection } from './navigation'
 import { learningProgress } from '@/lib/learn'
-import { matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
+import { inspectClusters, matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
@@ -176,12 +176,8 @@ function LibrarySettings() {
 
   const [calculation, setCalculation] = useState<ClusterPreview | null>(null)
   const current = matchesPreview(calculation, state, shown) ? calculation : null
-  const clusters = current?.clusters
-  const preview = useMemo(() => {
-    if (!clusters) return null
-    const multi = clusters.filter(group => group.length > 1)
-    return { total: clusters.length, multi: multi.length, grouped: multi.reduce((count, group) => count + group.length, 0) }
-  }, [clusters])
+  const preview = useMemo(() => current && inspectClusters(current), [current])
+  const ready = preview && shown === t ? current : null
 
   useEffect(() => {
     if (!hasWords) return
@@ -219,12 +215,12 @@ function LibrarySettings() {
         </div>
         <div className="settings-detail flex flex-wrap items-center justify-end gap-6">
           <p className="min-w-0 text-sm text-muted-foreground">{preview ? `${preview.multi} 个多词组 · ${preview.grouped} 词` : hasWords ? (current ? '分组预览未能完成。' : '正在计算分组预览…') : ''}</p>
-          <AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={!clusters || shown !== t}>重新分组形近词</Button></AlertDialogTrigger>
+          <AlertDialog><AlertDialogTrigger asChild><Button variant="outline" disabled={!ready}>重新分组形近词</Button></AlertDialogTrigger>
             <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>重新分组？</AlertDialogTitle><AlertDialogDescription>将以阈值 {shown.toFixed(2)} 重新计算所有单词的形近关系，保留手动形近组。近义关系与学习记录保持。</AlertDialogDescription></AlertDialogHeader>
-              <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction disabled={!clusters || shown !== t} onClick={() => {
-                if (!clusters) return
+              <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction disabled={!ready} onClick={() => {
+                if (!ready) return
                 try {
-                  const undo = recluster(current)
+                  const undo = recluster(ready)
                   notifyManagementChange(librarySignal, '已按当前阈值重新分组', undo, '手动形近组、近义关系与学习记录保持不变。')
                 }
                 catch (error) { toast.error(error instanceof Error ? error.message : '重新分组未完成') }

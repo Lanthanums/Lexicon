@@ -755,6 +755,9 @@ await withBrowser(async (page, origin) => {
         if (window.workers.mode === 'decode') {
           queueMicrotask(() => this.onmessageerror?.(new MessageEvent('messageerror')))
         }
+        const responses = { partial: [], malformed: [null], valid: [['a']] }
+        const data = responses[window.workers.mode]
+        if (data) queueMicrotask(() => this.onmessage?.(new MessageEvent('message', { data })))
       }
       terminate() { window.workers.closed++ }
     }
@@ -765,7 +768,7 @@ await withBrowser(async (page, origin) => {
   await settings.waitFor()
   // A failed snapshot worker must have restored the real fixture via the local decoder.
   assert.deepEqual(await page.evaluate(() => window.workers), { opened: 1, closed: 1, mode: 'decode' })
-  for (const mode of ['constructor', 'post', 'decode', 'pending']) {
+  for (const mode of ['constructor', 'post', 'decode', 'partial', 'malformed', 'pending']) {
     const opened = await page.evaluate(mode => {
       window.workers.mode = mode
       return window.workers.opened
@@ -780,8 +783,13 @@ await withBrowser(async (page, origin) => {
     await page.getByRole('button', { name: '今日学习', exact: true }).click()
     await page.waitForFunction(() => window.workers.opened === window.workers.closed)
   }
+  await page.evaluate(() => { window.workers.mode = 'valid' })
+  await settings.click()
+  await page.getByText('0 个多词组 · 0 词', { exact: true }).waitFor()
+  assert.ok(await page.getByRole('button', { name: '重新分组形近词' }).isEnabled())
+  await page.waitForFunction(() => window.workers.opened === window.workers.closed)
 })
-console.log('Blocked, failed, undecodable and cancelled workers release their resources and keep the library usable.')
+console.log('Cancelled and failed workers release resources. Only a complete partition enables regrouping.')
 
 await withBrowser(async (page, origin) => {
   await page.clock.install({ time: new Date('2025-01-31T12:00:00+08:00') })

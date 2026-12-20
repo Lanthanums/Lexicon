@@ -1,16 +1,13 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { out } = require('./pageFixture.cjs')
-const { launchDesktop } = desktopFixture('menu')
+const { errors, launchDesktop } = desktopFixture('menu')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 
 async function run() {
-  const app = await launchDesktop()
+  const { app, page } = await launchDesktop()
   try {
-    const page = await app.firstWindow()
     page.setDefaultTimeout(5000)
-    const errors = []
-    page.on('pageerror', e => errors.push(e.message))
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.getByRole('button', { name: '退出教学' }).click()
     const trigger = page.getByRole('button', { name: '更多操作' })

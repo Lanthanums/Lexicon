@@ -1,12 +1,12 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { out, skipGuide } = require('./pageFixture.cjs')
-const { launchDesktop, profile } = desktopFixture('extreme')
+const { errors, launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
-const report = { checks: [], errors: [], measurements: {} }
+const report = { checks: [], errors, measurements: {} }
 let app, page
 
 function fixture(count, gloss) {
@@ -22,9 +22,7 @@ function fixture(count, gloss) {
 }
 
 async function launch() {
-  app = await launchDesktop()
-  page = await app.firstWindow()
-  page.on('pageerror', error => report.errors.push(error.message))
+  ;({ app, page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
   await skipGuide(page)
 }

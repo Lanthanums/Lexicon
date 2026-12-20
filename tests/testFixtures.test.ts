@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -18,20 +19,24 @@ test('independent desktop suites own distinct profiles and reuse only their own 
   const calls: { args: string[]; env: NodeJS.ProcessEnv; executablePath?: string }[] = []
   t.mock.method(require('playwright')._electron, 'launch', async (options: typeof calls[number]) => {
     calls.push(options)
-    return { evaluate: mock.fn() }
+    return { evaluate: mock.fn(), firstWindow: async () => new EventEmitter() }
   })
   const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
   const exe = process.env.LEXICON_EXE
   try {
     delete process.env.LEXICON_EXE
-    await first.launchDesktop()
+    const initial = await first.launchDesktop()
+    initial.page.emit('pageerror', new Error('first load'))
     assert.deepEqual(calls[0].args, [...offline, path.resolve(directory, '..')])
     assert.equal(calls[0].executablePath, undefined)
     process.env.LEXICON_EXE = 'synthetic.exe'
-    await first.launchDesktop()
+    const restart = await first.launchDesktop()
+    restart.page.emit('pageerror', new Error('restart'))
     assert.deepEqual(calls[1].args, offline)
     assert.equal(calls[1].executablePath, 'synthetic.exe')
     await second.launchDesktop()
+    assert.deepEqual(first.errors, ['first load', 'restart'])
+    assert.deepEqual(second.errors, [])
     assert.deepEqual(calls.map(call => call.env.LEXICON_TEST_DATA), [first.profile, first.profile, second.profile])
   } finally {
     if (exe === undefined) delete process.env.LEXICON_EXE
@@ -45,13 +50,14 @@ test('integration entrypoints leave profile choice and browser launch to their f
     assert.doesNotMatch(source, /LEXICON_(?:TEST_DATA|EXE|TEST_BROWSER|ARTIFACT_DIR)|['"]playwright['"]/, file)
     assert.doesNotMatch(source, /setItem\(\s*['"]lexicon-guide-v3['"]/, file)
     if (file.endsWith('.mjs')) assert.doesNotMatch(source, /desktopFixture\.cjs/, file)
+    else assert.doesNotMatch(source, /\.firstWindow\(|\.on\(['"]pageerror['"]/, file)
   }
 })
 
 test('desktop tests isolate external routes and stop on a failed network setup', async t => {
   const evaluate = mock.fn()
   const close = mock.fn()
-  t.mock.method(require('playwright')._electron, 'launch', async () => ({ evaluate, close }))
+  t.mock.method(require('playwright')._electron, 'launch', async () => ({ evaluate, close, firstWindow: async () => new EventEmitter() }))
   const fixture = desktopFixture('offline')
   await fixture.launchDesktop()
   const onBeforeRequest = mock.fn()
@@ -75,21 +81,31 @@ test('desktop tests isolate external routes and stop on a failed network setup',
 })
 
 test('only frame-sensitive desktop suites opt into uninterrupted rendering', async t => {
-  const firstWindow = mock.fn()
+  const firstWindow = mock.fn(async () => new EventEmitter())
   const evaluate = mock.fn()
   const close = mock.fn()
   t.mock.method(require('playwright')._electron, 'launch', async () => ({ firstWindow, evaluate, close }))
   await desktopFixture('ordinary').launchDesktop()
   assert.equal(evaluate.mock.callCount(), 1)
-  assert.equal(firstWindow.mock.callCount(), 0)
+  assert.equal(firstWindow.mock.callCount(), 1)
   const measured = desktopFixture('measured', { continuousFrames: true })
   await measured.launchDesktop()
-  assert.equal(firstWindow.mock.callCount(), 1)
+  assert.equal(firstWindow.mock.callCount(), 2)
+  assert.equal(evaluate.mock.callCount(), 3)
   const setBackgroundThrottling = mock.fn()
-  evaluate.mock.calls.at(-1)!.arguments[0]({
-    BrowserWindow: { getAllWindows: () => [{ webContents: { setBackgroundThrottling } }] },
-  })
-  assert.deepEqual(setBackgroundThrottling.mock.calls[0].arguments, [false])
+  const setPosition = mock.fn()
+  const [prepare, isolatePointer] = evaluate.mock.calls.at(-1)!.arguments
+  assert.equal(isolatePointer, process.platform === 'win32')
+  const window = { setPosition, getSize: () => [1320, 900], webContents: { setBackgroundThrottling } }
+  const electron = {
+    BrowserWindow: { getAllWindows: () => [window] },
+    screen: { getAllDisplays: () => [{ bounds: { x: 0 } }, { bounds: { x: -1920 } }] },
+  }
+  prepare(electron, false)
+  assert.equal(setPosition.mock.callCount(), 0)
+  prepare(electron, true)
+  assert.deepEqual(setBackgroundThrottling.mock.calls.map(call => call.arguments), [[false], [false]])
+  assert.ok(setPosition.mock.calls[0].arguments[0] + window.getSize()[0] < -1920)
   firstWindow.mock.mockImplementationOnce(() => { throw new Error('window missing') })
   await assert.rejects(measured.launchDesktop(), /window missing/)
   assert.equal(close.mock.callCount(), 1)

@@ -1,11 +1,11 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { launchDesktop } = desktopFixture('appearance')
+const { errors, launchDesktop } = desktopFixture('appearance')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const assert = require('node:assert/strict')
 
-const report = { checks: [], screenshots: [], errors: [] }
+const report = { checks: [], screenshots: [], errors }
 let app, page
 const nav = async name => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click()
 const check = name => report.checks.push(name)
@@ -127,9 +127,7 @@ async function checkSticky(theme) {
 }
 
 async function launch() {
-  app = await launchDesktop()
-  page = await app.firstWindow()
-  page.on('pageerror', e => report.errors.push(e.message))
+  ;({ app, page } = await launchDesktop())
   page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()) })
   await page.locator('nav[aria-label=主导航]').waitFor()
 }

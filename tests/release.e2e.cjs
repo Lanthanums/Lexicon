@@ -1,17 +1,15 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { checkOffline, checkStartup, out, skipGuide } = require('./pageFixture.cjs')
-const { launchDesktop, profile } = desktopFixture('release')
+const { errors, launchDesktop, profile } = desktopFixture('release')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
 const manifest = require('../package.json')
 const { version } = manifest
 const versionLabel = 'v' + version.replace(/^(\d+\.\d+)\.0(?=$|-)/, '$1').replace(/-beta\.(\d+)$/, ' beta$1')
-const report = { checks: [], errors: [], screenshots: [] }
+const report = { checks: [], errors, screenshots: [] }
 let app, page
 async function launch() {
-  app = await launchDesktop()
-  page = await app.firstWindow()
-  page.on('pageerror', error => report.errors.push(error.message))
+  ;({ app, page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
   await checkStartup(page, process.env.LEXICON_PROFILE === '1')
   const runtime = await app.evaluate(({ app, BrowserWindow }) => {

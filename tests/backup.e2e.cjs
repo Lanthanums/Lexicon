@@ -1,15 +1,13 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { out, skipGuide } = require('./pageFixture.cjs')
-const { launchDesktop, profile } = desktopFixture('backup')
+const { errors, launchDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
 
 const legacy = { words: { old: { id: 'old', text: 'accept', gloss: '接受', phonetic: '/əkˈsept/', meanings: [{ pos: 'v.', en: 'to receive willingly', zh: '接受' }], source: 'manual', groupId: 'g', addedAt: 1 } }, groups: { g: { id: 'g', wordIds: ['old'], manual: false, createdAt: 1 } }, stats: { old: { correct: 4, wrong: 2, level: 2 } } }
-const report = { checks: [], errors: [] }
-let app
+const report = { checks: [], errors }
+let app, page
 ;(async()=>{
-  app = await launchDesktop()
-  const page = await app.firstWindow()
-  page.on('pageerror',e=>report.errors.push(e.message))
+  ;({ app, page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
   await skipGuide(page)
   await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click()

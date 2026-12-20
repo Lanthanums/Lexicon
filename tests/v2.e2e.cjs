@@ -1,9 +1,9 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { launchDesktop } = desktopFixture('v2', { continuousFrames: true })
+const { errors, launchDesktop } = desktopFixture('v2', { continuousFrames: true })
 const path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict')
 
-const report={checks:[],screenshots:[],errors:[]};let app,page
+const report={checks:[],screenshots:[],errors};let app,page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(120)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const card=id=>page.locator(`[data-card-id="${id}"]`)
@@ -47,8 +47,8 @@ async function safeDrag(source,target,sp,kind,inspect){
 async function dragCard(source,target,kind='shape',inspect){await safeDrag(card(source),card(target),{x:30,y:8},kind,inspect)}
 async function dragWord(word,target,kind='shape',inspect){await safeDrag(page.locator(`[data-drag-word="${word}"]`).first(),card(target),{x:25,y:15},kind,inspect)}
 ;(async()=>{
- app=await launchDesktop()
- page=await app.firstWindow();page.on('pageerror',e=>report.errors.push(e.message));await page.locator('nav[aria-label=主导航]').waitFor();await skipGuide(page);await page.setViewportSize({width:1920,height:1100});await reset()
+ ;({ app, page } = await launchDesktop())
+  await page.locator('nav[aria-label=主导航]').waitFor();await skipGuide(page);await page.setViewportSize({width:1920,height:1100});await reset()
  assert.equal(await page.locator('[data-card-kind=custom]').count(),0);assert.equal(await card('stories').getByRole('heading').count(),0);assert.equal(await card('peace').getByRole('heading').textContent(),'平静与安宁');assert.equal((await state()).words.parable.gloss,defs.parable)
  assert.equal(await card('stories').getByText(/来源：Open English/).count(),0);assert.equal(await card('stories').locator('[data-management-word]').getByText('近义组',{exact:true}).count(),0)
  for(const id of ['shape-a','stories']){assert.equal(await card(id).getByRole('combobox').count(),0);assert.equal(await card(id).getByRole('button',{name:/删除|归组|移出/}).count(),0);assert.ok(await card(id).getByRole('img',{name:/熟练度/}).count()>0)}

@@ -1,9 +1,9 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { checkComposition, importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
-const { launchDesktop } = desktopFixture('beta2')
+const { errors, launchDesktop } = desktopFixture('beta2')
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
-const report={checks:[],screenshots:[],errors:[]};let app,page
+const report={checks:[],screenshots:[],errors};let app,page
 const nav=async name=>{await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await page.waitForTimeout(280)}
 const state=async()=>{await page.waitForTimeout(240);return page.evaluate(()=>JSON.parse(localStorage.getItem('lexicon-state-v1')))}
 const entryFocused=()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='录入英文单词')
@@ -52,8 +52,8 @@ async function mockDictionary(){await page.evaluate(()=>{
  }
 })}
 ;(async()=>{
- app=await launchDesktop()
- page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1360,height:1000})
+ ;({ app, page } = await launchDesktop())
+  await page.locator('nav[aria-label=主导航]').waitFor();await page.setViewportSize({width:1360,height:1000})
  await skipGuide(page);let dialog
 
  await importFixture(fixture(4));await nav('录入与管理词汇');await entryFocused()

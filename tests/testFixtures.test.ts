@@ -128,16 +128,22 @@ test('the desktop report includes shutdown errors and preserves failures through
     const page = new EventEmitter()
     pages.push(page)
     let initialized = false
+    let destroyed = false
     return {
       firstWindow: async () => page,
-      evaluate: async () => {
-        events.push(initialized ? 'destroy' : 'initialize')
-        initialized = true
+      evaluate: async (evaluate: (electron: unknown) => void) => {
+        if (initialized) {
+          evaluate({ BrowserWindow: { getAllWindows: () => [{ destroy: () => { destroyed = true } }] } })
+          events.push('destroy')
+        } else {
+          events.push('initialize')
+          initialized = true
+        }
       },
       close: async () => {
         events.push('close')
         if (pages.length === 2) page.emit('pageerror', new Error('unload failed'))
-        if (pages.length > 2) throw new Error('close failed')
+        if ((pages.length === 3 && !destroyed) || pages.length === 4) throw new Error('close failed')
       },
     }
   })
@@ -168,7 +174,8 @@ test('the desktop report includes shutdown errors and preserves failures through
     })
     assert.match(reports['guide-report.json'].failure!, /original failure/)
     assert.deepEqual(events, [
-      'initialize', 'close', 'initialize', 'close', 'initialize', 'close',
+      'initialize', 'close', 'initialize', 'close',
+      'initialize', 'close', 'destroy', 'close',
       'initialize', 'capture', 'destroy', 'close',
     ])
   } finally {

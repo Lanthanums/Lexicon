@@ -60,9 +60,9 @@ function desktopFixture(suite, { continuousFrames = false, reportName = suite } 
   }
 
   async function closeDesktop() {
-    const app = active
+    // Retain the handle for failure cleanup until Electron actually closes.
+    await active?.close()
     active = undefined
-    await app?.close()
   }
 
   async function run(exercise, onFailure) {
@@ -85,6 +85,7 @@ function desktopFixture(suite, { continuousFrames = false, reportName = suite } 
           for (const window of BrowserWindow.getAllWindows()) window.destroy()
         }).catch(console.error)
         await closeDesktop().catch(console.error)
+        active = undefined
       }
     }
     const json = JSON.stringify(report, null, 2)

@@ -48,8 +48,8 @@ The shell assembles dependencies. Pages own navigation and sections own feature 
 
 | Responsibility | Implementation | Boundary |
 | --- | --- | --- |
-| Rendering and interaction | React, Radix, Sonner, Reicon, Recharts | Reuse `components/ui` for controls, notifications and icon sizing. `sections` owns feature interactions. Chart data and scheduling rules live outside React. |
-| Styles | Tailwind, PostCSS, CSS custom properties | Compose variants through `components/ui/button-variants.ts` and merge classes through `components/ui/classNames.ts`. Change theme values in `index.css`. The shared appearance contract covers native window startup. |
+| Rendering and interaction | React, Radix, Sonner, Reicon, Recharts | Use Radix primitives only inside `components/ui`. Reuse the shared controls, notifications and icon sizing. `sections` owns feature interactions. Chart data and scheduling rules live outside React. |
+| Styles | Tailwind, PostCSS, CSS custom properties | Compose variants through `components/ui/button-variants.ts` and merge classes through `cn` in `components/ui/classNames.ts`. Only this module imports clsx and tailwind-merge. Change theme values in `index.css`. The shared appearance contract covers native window startup. |
 | Local computation | TypeScript and browser workers | Call the same domain functions from tests, synchronous paths and workers. Send only the records needed by each job. |
 | Dictionary services | Fetch, per-provider adapters and prebuilt WordNet shards | The renderer owns cancellation and response parsing. Baidu and Youdao request signing stay inside `platform/dictionary/translation.ts`. Forwarding hosts do not own credentials or translate provider responses. |
 | Distribution | Vite, Electron, Electron Builder | Vite bundles the renderer and license notices. The sandboxed preload exposes the desktop capabilities. The Builder file list controls the ASAR boundary. |

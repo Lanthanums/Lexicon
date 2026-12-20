@@ -26,7 +26,10 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('package.json', JSON.stringify({
     main: 'electron/main.cjs',
     scripts: { check: 'node scripts/check-architecture.mjs', build: 'node scripts/data.cjs' },
-    devDependencies: { 'reicon-react': '1', postcss: '1', typescript: '1', tsx: '1' },
+    devDependencies: {
+      'reicon-react': '1', postcss: '1', typescript: '1', tsx: '1',
+      '@radix-ui/react-dialog': '1', clsx: '1', 'tailwind-merge': '1',
+    },
   }))
   put('vite.config.ts', "import './scripts/notices'")
   put('scripts/notices.ts', "import 'node:fs/promises'")
@@ -34,7 +37,9 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('tests/probe.test.ts', "createRequire(import.meta.url)('../electron/disk.cjs')")
   put('tests/scene.e2e.mjs', "import './fixture.cjs'")
   put('tests/fixture.cjs', "require('../package.json')")
-  put('src/main.tsx', `import './base.css'; import('@/pages/Home')
+  put('src/components/ui/classNames.ts', "import { clsx } from 'clsx'; import { twMerge } from 'tailwind-merge'")
+  put('src/components/ui/dialog.tsx', "import '@radix-ui/react-dialog'; import './classNames'")
+  put('src/main.tsx', `import './base.css'; import('./components/ui/dialog'); import('@/pages/Home')
     const pin = <path fill="url(#abc)" style={{ border: '1px solid hsl(var(--border))' }} />
     const url = { href: '#abcdef' }`)
   put('src/base.css', "@import url('theme.css'); @import './index.css';")
@@ -64,6 +69,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(dev['tests/scene.e2e.mjs'], ['tests/fixture.cjs'])
   assert.deepEqual(dev['tests/fixture.cjs'], ['package.json'])
   assert.deepEqual(graph.packageImports['node:fs'], ['electron/disk.cjs', 'scripts/notices.ts'])
+  assert.deepEqual(graph.packageImports['@radix-ui/react-dialog'], ['src/components/ui/dialog.tsx'])
+  assert.deepEqual(graph.packageImports.clsx, ['src/components/ui/classNames.ts'])
   assert.ok(!graph.external.includes('tsx'))
   put('tests/probe.test.ts', "import '../src/lib/dead'")
   put('src/lib/dead.ts', "export const dead = 42")
@@ -80,6 +87,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/platform/dictionary.ts', "import './dictionary/example'")
   put('src/platform/dictionary/example.ts', 'export {}')
   put('src/sections/Card.tsx', "import Check from 'reicon-react/icons/Check'; import '@/platform/dictionary'")
+  put('src/sections/InlineModal.tsx', "export * from '@radix-ui/react-dialog'; import('tailwind-merge')")
+  put('src/components/ui/Alternate.tsx', "import { clsx } from 'clsx'")
   put('src/store/direct.ts', "import '../platform/dictionary/example'")
   put('src/orphan.css', 'body { color: #abc; background: hsl(5 0% 20%); border: 1px solid rgba(0,0,0,.1) }')
   put('src/components/Badge.tsx', `const badge = <path fill="#1188ff" stroke={'#fff'}
@@ -107,6 +116,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     'src/store/direct.ts may not depend on src/platform/dictionary/example.ts',
     'src/store/librarySession.ts may not depend on src/platform/storage.ts',
     'src/store/librarySession.ts cannot import UI package', 'src/sections/Card.tsx must use the shared icon frame',
+    'src/sections/InlineModal.tsx must use shared controls', 'src/sections/InlineModal.tsx must merge classes',
+    'src/components/ui/Alternate.tsx must merge classes',
     'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',
     'electron/disk.cjs cannot import electron',
     'src/orphan.css must use theme colors for #abc', 'must use theme colors for hsl(5 0% 20%)',

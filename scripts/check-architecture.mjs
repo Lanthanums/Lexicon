@@ -97,6 +97,10 @@ function checkPackage(file, specifier) {
     const outsideUI = ['lib', 'types', 'platform'].includes(layer) || file === session
     if (outsideUI && (uiPackage.test(pkg) || specifier.endsWith('.css'))) {
       failures.push(file + ' cannot import UI package ' + pkg + ' in ' + layer)
+    } else if (pkg.startsWith('@radix-ui/') && !file.startsWith('src/components/ui/')) {
+      failures.push(file + ' must use shared controls in components/ui for ' + pkg)
+    } else if (['clsx', 'tailwind-merge'].includes(pkg) && file !== 'src/components/ui/classNames.ts') {
+      failures.push(file + ' must merge classes through cn in components/ui/classNames')
     } else if (pkg === 'reicon-react' && file !== 'src/components/ui/icons.tsx') {
       failures.push(file + ' must use the shared icon frame in components/ui/icons')
     }

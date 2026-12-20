@@ -31,15 +31,17 @@ test('import keeps historical memory bounds and rejects malformed plans as a uni
     assert.deepEqual(normalizeState(data).stats.a, data.stats.a)
   }
   for (const [key, values] of Object.entries({
-    stability: [-1, NaN, Infinity, 366, 0.0999, 365.1],
-    difficulty: [0.999, 10.001, NaN, Infinity],
-    lapses: [-1, 0.1, '1', NaN, Infinity],
+    stability: [-1, NaN, Infinity, 366, 0.0999, 365.1, '3', true, null, undefined],
+    difficulty: [0.999, 10.001, NaN, Infinity, '5', true, null, undefined],
+    lapses: [-1, 0.1, '1', NaN, Infinity, false, null, undefined],
   })) {
     for (const value of values) {
       assert.throws(() => normalizeState(snapshot({ ...plan, [key]: value })), /复习计划格式错误/)
     }
   }
-  assert.throws(() => normalizeState(snapshot(null)), /复习计划格式错误/)
+  for (const value of [null, 0, 'memory', [], {}]) {
+    assert.throws(() => normalizeState(snapshot(value)), /复习计划格式错误/)
+  }
 })
 
 test('v2 relationships, due dates and per-word notes survive round trip', () => {

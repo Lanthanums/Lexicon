@@ -1,4 +1,4 @@
-import { DIFFICULTY, MAX_MASTERY_LEVEL, STABILITY_DAYS } from './memorySchedule'
+import { isMemoryPlan, MAX_MASTERY_LEVEL } from './memorySchedule'
 import { copyLibrary, emptyLibrary, isSynonymKey } from './libraryDefaults'
 import { isWordNetSource } from './groupNames'
 import { repairRelations } from './relations'
@@ -85,13 +85,7 @@ function validateStats(stat: unknown): asserts stat is WordStats {
       (stat.lastResult !== undefined && typeof stat.lastResult !== 'boolean')) {
     throw new Error('学习记录格式错误')
   }
-  const memory = stat.memory
-  if (memory !== undefined && (!isRecord(memory) || !finite(memory.stability) ||
-      memory.stability < STABILITY_DAYS.legacyMin || memory.stability > STABILITY_DAYS.max ||
-      !finite(memory.difficulty) || memory.difficulty < DIFFICULTY.min || memory.difficulty > DIFFICULTY.max ||
-      !finite(memory.lapses) || !Number.isInteger(memory.lapses) || memory.lapses < 0)) {
-    throw new Error('复习计划格式错误')
-  }
+  if (stat.memory !== undefined && !isMemoryPlan(stat.memory)) throw new Error('复习计划格式错误')
 }
 
 function readStats(table: unknown, words: LibraryState['words']) {

@@ -1,14 +1,22 @@
-import type { LibrarySnapshot, LibraryState, WordStats } from '../types/index'
+import { isRecord, type LibrarySnapshot, type LibraryState, type WordStats } from '../types/index'
 import { dayKey } from './localCalendar'
 
 export const DAY = 86_400_000
 // A saved plan can predate the lower bound used after an answer.
-export const STABILITY_DAYS = Object.freeze({ legacyMin: 0.1, answerMin: 0.25, max: 365 })
-export const DIFFICULTY = Object.freeze({ min: 1, initial: 5, max: 10 })
+const STABILITY_DAYS = Object.freeze({ legacyMin: 0.1, answerMin: 0.25, max: 365 })
+const DIFFICULTY = Object.freeze({ min: 1, initial: 5, max: 10 })
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 const LEGACY_DAYS = [1, 3, 7, 14, 30, 60] as const
 export const MAX_MASTERY_LEVEL = LEGACY_DAYS.length - 1
+
+export function isMemoryPlan(value: unknown): value is NonNullable<WordStats['memory']> {
+  if (!isRecord(value)) return false
+  const { stability, difficulty, lapses } = value
+  return typeof stability === 'number' && stability >= STABILITY_DAYS.legacyMin && stability <= STABILITY_DAYS.max &&
+    typeof difficulty === 'number' && difficulty >= DIFFICULTY.min && difficulty <= DIFFICULTY.max &&
+    typeof lapses === 'number' && Number.isInteger(lapses) && lapses >= 0
+}
 
 export function clampMasteryLevel(level: number | undefined): number {
   return level !== undefined && Number.isFinite(level) ? clamp(Math.round(level), 0, MAX_MASTERY_LEVEL) : 0

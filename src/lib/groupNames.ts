@@ -1,11 +1,11 @@
 import type { GroupKind, GroupRef, LibrarySnapshot, SynonymSet, WordSnapshot } from '../types/index'
 
-export const RELATION_LABELS: Record<GroupRef['kind'], string> = {
+export const RELATION_LABELS = Object.freeze({
   shape: '形近组',
   synonym: '近义组',
   custom: '自定义组',
   isolated: '独立单词',
-}
+} satisfies Record<GroupRef['kind'], string>)
 
 const OPEN: Record<string, string> = {
   '(': ')',

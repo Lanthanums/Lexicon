@@ -1,3 +1,5 @@
+import { SYNONYM_MODES } from '../src/types/index'
+import { SHAPE_THRESHOLD } from '../src/lib/similarity'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { createGuideLibrary } from '../src/sections/tutorial'
 import assert from 'node:assert/strict'
@@ -149,4 +151,11 @@ test('decoding a private JSON tree and normalizing a borrowed object have the sa
   borrowed.words['guide-adapt'].gloss = 'private change'
   borrowed.groups[borrowed.words['guide-adapt'].groupId].wordIds.length = 0
   assert.equal(JSON.stringify(input), raw)
+})
+
+test('consumers cannot widen the persisted mode and threshold rules at runtime', () => {
+  assert.equal(Reflect.set(SYNONYM_MODES, SYNONYM_MODES.length, 'auto-merge'), false)
+  assert.equal(Reflect.set(SHAPE_THRESHOLD, 'max', 1), false)
+  assert.throws(() => normalizeState({ ...legacy, settings: { synonymMode: 'auto-merge' } }))
+  assert.throws(() => normalizeState({ ...legacy, settings: { threshold: .99 } }))
 })

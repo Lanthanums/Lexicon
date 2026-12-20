@@ -2,10 +2,10 @@ import { RELATION_KINDS, type GroupKind, type GroupRef, type LibrarySnapshot, ty
 import { memberWords, relationTable, sameGroup, type RelationData } from './relations'
 import { createDropPreview } from './grouping'
 import { prepareSpelling, similarityScore } from './similarity'
-import { cardHeading, groupTitle, RELATION_LABELS } from './groupNames'
+import { cardHeading, groupTitle } from './groupNames'
 
 export type RelationFilter = GroupRef['kind']
-export const RELATION_FILTERS = Object.freeze(Object.keys(RELATION_LABELS) as RelationFilter[])
+export const RELATION_FILTERS = Object.freeze([...RELATION_KINDS, 'isolated'] as const)
 // An empty selection means unrestricted. Selecting every kind returns to that same state.
 export type ManagementFilters = readonly RelationFilter[]
 const timeOrders = Object.freeze(['newest', 'oldest'] as const)

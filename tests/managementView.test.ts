@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { LibraryState } from '../src/types/index'
+import { RELATION_KINDS, type LibraryState } from '../src/types/index'
+import { RELATION_LABELS } from '../src/lib/groupNames'
+import { dropKindAt } from '../src/lib/grouping'
 import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, membershipsOf, createMemberSearch, deriveManagementView, managementOrder, managementListing, sortManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+
+test('drop zones and filters share stable relation order independent of the label table', () => {
+  assert.deepEqual(RELATION_FILTERS, [...RELATION_KINDS, 'isolated'])
+  for (const rules of [RELATION_KINDS, RELATION_FILTERS, RELATION_LABELS]) {
+    assert.ok(Object.isFrozen(rules))
+  }
+  assert.deepEqual([0, 0.5, 1].map(x => dropKindAt(x, null)), RELATION_KINDS)
+})
 
 const state: LibraryState = {
   words: {

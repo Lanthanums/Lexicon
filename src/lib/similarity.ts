@@ -4,7 +4,7 @@
  * score ∈ [0, 1]; homophones (identical IPA) always score 1.
  */
 
-export const SHAPE_THRESHOLD = { min: .5, max: .95, step: .01, initial: .7 } as const
+export const SHAPE_THRESHOLD = Object.freeze({ min: .5, max: .95, step: .01, initial: .7 })
 
 // Historical traces can contain other values. Only current settings use these bounds.
 export function isShapeThreshold(value: unknown): value is number {

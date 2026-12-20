@@ -1,4 +1,4 @@
-export const RELATION_KINDS = ['shape', 'synonym', 'custom'] as const
+export const RELATION_KINDS = Object.freeze(['shape', 'synonym', 'custom'] as const)
 export type GroupKind = (typeof RELATION_KINDS)[number]
 export interface GroupRef { kind: GroupKind | 'isolated'; id: string }
 export interface DragItem { ref: GroupRef; wordId?: string }
@@ -74,7 +74,7 @@ export interface DictProviderConfig {
   glossPath?: string
 }
 
-export const SYNONYM_MODES = ['offline', 'verified'] as const
+export const SYNONYM_MODES = Object.freeze(['offline', 'verified'] as const)
 
 export interface Settings {
   synonymMode?: (typeof SYNONYM_MODES)[number]

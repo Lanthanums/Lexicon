@@ -28,6 +28,22 @@ async function publicTarget(raw, signal) {
   if (!addresses.length || addresses.some(a => isPrivate(a.address))) throw new Error('Private target blocked')
   return target
 }
+
+const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+// Count actual bytes before copying each chunk. Leaving the stream iterator
+// early cancels the upstream body, including when the limit is exceeded.
+async function readDictionaryBody(body) {
+  const chunks = []
+  let total = 0
+  for await (const chunk of body ?? []) {
+    total += chunk.byteLength
+    if (total > MAX_RESPONSE_BYTES) throw new Error('Dictionary response too large')
+    chunks.push(Buffer.from(chunk))
+  }
+  return Buffer.concat(chunks, total)
+}
+
 async function proxy(raw, version) {
   let target = raw
   const controller = new AbortController()
@@ -41,16 +57,13 @@ async function proxy(raw, version) {
         await upstream.body?.cancel()
         continue
       }
-      const reader = upstream.body?.getReader(), chunks = []
-      let total = 0
-      if (reader) while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        total += value.byteLength
-        if (total > 8 * 1024 * 1024) { await reader.cancel(); throw new Error('Dictionary response too large') }
-        chunks.push(Buffer.from(value))
-      }
-      return new Response(Buffer.concat(chunks), { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } })
+      return new Response(await readDictionaryBody(upstream.body), {
+        status: upstream.status,
+        headers: {
+          'content-type': upstream.headers.get('content-type') || 'application/json',
+          'cache-control': 'no-store',
+        },
+      })
     }
     throw new Error('Too many redirects')
   } finally { clearTimeout(timer) }

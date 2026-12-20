@@ -22,7 +22,7 @@ type Actions = ReturnType<typeof createLibrarySession>['actions']
 
 function changeGloss(actions: Actions, gloss: string) {
   const word = actions.getCurrentState().words.a
-  return actions.replaceDefinition(word, { text: word.text, gloss, meanings: [] })
+  return actions.replaceDefinition(word, { text: word.text, gloss, meanings: [] }, actions.dictionarySignal)
 }
 
 async function addWords(actions: Actions, count: number) {
@@ -83,7 +83,7 @@ test('published snapshots and references retained by edits cannot change between
 
   const meanings = [{ pos: 'adj', en: 'capable' }]
   Object.freeze(meanings)
-  const { undo } = actions.replaceDefinition(original.words.a, { text: 'able', gloss: '能', meanings })
+  const { undo } = actions.replaceDefinition(original.words.a, { text: 'able', gloss: '能', meanings }, actions.dictionarySignal)
   const value = getCurrentState().words.a
   meanings[0].en = 'outside'
   assert.equal(value.meanings[0].en, 'capable')
@@ -455,4 +455,32 @@ test('manual group edits allocate fresh singleton IDs while a removal keeps the 
     assert.equal(undo(), 'restored')
     assert.deepEqual(actions.getCurrentState().groups.g.wordIds, ['a', 'b', 'c'])
   }
+})
+
+test('retry results require the dictionary that started the request even when word contents match', async () => {
+  const source = fixture()
+  const { actions } = createLibrarySession(source, feedback(), {
+    loadBeforeImport: async () => JSON.stringify(source),
+    saveBeforeImport: async () => 'saved',
+    importFits: () => true,
+  })
+  const word = actions.getCurrentState().words.a
+  const result = { text: 'able', gloss: '能', meanings: [] }
+  const original = actions.dictionarySignal
+  actions.changeDictionary({ type: 'toggle', id: 'youdao-web', enabled: false })
+  const replaced = actions.getCurrentState()
+  assert.throws(() => actions.replaceDefinition(word, result, original), StaleDefinition)
+  assert.equal(actions.getCurrentState(), replaced)
+  const beforeRestore = actions.dictionarySignal
+  assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'imported')
+  const restored = actions.getCurrentState()
+  for (const wrong of [original, beforeRestore, new AbortController().signal]) {
+    assert.throws(() => actions.replaceDefinition(word, result, wrong), StaleDefinition)
+    assert.equal(actions.getCurrentState(), restored)
+  }
+  const owner = actions.dictionarySignal
+  actions.recordAnswers([{ wordId: word.id, correct: true }])
+  actions.replaceDefinition(restored.words.a, result, owner)
+  assert.equal(actions.getCurrentState().words.a.gloss, '能')
+  assert.equal(actions.getCurrentState().stats.a.correct, 1)
 })

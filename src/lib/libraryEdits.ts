@@ -136,7 +136,7 @@ export function deleteManagedItem(draft: LibraryState, kind: ManagedKind, id: st
 
 export class StaleDefinition extends Error {
   constructor() {
-    super('词条已更新或移除，请检查当前释义。')
+    super('词典或词条已变化，请检查当前释义。')
   }
 }
 

@@ -6,7 +6,7 @@ import { saveManagementEdits, type EditorDraft } from '@/lib/managementEdits'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
 import {
-  applyClusters, deleteManagedItem, editLibrary, replaceDefinition,
+  applyClusters, deleteManagedItem, editLibrary, replaceDefinition, StaleDefinition,
   type ClusterPreview, type DraftEdit, type ManagedKind,
 } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
@@ -198,7 +198,8 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
         commit: apply => publish(editLibrary(current, apply).after),
       })
     },
-    replaceDefinition(word: WordSnapshot, result: LookupResult) {
+    replaceDefinition(word: WordSnapshot, result: LookupResult, owner: AbortSignal) {
+      if (owner !== dictionaryLifetime.signal) throw new StaleDefinition()
       return commitEdit(editLibrary(current, draft => replaceDefinition(draft, word, result)))
     },
     mergeGroups(source: DragItem, target: GroupRef, kind: GroupKind) {

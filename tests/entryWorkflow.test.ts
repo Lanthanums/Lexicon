@@ -73,7 +73,7 @@ test('a review is reused only while the visible group membership and definitions
     decisions.push([task.changed, task.options[0].members[0].gloss])
     if (!task.changed) {
       const word = actions.getCurrentState().words.dare
-      actions.replaceDefinition(word, { text: word.text, gloss: '敢于', meanings: [] })
+      actions.replaceDefinition(word, { text: word.text, gloss: '敢于', meanings: [] }, actions.dictionarySignal)
     } else {
       const state = actions.getCurrentState()
       actions.saveDraft({

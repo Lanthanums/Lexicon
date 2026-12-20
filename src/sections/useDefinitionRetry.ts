@@ -38,7 +38,7 @@ export function useDefinitionRetry(notify: (title: string, undo: () => void) => 
     try {
       const result = await retryDefinition(word.text, signal)
       if (signal.aborted) return
-      const { undo } = replaceDefinition(word, result)
+      const { undo } = replaceDefinition(word, result, dictionarySignal)
       notify(`「${word.text}」的释义已更新`, undo)
     } catch (error) {
       if (!signal.aborted) {

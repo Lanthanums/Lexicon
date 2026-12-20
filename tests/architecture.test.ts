@@ -335,6 +335,28 @@ test('production control flow stays within four nested blocks per function', asy
   }
 })
 
+test('production and build functions cap decisions while treating a switch as one branch', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const paths = Array.from({ length: 20 }, (_, i) => `if (n === ${i}) return ${i}`)
+  const cases = Array.from({ length: 24 }, (_, i) => `case ${i}: return ${i}`)
+  const sample = `
+    function atLimit(n) { ${paths.slice(1).join('\n')} }
+    function overLimit(n) { ${paths.join('\n')} }
+    function lookup(n) { switch (n) { ${cases.join('\n')} } }
+  `
+  for (const filePath of [
+    'src/lib/entryPlan.ts', 'src/sections/Management.tsx', 'src/platform/helper.mts',
+    'electron/main.cjs', 'scripts/check-architecture.mjs', 'scripts/dev.ts',
+    'tailwind.config.js', 'vite.config.ts',
+  ]) {
+    const [report] = await lint.lintText(sample, { filePath })
+    assert.equal(report.fatalErrorCount, 0, filePath)
+    const violations = report.messages.filter(message => message.ruleId === 'complexity')
+    assert.equal(violations.length, 1, filePath)
+    assert.match(violations[0].message, /overLimit.*21/, filePath)
+  }
+})
+
 test('only the startup profilers can write production console logs', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const [filePath, allowed] of [

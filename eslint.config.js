@@ -98,11 +98,12 @@ const typescript = '**/*.{ts,tsx,mts,cts}'
 const javascript = '**/*.{js,cjs,mjs}'
 const renderer = `src/${typescript}`
 const desktop = `electron/${javascript}`
+const buildConfigs = '*.config.{cjs,mjs,js}'
 
 export default defineConfig([
   globalIgnores(['dist', 'release', 'verification', 'coverage', 'playwright-report', 'test-results']),
   {
-    files: ['*.config.{cjs,mjs,js}', desktop, `scripts/${javascript}`, `tests/${javascript}`],
+    files: [buildConfigs, desktop, `scripts/${javascript}`, `tests/${javascript}`],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.nodeBuiltin },
   },
@@ -120,8 +121,11 @@ export default defineConfig([
     },
   },
   {
-    files: [renderer, desktop],
-    rules: { 'max-depth': ['error', 4] },
+    files: [renderer, desktop, `scripts/${javascript}`, `scripts/${typescript}`, buildConfigs, '*.config.{ts,mts,cts}'],
+    rules: {
+      'max-depth': ['error', 4],
+      complexity: ['error', { max: 20, variant: 'modified' }],
+    },
   },
   {
     files: [renderer, desktop],

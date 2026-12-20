@@ -11,6 +11,10 @@ const require = createRequire(import.meta.url)
 const { desktopFixture } = require('./desktopFixture.cjs')
 const { out } = require('./pageFixture.cjs')
 
+function syntheticPage() {
+  return Object.assign(new EventEmitter(), { pageErrors: async (): Promise<Error[]> => [] })
+}
+
 test('independent desktop suites own distinct profiles and reuse only their own on restart', async t => {
   const first = desktopFixture('fixture')
   const second = desktopFixture('fixture')
@@ -19,7 +23,7 @@ test('independent desktop suites own distinct profiles and reuse only their own 
   const calls: { args: string[]; env: NodeJS.ProcessEnv; executablePath?: string }[] = []
   t.mock.method(require('playwright')._electron, 'launch', async (options: typeof calls[number]) => {
     calls.push(options)
-    return { evaluate: mock.fn(), firstWindow: async () => new EventEmitter(), close: mock.fn(async () => {}) }
+    return { evaluate: mock.fn(), firstWindow: async () => syntheticPage(), close: mock.fn(async () => {}) }
   })
   const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
   const exe = process.env.LEXICON_EXE
@@ -46,6 +50,22 @@ test('independent desktop suites own distinct profiles and reuse only their own 
   }
 })
 
+test('early renderer errors and events arriving during buffer collection appear exactly once', async t => {
+  const fixture = desktopFixture('early')
+  const page = syntheticPage()
+  page.pageErrors = async () => {
+    page.emit('pageerror', new Error('repeated'))
+    return [new Error('before the listener'), new Error('repeated'), new Error('repeated')]
+  }
+  t.mock.method(require('playwright')._electron, 'launch', async () => ({
+    evaluate: mock.fn(), firstWindow: async () => page, close: mock.fn(async () => {}),
+  }))
+  await fixture.launchDesktop()
+  page.emit('pageerror', new Error('later'))
+  assert.deepEqual(fixture.report.errors, ['before the listener', 'repeated', 'repeated', 'later'])
+  await fixture.closeDesktop()
+})
+
 test('integration entrypoints leave profile choice and browser launch to their fixtures', () => {
   for (const file of readdirSync(directory).filter(name => /\.e2e\.[cm]js$/.test(name) || name === 'library-performance.mjs')) {
     const source = readFileSync(path.join(directory, file), 'utf8')
@@ -59,7 +79,7 @@ test('integration entrypoints leave profile choice and browser launch to their f
 test('desktop tests isolate external routes and stop on a failed network setup', async t => {
   const evaluate = mock.fn()
   const close = mock.fn(async () => {})
-  t.mock.method(require('playwright')._electron, 'launch', async () => ({ evaluate, close, firstWindow: async () => new EventEmitter() }))
+  t.mock.method(require('playwright')._electron, 'launch', async () => ({ evaluate, close, firstWindow: async () => syntheticPage() }))
   const fixture = desktopFixture('offline')
   await fixture.launchDesktop()
   const onBeforeRequest = mock.fn()
@@ -84,7 +104,7 @@ test('desktop tests isolate external routes and stop on a failed network setup',
 })
 
 test('only frame-sensitive desktop suites opt into uninterrupted rendering', async t => {
-  const firstWindow = mock.fn(async () => new EventEmitter())
+  const firstWindow = mock.fn(async () => syntheticPage())
   const evaluate = mock.fn()
   const close = mock.fn(async () => {})
   t.mock.method(require('playwright')._electron, 'launch', async () => ({ firstWindow, evaluate, close }))
@@ -125,7 +145,7 @@ test('the desktop report includes shutdown errors and preserves failures through
   const events: string[] = []
   const pages: EventEmitter[] = []
   t.mock.method(require('playwright')._electron, 'launch', async () => {
-    const page = new EventEmitter()
+    const page = syntheticPage()
     pages.push(page)
     let initialized = false
     let destroyed = false

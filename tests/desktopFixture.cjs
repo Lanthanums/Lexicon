@@ -8,6 +8,19 @@ const root = path.resolve(__dirname, '..')
 // Block external hostname resolution even before the first window has loaded.
 const offline = ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND']
 
+async function collectPageErrors(page, errors) {
+  const start = errors.length
+  page.on('pageerror', error => errors.push(error.message))
+  // The first window can execute application code before firstWindow() resolves.
+  // Events received during this read may also appear in the Playwright buffer.
+  const buffered = (await page.pageErrors()).map(error => error.message)
+  for (const message of errors.slice(start)) {
+    const overlap = buffered.lastIndexOf(message)
+    if (overlap !== -1) buffered.splice(overlap, 1)
+  }
+  errors.splice(start, 0, ...buffered)
+}
+
 /** A suite owns one synthetic profile across restarts. Parallel runs never share it. */
 function desktopFixture(suite, {
   continuousFrames = false,
@@ -41,7 +54,7 @@ function desktopFixture(suite, {
         }, (_details, respond) => respond({ cancel: true }))
       })
       const page = await app.firstWindow()
-      page.on('pageerror', error => report.errors.push(error.message))
+      await collectPageErrors(page, report.errors)
       const offscreen = isolatePointer && process.platform === 'win32'
       if (continuousFrames || offscreen) {
         await app.evaluate(({ BrowserWindow, screen }, options) => {

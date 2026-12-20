@@ -115,6 +115,25 @@ test('distractors preserve shuffled peers, the strongest distinct labels and ori
   assert.deepEqual(prompt.options.map(option => option.id).sort(), ['closer', 'peer', 'prompt', 'tied'])
 })
 
+test('fallback keeps the peer shuffle but skips ranking a pool with too few labels', t => {
+  const state = fixture()
+  let reads = 0
+  for (const id of ['f', 'h']) {
+    state.words[id] = {
+      ...state.words.a, id, text: id, groupId: id,
+      get phonetic() { reads++; return undefined },
+    }
+    state.groups[id] = { id, wordIds: [id], manual: false, createdAt: 2 }
+  }
+  for (const word of Object.values(state.words)) word.gloss = '重复'
+  const random = t.mock.method(Math, 'random', () => 0)
+  const questions = quizPool(state).draw({ mode: 'en2zh', scope: 'custom:x', count: 'all' }, state.stats)
+  assert.deepEqual(questions.map(q => q.mode), ['spell', 'spell'])
+  // Two scheduling draws and three random swaps among four peers for each word.
+  assert.equal(random.mock.callCount(), 8)
+  assert.equal(reads, 0)
+})
+
 test('only valid groups are selectable and each quiz scope counts the same items it draws', () => {
   const state = fixture()
   const pool = quizPool(state)

@@ -61,6 +61,22 @@ export function meaningOf(w: WordSnapshot): string {
   return m?.trim() || '（无释义）'
 }
 
+// Peers follow word-table order, which can differ from a group's display order.
+// Every valid word has a nonblank spelling and meaningOf always has a fallback.
+function indexChoices(words: WordSnapshot[]) {
+  const groups = new Map<string, WordSnapshot[]>()
+  const spellings = new Set<string>()
+  const meanings = new Set<string>()
+  for (const word of words) {
+    const peers = groups.get(word.groupId)
+    if (peers) peers.push(word)
+    else groups.set(word.groupId, [word])
+    if (spellings.size <= DISTRACTORS) spellings.add(word.text)
+    if (meanings.size <= DISTRACTORS) meanings.add(meaningOf(word))
+  }
+  return { groups, zh2en: spellings.size > DISTRACTORS, en2zh: meanings.size > DISTRACTORS }
+}
+
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr]
   for (let i = a.length - 1; i > 0; i--) {
@@ -105,13 +121,18 @@ export function quizPool(state: RelationData) {
     .filter(set => set.wordIds.filter(id => state.words[id]).length >= 2)
     .sort((a, b) => b.createdAt - a.createdAt)
 
+  let choices: ReturnType<typeof indexChoices> | undefined
   let candidates: { word: WordSnapshot; spelling: ReturnType<typeof prepareSpelling> }[] | undefined
 
-  function distractorsFor(word: WordSnapshot, labelOf: (w: WordSnapshot) => string): WordSnapshot[] {
-    const sameGroup = allWords.filter(w => w.id !== word.id && w.groupId === word.groupId)
+  function distractorsFor(word: WordSnapshot, mode: ChoiceQuestion['mode'], labelOf: (w: WordSnapshot) => string) {
+    choices ??= indexChoices(allWords)
+    const peers = choices.groups.get(word.groupId) ?? []
+    const sameGroup = shuffle(peers.filter(w => w.id !== word.id))
+    // Keep the same random draws even when the question must fall back to spelling.
+    if (!choices[mode]) return []
     const seen = new Set([labelOf(word)])
     const out: WordSnapshot[] = []
-    for (const peer of shuffle(sameGroup)) {
+    for (const peer of sameGroup) {
       const label = labelOf(peer)
       if (!seen.has(label) && label.trim()) {
         seen.add(label)
@@ -148,7 +169,7 @@ export function quizPool(state: RelationData) {
   function wordQuestion(word: WordSnapshot, mode: WordQuestion['mode']): WordQuestion {
     if (mode !== 'spell') {
       const label = mode === 'zh2en' ? (w: WordSnapshot) => w.text : meaningOf
-      const others = distractorsFor(word, label)
+      const others = distractorsFor(word, mode, label)
       if (others.length === DISTRACTORS) {
         return {
           key: `${mode}:${word.id}`, mode, wordId: word.id,

@@ -15,8 +15,8 @@ import { toast } from 'sonner'
 import { memberFeedback, type MemberPractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import {
-  editableWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
-  removeDraftMember, restoreDraftMember, type WordEdit,
+  editableWord, editDraftWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
+  removeDraftMember, restoreDraftMember,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
 import { createMemberSearch, membershipsOf, type ManagementView } from '@/lib/managementView'
@@ -140,15 +140,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     if (draft.ids.includes(word.id)) return
     setDraft(current => current.ids.includes(word.id) ? current : { ...current, ids: [...current.ids, word.id] })
     setAnnounce(`已添加「${word.text}」，当前第 ${draft.ids.length + 1} 个`)
-  }
-
-  function updateWordEdit(word: WordSnapshot, apply: (current: WordEdit) => WordEdit) {
-    setDraft(current => {
-      const existing = current.edits[word.id] ?? editableWord(word)
-      const next = apply(existing)
-      if (next === existing) return current
-      return { ...current, edits: { ...current.edits, [word.id]: next } }
-    })
   }
 
   const order = useMemberOrder(draft.ids, ids => {
@@ -288,8 +279,14 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }, [draft.ids, lesson, level, report, announce])
 
   function fields(word: WordSnapshot, detached = false) {
-    return <WordFields word={word} edit={draft.edits[word.id] ?? editableWord(word)}
-      glossField={glossField} detached={detached} draftUndo={draftUndo} update={apply => updateWordEdit(word, apply)} />
+    return <WordFields
+      word={word}
+      edit={editableWord(word, draft.edits[word.id])}
+      glossField={glossField}
+      detached={detached}
+      draftUndo={draftUndo}
+      update={change => setDraft(current => editDraftWord(current, word, change))}
+    />
   }
 
   function renderMembers() {

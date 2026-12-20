@@ -506,6 +506,29 @@ test('manual group edits allocate fresh singleton IDs while a removal keeps the 
   }
 })
 
+test('a note and a concurrent retry can be undone in reverse order without losing either change', () => {
+  for (const retryFirst of [true, false]) {
+    const { actions } = createLibrarySession(fixture(), feedback())
+    const { dictionarySignal, getCurrentState, saveDraft, replaceDefinition } = actions
+    const original = getCurrentState()
+    const note = openManagementDraft(original, { kind: 'isolated', id: 'a' })
+    note.edits.a = { usageNote: '手写笔记' }
+    const save = () => saveDraft(note)
+    const retry = () => replaceDefinition(original.words.a, {
+      text: 'able', gloss: '有能力的', phonetic: '/new/', meanings: [{ pos: 'adj.', en: 'capable' }],
+    }, dictionarySignal)
+    const first = retryFirst ? retry() : save()
+    const intermediate = getCurrentState().words.a
+    const last = retryFirst ? save() : retry()
+    assert.equal(getCurrentState().words.a.usageNote, '手写笔记')
+    assert.equal(getCurrentState().words.a.gloss, '有能力的')
+    assert.equal(last.undo(), 'restored')
+    assert.deepEqual(getCurrentState().words.a, intermediate)
+    assert.equal(first.undo(), 'restored')
+    assert.deepEqual(getCurrentState().words.a, original.words.a)
+  }
+})
+
 test('retry results require the dictionary that started the request even when word contents match', async () => {
   const source = fixture()
   const { actions } = createLibrarySession(source, feedback(), {

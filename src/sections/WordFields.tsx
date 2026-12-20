@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Plus } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import type { WordEdit } from '@/lib/managementEdits'
+import type { WordChange, WordEdit } from '@/lib/managementEdits'
 import type { Word, WordMeaning } from '@/types'
 import ConfirmManagement from './ConfirmManagement'
 import type { useDraftUndo } from './managementFeedback'
@@ -14,22 +14,22 @@ interface WordFieldsProps {
   glossField: RefObject<HTMLTextAreaElement | null>
   detached: boolean
   draftUndo: ReturnType<typeof useDraftUndo>
-  update: (apply: (current: WordEdit) => WordEdit) => void
+  update: (change: WordChange) => void
 }
 
 export default function WordFields({ word, edit, glossField, detached, draftUndo, update }: WordFieldsProps) {
   const visible = edit.meanings.flatMap((meaning, slot) => meaning ? [{ meaning, slot }] : [])
 
   function change(fields: Partial<Omit<WordEdit, 'meanings'>>) {
-    update(current => ({ ...current, ...fields }))
+    update(() => fields)
   }
 
   function setMeaning(slot: number, value: WordMeaning | null, restoring = false) {
     update(current => {
-      if (restoring && current.meanings[slot] !== null) return current
+      if (restoring && current.meanings[slot] !== null) return
       const meanings = [...current.meanings]
       meanings[slot] = value
-      return { ...current, meanings }
+      return { meanings }
     })
   }
 
@@ -39,7 +39,7 @@ export default function WordFields({ word, edit, glossField, detached, draftUndo
   }
 
   function addMeaning() {
-    update(current => ({ ...current, meanings: [...current.meanings, { pos: '', en: '', zh: '' }] }))
+    update(current => ({ meanings: [...current.meanings, { pos: '', en: '', zh: '' }] }))
   }
 
   return (

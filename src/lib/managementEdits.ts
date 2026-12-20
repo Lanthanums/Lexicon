@@ -4,18 +4,23 @@ import { saveGroup } from './grouping'
 import { rateMastery } from './memorySchedule'
 import { readRelation, type RelationTarget } from './relations'
 
-export type WordEdit = Required<Pick<WordSnapshot, 'gloss' | 'phonetic' | 'usageNote' | 'example'>> & {
+const TEXT_FIELDS = ['gloss', 'phonetic', 'usageNote', 'example'] as const
+
+export type WordEdit = Required<Pick<WordSnapshot, typeof TEXT_FIELDS[number]>> & {
   // Keep slots stable until save so removing a row never retargets other edits or pending undos.
   meanings: readonly (WordMeaning | null)[]
 }
 
-export function editableWord(word: WordSnapshot): WordEdit {
+export type WordChange = (current: WordEdit) => Partial<WordEdit> | undefined
+
+/** Untouched fields stay live while retries or undo update the underlying word. */
+export function editableWord(word: WordSnapshot, edits?: Partial<WordEdit>): WordEdit {
   return {
-    gloss: word.gloss,
-    phonetic: word.phonetic ?? '',
-    meanings: word.meanings,
-    usageNote: word.usageNote ?? '',
-    example: word.example ?? '',
+    gloss: edits?.gloss ?? word.gloss,
+    phonetic: edits?.phonetic ?? word.phonetic ?? '',
+    meanings: edits?.meanings ?? word.meanings,
+    usageNote: edits?.usageNote ?? word.usageNote ?? '',
+    example: edits?.example ?? word.example ?? '',
   }
 }
 
@@ -31,8 +36,15 @@ export interface EditorDraft extends GroupFields {
   initial: GroupFields & { groupId?: string }
   baselineIds: string[]
   ownMembershipChange: boolean
-  edits: Record<string, WordEdit>
+  edits: Record<string, Partial<WordEdit>>
   mastery: Record<string, number>
+}
+
+export function editDraftWord(draft: EditorDraft, word: WordSnapshot, change: WordChange): EditorDraft {
+  const previous = draft.edits[word.id]
+  const patch = change(editableWord(word, previous))
+  if (!patch) return draft
+  return { ...draft, edits: { ...draft.edits, [word.id]: { ...previous, ...patch } } }
 }
 
 export function openManagementDraft(state: LibrarySnapshot, target: RelationTarget): EditorDraft {
@@ -61,7 +73,8 @@ export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraf
   // Membership and word edits are independent. Save writes all live edits,
   // including a word that was detached. Correct visible rows in display order first.
   const edits = Object.keys(draft.edits)
-  const blank = (id: string) => draft.edits[id] && state.words[id] && !draft.edits[id].gloss.trim()
+  const blank = (id: string) =>
+    draft.edits[id] && state.words[id] && !editableWord(state.words[id], draft.edits[id]).gloss.trim()
   const blankGloss = edits.length ? ids.find(blank) ?? edits.find(blank) : undefined
   const nameChanged = draft.name.trim() !== initial.name.trim()
   const dirty = nameChanged || draft.notes !== initial.notes || draft.kind !== initial.kind ||
@@ -139,11 +152,11 @@ export function saveManagementEdits(state: LibraryState, draft: EditorDraft, now
   for (const [wordId, edit] of Object.entries(draft.edits)) {
     const word = state.words[wordId]
     if (!word) continue
-    word.gloss = edit.gloss.trim()
-    word.phonetic = edit.phonetic.trim()
-    word.meanings = structuredClone(edit.meanings.filter(meaning => meaning !== null))
-    word.usageNote = edit.usageNote.trim()
-    word.example = edit.example.trim()
+    for (const field of TEXT_FIELDS) {
+      const value = edit[field]
+      if (value !== undefined) word[field] = value.trim()
+    }
+    if (edit.meanings) word.meanings = structuredClone(edit.meanings.filter(meaning => meaning !== null))
   }
 
   for (const [wordId, level] of Object.entries(draft.mastery)) {

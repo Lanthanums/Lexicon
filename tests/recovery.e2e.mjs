@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { importAndWaitForMirror } from './pageFixture.cjs'
+import { editAndWaitForMirror, importAndWaitForMirror } from './pageFixture.cjs'
 import { installPendingBackup, withBrowser } from './browserFixture.mjs'
 
 async function downloadJson(page, button, expectedName) {
@@ -95,7 +95,7 @@ await withBrowser(async (page, origin) => {
 })
 console.log('Concurrent recovery, full backup and separate archived relationship exports passed.')
 
-await withBrowser(async (page, origin) => {
+async function startDefinitionRetry(page, origin) {
   const fixture = {
     words: { bank: { id: 'bank', text: 'bank', groupId: 'g', gloss: '银行', source: 'api', meanings: [], addedAt: 42 } },
     groups: { g: { id: 'g', wordIds: ['bank'], manual: false, createdAt: 1 } },
@@ -128,6 +128,37 @@ await withBrowser(async (page, origin) => {
   await button('录入与管理词汇').click()
   await button('重试 bank 的释义').click()
   await page.waitForFunction(() => window.finishRetry)
+  return { button, fixture }
+}
+
+for (const retryFirst of [true, false]) {
+  await withBrowser(async (page, origin) => {
+    const { button } = await startDefinitionRetry(page, origin)
+    await button('编辑 bank').click()
+    const dialog = page.getByRole('dialog')
+    const note = dialog.getByLabel('编辑 bank 的用法笔记', { exact: true })
+    await note.fill('我的笔记')
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).snapshotAt > 0)
+    const finish = () => page.evaluate(() => window.finishRetry())
+    const save = () => button('保存词条').click()
+    await editAndWaitForMirror(page, retryFirst ? finish : save)
+    if (retryFirst) {
+      assert.equal(await note.inputValue(), '我的笔记')
+      assert.equal(await dialog.getByLabel('编辑 bank 的中文释义', { exact: true }).inputValue(), '模拟词典的释义')
+    }
+    const saved = await editAndWaitForMirror(page, retryFirst ? save : finish)
+    const { bank } = saved.words
+    assert.equal(bank.usageNote, '我的笔记')
+    assert.equal(bank.gloss, '模拟词典的释义')
+    assert.equal(bank.phonetic, '/bank/')
+    assert.match(bank.meanings[0].en, /river edge/)
+    assert.ok(!Object.hasOwn(bank, 'example'))
+  })
+}
+console.log('Notes and retried definitions survive in either order without creating empty optional fields.')
+
+await withBrowser(async (page, origin) => {
+  const { button, fixture } = await startDefinitionRetry(page, origin)
   await button('设置与备份').click()
   await importAndWaitForMirror(page, 'new-library.json', fixture)
   await page.evaluate(() => {

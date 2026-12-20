@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import {
-  editableWord, inspectManagementDraft, moveMember, openManagementDraft, pruneMissingWords,
+  editableWord, editDraftWord, inspectManagementDraft, moveMember, openManagementDraft, pruneMissingWords,
   removeDraftMember, restoreDraftMember, saveManagementEdits,
 } from '../src/lib/managementEdits'
 
@@ -87,6 +87,32 @@ test('local changes do not advance the baseline, but persisted detachments do', 
   assert.equal(dirty(reordered), true)
   assert.deepEqual(original.ids, ['a', 'b', 'c'])
   assert.deepEqual(reordered.ids, ['b', 'a', 'c'])
+})
+
+test('a pending note or gloss never replaces untouched live definition fields', () => {
+  const state = fixture()
+  const original = openManagementDraft(state, target)
+  const notes = editDraftWord(original, state.words.a, () => ({ usageNote: ' 我的笔记 ' }))
+  const draft = editDraftWord(notes, state.words.b, () => ({ gloss: '手工释义' }))
+  assert.deepEqual(draft.edits, { a: { usageNote: ' 我的笔记 ' }, b: { gloss: '手工释义' } })
+  assert.deepEqual(original.edits, {})
+  assert.equal(editDraftWord(draft, state.words.a, () => undefined), draft)
+  for (const id of ['a', 'b']) {
+    Object.assign(state.words[id], {
+      gloss: '词典更新', phonetic: '/new/', meanings: [{ pos: 'n.', en: 'new definition' }],
+    })
+  }
+  assert.equal(editableWord(state.words.a, draft.edits.a).gloss, '词典更新')
+  assert.equal(editableWord(state.words.b, draft.edits.b).gloss, '手工释义')
+  saveManagementEdits(state, draft)
+  assert.equal(state.words.a.usageNote, '我的笔记')
+  assert.equal(state.words.a.gloss, '词典更新')
+  assert.equal(state.words.b.gloss, '手工释义')
+  for (const id of ['a', 'b']) {
+    assert.equal(state.words[id].phonetic, '/new/')
+    assert.deepEqual(state.words[id].meanings, [{ pos: 'n.', en: 'new definition' }])
+    assert.equal(Object.hasOwn(state.words[id], 'example'), false)
+  }
 })
 
 test('only the current editor’s membership changes allow a missing source to be rebuilt', () => {

@@ -236,6 +236,7 @@ test('only session transactions may publish library changes or call mutable draf
   const cases: [owner: string | null, source: string][] = [
     [provider, "import { createLibrarySession } from '@/store/librarySession'"],
     [session, "import { editLibrary as mutate } from '@/lib/libraryEdits'"],
+    [session, "import { finalizeLibraryDraft as publish } from '@/lib/libraryEdits'"],
     [session, "import { applyClusters, replaceDefinition } from '../lib/libraryEdits.ts'"],
     [session, "import { saveEntryBatch } from '@/lib/batchEntry'"],
     [session, "import { saveManagementEdits } from '@/lib/managementEdits'"],

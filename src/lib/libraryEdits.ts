@@ -20,15 +20,21 @@ interface EditOptions {
   newSingletonId?: () => string
 }
 
+// Both synchronous edits and an asynchronously planned entry own a private draft.
+// Complete it once, against the snapshot it will replace.
+export function finalizeLibraryDraft(before: LibrarySnapshot, draft: LibraryState, newSingletonId?: () => string) {
+  repairRelations(draft, { newSingletonId })
+  archiveDissolvedRelations(before, draft)
+  return validateLibraryTables(draft)
+}
+
 /** Validate a private draft before publishing it. Undo is relative to the latest library. */
 export function editLibrary<T>(
   before: LibrarySnapshot, edit: DraftEdit<T>, { recoverWordId, newSingletonId }: EditOptions = {},
 ) {
   const draft = copyLibrary(before)
   const value = edit(draft)
-  repairRelations(draft, { newSingletonId })
-  archiveDissolvedRelations(before, draft)
-  const after = validateLibraryTables(draft)
+  const after = finalizeLibraryDraft(before, draft, newSingletonId)
 
   function undo(current: LibrarySnapshot) {
     try {

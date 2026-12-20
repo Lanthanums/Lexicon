@@ -65,6 +65,38 @@ test('committing an entry takes a private copy of its lookup meanings', async ()
   assert.equal(actions.getCurrentState().words['new-able'].meanings[0].en, 'capable')
 })
 
+test('a stable batch prepares one full draft and keeps its input snapshot immutable', async t => {
+  const { options, actions } = fixture('shore')
+  const before = actions.getCurrentState()
+  const copies = t.mock.method(globalThis, 'structuredClone', globalThis.structuredClone)
+  await actions.saveEntryBatch(batch('bank', 'teller'), options)
+  assert.equal(copies.mock.calls.filter(call => call.arguments[0] === before).length, 1)
+  assert.deepEqual(Object.keys(before.words), ['shore'])
+  assert.equal(before.learning.addCount, 0)
+  assert.equal(Object.isFrozen(actions.getCurrentState().words['new-bank']), true)
+})
+
+test('review progress and a change of learning mode survive an in-flight insertion', async t => {
+  t.mock.method(Date, 'now', () => new Date(2026, 11, 19, 12).getTime())
+  const { options, actions, published } = fixture('shore')
+  const lookup = mock.fn(async () => {
+    actions.recordAnswers([{ wordId: 'shore', correct: true }])
+    actions.setLearningEnabled(false)
+    return []
+  })
+  options.evidence.lookup = lookup
+  const submitted = batch('bank')
+  const result = await actions.saveEntryBatch(submitted, options)
+  assert.equal(lookup.mock.callCount(), 1)
+  assert.equal(published.mock.callCount(), 3)
+  assert.equal(result?.added, 1)
+  const state = actions.getCurrentState()
+  assert.equal(state.stats.shore.correct, 1)
+  assert.deepEqual(state.activity[submitted.date], { added: 1, reviewed: 1 })
+  assert.equal(state.learning.enabled, false)
+  assert.equal(state.learning.addCount, 0)
+})
+
 test('a review is reused only while the visible group membership and definitions still match', async () => {
   const { options, actions } = fixture('dare', 'care')
   const decisions: [boolean, string][] = []

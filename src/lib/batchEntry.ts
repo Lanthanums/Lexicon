@@ -29,7 +29,7 @@ export interface EntryOptions {
 
 interface BatchOptions extends EntryOptions {
   getCurrentState: () => LibrarySnapshot
-  commit: (apply: (draft: LibraryState) => void) => void
+  commit: (draft: LibraryState) => void
 }
 
 interface PlannedEntry {
@@ -155,7 +155,7 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
   const choices = new Map<string, { id: string; signature: string }>()
   while (!signal.aborted) {
     const baseline = getCurrentState()
-    const draft = copyLibrary(baseline)
+    let draft = copyLibrary(baseline)
     const words = indexEntryWords(draft)
     const planner = createEntryPlanner(draft, signal, evidence)
     const excludedShape = new Set<string>()
@@ -201,10 +201,14 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
     const live = getCurrentState()
     if (live.words !== baseline.words || live.groups !== baseline.groups ||
         live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) continue
-    if (entries.length) commit(next => {
-      const liveWords = indexEntryWords(next)
-      for (const entry of entries) insertPlanned(next, entry, liveWords)
-    })
+    if (entries.length && live !== baseline) {
+      // A review or a learning update can coexist with these choices. Replay
+      // only in that case, so the latest activity and learning mode survive.
+      draft = copyLibrary(live)
+      const liveWords = indexEntryWords(draft)
+      for (const entry of entries) insertPlanned(draft, entry, liveWords)
+    }
+    if (entries.length) commit(draft)
     return entryResult(getCurrentState(), entries, duplicates, missing)
   }
 }

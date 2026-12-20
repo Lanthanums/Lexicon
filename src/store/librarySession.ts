@@ -6,7 +6,7 @@ import { saveManagementEdits, type EditorDraft } from '@/lib/managementEdits'
 import { learningProgress, recordSuggestion, thresholdRequest, type ThresholdRequest, type ThresholdSuggestion } from '@/lib/learn'
 import { copyLibrary, emptyLibrary } from '@/lib/libraryDefaults'
 import {
-  applyClusters, deleteManagedItem, editLibrary, replaceDefinition, StaleDefinition,
+  applyClusters, deleteManagedItem, editLibrary, finalizeLibraryDraft, replaceDefinition, StaleDefinition,
   type ClusterPreview, type DraftEdit, type ManagedKind,
 } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
@@ -204,7 +204,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
         ...options,
         signal: AbortSignal.any([options.signal, dictionaryLifetime.signal]),
         getCurrentState: () => current,
-        commit: apply => publish(editLibrary(current, apply).after),
+        commit: draft => publish(finalizeLibraryDraft(current, draft)),
       })
     },
     replaceDefinition(word: WordSnapshot, result: LookupResult, owner: AbortSignal) {

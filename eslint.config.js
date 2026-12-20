@@ -26,7 +26,7 @@ const useSession = 'Commit library changes via the current session actions.'
 // A consumer can own one operation without gaining all other restricted imports.
 const operations = [
   ['librarySession', ['createLibrarySession'], ['src/store/library.tsx'], 'Use the current LibraryProvider.'],
-  ['libraryEdits', ['editLibrary', 'deleteManagedItem', 'replaceDefinition', 'applyClusters'], transaction],
+  ['libraryEdits', ['editLibrary', 'finalizeLibraryDraft', 'deleteManagedItem', 'replaceDefinition', 'applyClusters'], transaction],
   ['managementEdits', ['saveManagementEdits'], transaction],
   ['grouping', ['mergeGroups', 'removeGroupMember'], transaction],
   ['batchEntry', ['saveEntryBatch'], transaction],

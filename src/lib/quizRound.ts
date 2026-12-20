@@ -296,6 +296,19 @@ export function quizPool(state: RelationData) {
   return { scopeChoices, available, draw, retry }
 }
 
+/** The progress bar and final grade count the same attempts. Credit and retry eligibility differ. */
+export function scoreRound(answers: readonly AnswerRec[]) {
+  let answered = 0, correct = 0, hinted = false
+  for (const answer of answers) {
+    if (answer.skipped) continue
+    answered++
+    if (answer.correct) correct++
+    if (answer.hintUsed) hinted = true
+  }
+  const percent = answered ? Math.round((correct / answered) * 100) : 0
+  return { answers, answered, correct, skipped: answers.length - answered, hinted, percent }
+}
+
 /** Feedback can say correct even when a hint or warm-up suppresses credit. */
 export function masteryResults({ q, correct, skipped, synonym, hintUsed = 0 }: AnswerRec): ReviewResult[] {
   if (skipped) return []

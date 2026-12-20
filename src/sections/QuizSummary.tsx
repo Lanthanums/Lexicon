@@ -1,4 +1,4 @@
-import { meaningOf, type AnswerRec } from '@/lib/quizRound'
+import { meaningOf, type AnswerRec, type scoreRound } from '@/lib/quizRound'
 import { SPELL_HINT_LIMIT } from '@/lib/quizRules'
 import { useLibrary } from '@/store/libraryContext'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,7 @@ import { GlossCompact } from './QuizGloss'
 import SynonymBreakdown from './SynonymBreakdown'
 
 interface Props {
-  answers: AnswerRec[]
+  results: ReturnType<typeof scoreRound>
   retryCount: number
   notice: string
   onRetry: () => void
@@ -14,22 +14,19 @@ interface Props {
   onExit: () => void
 }
 
-export default function QuizSummary({ answers, retryCount, notice, onRetry, onContinue, onExit }: Props) {
+export default function QuizSummary({ results, retryCount, notice, onRetry, onContinue, onExit }: Props) {
   const { state } = useLibrary()
-  const answered = answers.filter((answer) => !answer.skipped)
-  const skipped = answers.length - answered.length
-  const correct = answered.filter((answer) => answer.correct).length
-  const pct = answered.length ? Math.round((correct / answered.length) * 100) : 0
+  const { answers, answered, skipped, correct, percent, hinted } = results
   return (
     <div className="space-y-6">
       <div className="py-6 text-center">
         <p className="text-sm text-muted-foreground">本轮成绩</p>
         <p className="font-word mt-2 text-5xl tracking-tight">
           {correct}
-          <span className="text-2xl text-muted-foreground">/{answered.length}</span>
+          <span className="text-2xl text-muted-foreground">/{answered}</span>
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          正确率 {pct}%{answered.some(answer => answer.hintUsed) ? ' · 含提示后完成' : pct === 100 ? ' · 完美' : pct >= 80 ? ' · 很不错' : pct >= 60 ? ' · 继续加油' : ' · 错题值得重练'}
+          正确率 {percent}%{hinted ? ' · 含提示后完成' : percent === 100 ? ' · 完美' : percent >= 80 ? ' · 很不错' : percent >= 60 ? ' · 继续加油' : ' · 错题值得重练'}
         </p>
         {skipped > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
-  finishRound, quizPool, type AnswerRec, type Question, type QuizMode, type RoundConfig, type RoundHistory,
+  finishRound, quizPool, scoreRound, type AnswerRec, type Question, type QuizMode, type RoundConfig, type RoundHistory,
 } from '@/lib/quizRound'
 import { useRelationView } from '@/hooks/useRelationView'
 import { useLibrary } from '@/store/libraryContext'
@@ -38,6 +38,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
   const [notice, setNotice] = useState('')
 
   const [round, setRound] = useState<Round | null>(null)
+  const results = useMemo(() => scoreRound(round?.answers ?? []), [round?.answers])
   const running = !!round && round.answers.length < round.questions.length
   const scopes = useMemo(() => running ? [] : pool.scopeChoices(mode), [pool, mode, running])
   const availableCount = useMemo(() => pool.available(mode, scope), [pool, mode, scope])
@@ -227,7 +228,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
         q={q}
         index={index}
         total={questions.length}
-        correctSoFar={answers.filter(answer => answer.correct && !answer.skipped).length}
+        correctSoFar={results.correct}
         onNext={advance}
         onExit={backToSetup}
       />
@@ -245,7 +246,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
 
   return (
     <QuizSummary
-      answers={answers}
+      results={results}
       retryCount={history.retries.length}
       notice={notice}
       onRetry={retryWrong}

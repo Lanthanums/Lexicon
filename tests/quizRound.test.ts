@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
-import { finishRound, masteryResults, questionIsStale, quizPool, type RoundHistory } from '../src/lib/quizRound'
+import { finishRound, masteryResults, questionIsStale, quizPool, scoreRound, type RoundHistory } from '../src/lib/quizRound'
 import { evaluateSynonymAttempt } from '../src/lib/quizRules'
 
 const empty: RoundHistory = { words: [], sets: [], retries: [] }
@@ -208,4 +208,18 @@ test('choice phonetics, spelling hints and group prompts use their own data', ()
   assert.equal('answer' in q, false)
   state.synonymSets.s.name = 'new'
   assert.equal(questionIsStale(state, q), true)
+})
+
+test('running and final grades count hinted passes but ignore skipped attempts entirely', () => {
+  const state = fixture()
+  const [q] = quizPool(state).draw({ mode: 'spell', scope: 'all', count: '1' }, state.stats)
+  const pass = { q, given: 'a', correct: true }
+  const skipped = { ...pass, skipped: true, hintUsed: 1 }
+  assert.deepEqual(scoreRound([skipped]), {
+    answers: [skipped], answered: 0, correct: 0, skipped: 1, percent: 0, hinted: false,
+  })
+  const records = [skipped, pass, { ...pass, correct: false }, { ...pass, hintUsed: 1 }]
+  const result = scoreRound(records)
+  assert.equal(result.answers, records)
+  assert.deepEqual(result, { answers: records, answered: 3, correct: 2, skipped: 1, percent: 67, hinted: true })
 })

@@ -19,6 +19,7 @@ import {
   sortManagementCards,
   type ManagementCard,
   type ManagementFilters,
+  type ManagementRows,
   type ManagementSort,
   type RelationFilter,
 } from '@/lib/managementView'
@@ -109,13 +110,11 @@ export default function Management({
   const [editor, setEditor] = useState<EditorRequest | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const model = useRelationView(state, deriveManagementView)
-  const cards = useMemo(() => sortManagementCards(model.cards, sort, filters), [model.cards, sort, filters])
-  const rows = useMemo(
-    () =>
-      view === 'cards'
-        ? ({ view, items: cards } as const)
-        : ({ view, items: managementWords(cards, sort) } as const),
-    [view, cards, sort],
+  const rows = useMemo<ManagementRows>(
+    () => view === 'cards'
+      ? { view, items: sortManagementCards(model.cards, sort, filters) }
+      : { view, items: managementWords(model, sort, filters) },
+    [view, model, sort, filters],
   )
   const { listing, requestPage, locationProps, revealGroup, editHint, changePage } = useManagementPage(
     rows,

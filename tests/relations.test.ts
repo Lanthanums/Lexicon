@@ -10,7 +10,7 @@ test('dual membership is one shape and one synonym; list deduplicates and synony
  const state=repairRelations(fixture()), view=deriveManagementView(state)
  assert.deepEqual(view.relations.a.map(link => [link.kind, link.id]), [['shape', 'g'], ['synonym', 's']])
  assert.deepEqual(view.relations.c.map(link => link.kind), ['synonym'])
- assert.equal(managementWords(view.cards,'az').length,3)
+ assert.equal(managementWords(view,'az').length,3)
 })
 test('overlapping groups and historical archives survive opening older snapshots and exporting again',()=>{
  const state=fixture();state.synonymSets.second={id:'second',name:'another',notes:'keep',wordIds:['a','b'],createdAt:2}

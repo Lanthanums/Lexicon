@@ -97,6 +97,35 @@ test('view and order remain compatible for toolbar changes and locating a group'
   assert.deepEqual(managementOrder('cards', 'unknown'), cards)
 })
 
+test('list order uses the membership index without sorting or walking unrelated cards', () => {
+  const view = deriveManagementView(state)
+  const indexed = { ...view, get cards(): never { throw new Error('unexpected card traversal') } }
+  for (let mask = 0; mask < 1 << RELATION_FILTERS.length; mask++) {
+    const filters = RELATION_FILTERS.filter((_, bit) => mask & (1 << bit))
+    const expected = sortManagementCards(view.cards, 'newest', filters).flatMap(c => c.words.map(w => w.id))
+    const ids = managementWords(indexed, 'newest', filters).map(w => w.id)
+    assert.deepEqual(ids, ['c', 'b', 'a'].filter(id => expected.includes(id)))
+  }
+  assert.deepEqual(view.words.map(w => w.id), ['a', 'b', 'c'])
+})
+
+test('ties in both the word key and locale-equivalent IDs keep the first matching card order', () => {
+  const [a, b] = ['é', 'e\u0301']
+  assert.equal(a.localeCompare(b), 0)
+  const words = Object.fromEntries([a, b].map(id => [id, { ...state.words.a, id, text: 'equal' }]))
+  const shape = { ...state.groups.shape, id: 'b', wordIds: [a, b] }
+  const synonym = { ...state.synonymSets.syn, id: 'a', wordIds: [b, a] }
+  const view = deriveManagementView({ words, groups: { b: shape }, synonymSets: { a: synonym } })
+  for (const order of ['oldest', 'newest', 'az', 'za'] as const) {
+    for (const filters of [[], ['shape'], ['synonym'], ['shape', 'synonym']] as ManagementFilters[]) {
+      const cards = sortManagementCards(view.cards, order, filters)
+      const ids = cards[0].words.map(w => w.id)
+      assert.deepEqual(managementWords(view, order, filters).map(w => w.id), ids)
+    }
+  }
+  assert.deepEqual(view.words.map(w => w.id), [a, b])
+})
+
 test('one-shot targets resolve against the rendered rows, distinguishing same IDs in different kinds', () => {
   const view = deriveManagementView(state)
   const shape = view.cards.find(c => c.kind === 'shape')!
@@ -112,7 +141,7 @@ test('one-shot targets resolve against the rendered rows, distinguishing same ID
   assert.equal(managementListing(rows, { group, fallback: 0 }).page, 1)
   assert.equal(managementListing(rows, { group: { ...group, id: 'missing' }, fallback: 1 }).page, 1)
   assert.equal(managementListing(rows, 1).locate, undefined)
-  const list = managementListing({ view: 'list', items: managementWords(rows.items, 'az') }, { id: 'b' })
+  const list = managementListing({ view: 'list', items: managementWords(view, 'az') }, { id: 'b' })
   assert.deepEqual(list.locate, { id: 'b', group: undefined })
   assert.equal(list.page, 0)
 })
@@ -120,7 +149,7 @@ test('one-shot targets resolve against the rendered rows, distinguishing same ID
 test('card timestamp uses newest member and list A-Z is one row per word', () => {
   const view = deriveManagementView(state)
   assert.equal(view.cards.find(c => c.id === 'shape')?.latestAddedAt, 20)
-  assert.deepEqual(managementWords(view.cards, 'az').map(w => w.id), ['a', 'b', 'c'])
+  assert.deepEqual(managementWords(view, 'az').map(w => w.id), ['a', 'b', 'c'])
 })
 
 test('search matches group name, English and Chinese gloss', () => {
@@ -246,5 +275,6 @@ test('titles and candidate text ignore case and accents while word rows keep the
   const candidates = Object.fromEntries(variants.map(word => [word.id, word]))
   assert.deepEqual(createMemberSearch(candidates, [], 'synonym', .7)(''), expected)
   assert.deepEqual(sortManagementCards(cards, 'az').map(card => card.name), expected.map(word => word.text))
-  assert.deepEqual(managementWords(cards, 'az'), [...variants].sort((a, b) => a.text.localeCompare(b.text)))
+  const list = deriveManagementView({ words: candidates, groups: {}, synonymSets: {} })
+  assert.deepEqual(managementWords(list, 'az'), [...variants].sort((a, b) => a.text.localeCompare(b.text)))
 })

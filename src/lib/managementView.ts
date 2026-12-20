@@ -104,6 +104,7 @@ export function changeFilters(
 // Card titles and picker text ignore case and accents. List and search ordering
 // use full locale sensitivity, including the existing ID tie-breakers.
 const compareLabels = new Intl.Collator(undefined, { sensitivity: 'base' }).compare
+const compareWordText = new Intl.Collator().compare
 
 export function sortManagementCards(cards: ManagementCard[], sort: ManagementSort, filters: ManagementFilters = []): ManagementCard[] {
   const visible = filters.length ? cards.filter(card => filters.includes(card.kind)) : [...cards]
@@ -116,14 +117,33 @@ export function sortManagementCards(cards: ManagementCard[], sort: ManagementSor
   })
 }
 
-export function managementWords(cards: ManagementCard[], sort: ManagementSort): WordSnapshot[] {
-  const unique = new Map<string, WordSnapshot>()
+// Distinct historical IDs can compare equal in a locale. The old list took the first
+// occurrence in sorted cards as the final tie-breaker, after the word key and ID.
+function cardPositions(cards: ManagementCard[]) {
+  const positions = new Map<string, number>()
   for (const card of cards) {
-    for (const word of card.words) unique.set(word.id, word)
+    for (const { id } of card.words) {
+      if (!positions.has(id)) positions.set(id, positions.size)
+    }
   }
-  return [...unique.values()].sort((a, b) => {
-    if (sort === 'az' || sort === 'za') return (sort === 'az' ? 1 : -1) * a.text.localeCompare(b.text) || a.id.localeCompare(b.id)
-    return (sort === 'newest' ? b.addedAt - a.addedAt : a.addedAt - b.addedAt) || a.id.localeCompare(b.id)
+  return positions
+}
+
+export function managementWords(view: ManagementView, sort: ManagementSort, filters: ManagementFilters = []) {
+  const visible = filters.length ? view.words.filter(word => {
+    const links = view.relations[word.id]
+    return links.length ? links.some(link => filters.includes(link.kind)) : filters.includes('isolated')
+  }) : [...view.words]
+
+  let positions: Map<string, number> | undefined
+  return visible.sort((a, b) => {
+    const primary = sort === 'az' || sort === 'za'
+      ? (sort === 'az' ? 1 : -1) * compareWordText(a.text, b.text)
+      : (sort === 'newest' ? b.addedAt - a.addedAt : a.addedAt - b.addedAt)
+    const order = primary || a.id.localeCompare(b.id)
+    if (order || a === b) return order
+    positions ??= cardPositions(sortManagementCards(view.cards, sort, filters))
+    return positions.get(a.id)! - positions.get(b.id)!
   })
 }
 
@@ -264,7 +284,7 @@ export function createManagementSearch(view: ManagementView) {
         (mayCross && groups.length && spansFields(text, groups, titles, needle))
       ) words.push(word)
     }
-    words.sort((a, b) => a.text.localeCompare(b.text))
+    words.sort((a, b) => compareWordText(a.text, b.text))
     return result
   }
 }

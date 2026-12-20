@@ -23,15 +23,7 @@ function HistoryPlaceholder({ failed = false }: { failed?: boolean }) {
 
 const ActivityChart = lazySection(() => import('./ActivityChart'), () => <HistoryPlaceholder failed />)
 
-export default function Welcome({
-  onStartQuiz,
-  onLocateWord,
-  active = true,
-}: {
-  onStartQuiz: () => void
-  onLocateWord: (request: WordJump) => void
-  active?: boolean
-}) {
+function useHistoryReady() {
   const [historyReady, setHistoryReady] = useState(false)
   useEffect(() => {
     startup('today')
@@ -49,6 +41,19 @@ export default function Welcome({
       if (idle !== undefined) cancelIdleCallback(idle)
     }
   }, [])
+  return historyReady
+}
+
+export default function Welcome({
+  onStartQuiz,
+  onLocateWord,
+  active = true,
+}: {
+  onStartQuiz: () => void
+  onLocateWord: (request: WordJump) => void
+  active?: boolean
+}) {
+  const historyReady = useHistoryReady()
   const { state, librarySignal } = useLibrary()
   const locate = (id: string) => onLocateWord({ id, owner: librarySignal })
   const time = useLearningTime()
@@ -71,6 +76,7 @@ export default function Welcome({
   const expanded = !!daily.word && expandedWord === daily.word
   const definitions = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState(false)
+  // A cached article can span libraries. Release the previous measurement on replacement.
   useEffect(() => {
     const node = definitions.current
     if (!node || expanded) return
@@ -79,7 +85,7 @@ export default function Welcome({
     observer.observe(node)
     measure()
     return () => observer.disconnect()
-  }, [daily.word, daily.data, local, expanded])
+  }, [daily.word, daily.data, local, expanded, librarySignal])
   // Home stays mounted for drafts. Avoid scanning the library while the user is working on another tab.
   const reviewedDays = useMemo(
     () => (active && historyReady ? reviewedDates(state.activity, state.stats) : undefined),

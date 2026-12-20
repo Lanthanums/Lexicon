@@ -95,3 +95,51 @@ for (const chunk of ['GuidedTour', 'GuidePractice', 'Management']) {
   }, { firstRun: true })
 }
 console.log('Missing workspace modules leave navigation, drafts and unaffected features usable.')
+
+// A mounted page and its window listeners can outlive several library identities.
+// Observe the first published snapshot without keeping it alive in the test itself.
+async function checkReleasedLibrary(page, origin, article) {
+  await page.addInitScript(({ raw, article }) => {
+    localStorage.setItem('lexicon-state-v1', raw)
+    if (article) {
+      const now = new Date()
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+      localStorage.setItem('lexicon-daily-' + day, JSON.stringify({
+        wotd: { word: 'today', definition: '今天' },
+        data: { text: 'today', gloss: '今天', meanings: [] },
+      }))
+    }
+    const freeze = Object.freeze
+    Object.freeze = value => {
+      if (value?.words?.w?.text === 'calm' && value.groups?.g) {
+        window.initialRows = [value, value.words, value.words.w].map(row => new WeakRef(row))
+        Object.freeze = freeze
+      }
+      return freeze(value)
+    }
+  }, { raw: mirror, article })
+  const button = name => page.getByRole('button', { name, exact: true })
+  await page.goto(origin)
+  await page.locator('.headword').filter({ hasText: article ? 'today' : 'calm' }).waitFor()
+  await button('设置与备份').click()
+  await button('清空全部数据').click()
+  await button('全部清空').click()
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('lexicon-state-v1')).words.w)
+  // Publish again and return to the home screen so React can also advance its previous render.
+  await page.getByRole('slider', { name: '匹配阈值' }).press('ArrowRight')
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.threshold === .71)
+  await button('今日学习').click()
+  await page.getByRole('textbox', { name: '录入英文单词' }).fill('new entry')
+  const client = await page.context().newCDPSession(page)
+  try {
+    for (let i = 0; i < 3; i++) await client.send('HeapProfiler.collectGarbage')
+    assert.deepEqual(await page.evaluate(() => window.initialRows.map(ref => !!ref.deref())), [false, false, false])
+  } finally {
+    await client.detach()
+  }
+}
+
+for (const article of [false, true]) {
+  await withBrowser((page, origin) => checkReleasedLibrary(page, origin, article))
+}
+console.log('Reset releases the old session snapshot, word table and row with or without a cached article.')

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useLibrary } from '@/store/libraryContext'
 import { createEntryEvidence } from '@/platform/synonyms'
 import type { EntryResult } from '@/lib/batchEntry'
@@ -71,7 +71,7 @@ export default function UnifiedEntry({
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [review, setReview] = useState<EntryPrompt | null>(null)
-  const finish = useCallback(() => {
+  function finish() {
     const batch = active.current
     if (!batch) return
     active.current = undefined
@@ -79,18 +79,20 @@ export default function UnifiedEntry({
     setBusy(false)
     setReview(null)
     setProgress('')
-  }, [])
+  }
+  const release = useEffectEvent(finish)
 
   // Release the batch in the commit that hides this entry. A resolved response
   // can otherwise finish planning and write to the library before the next timer.
   useLayoutEffect(() => {
     if (!visible) return
-    dictionarySignal.addEventListener('abort', finish)
+    const end = () => release()
+    dictionarySignal.addEventListener('abort', end)
     return () => {
-      dictionarySignal.removeEventListener('abort', finish)
-      finish()
+      dictionarySignal.removeEventListener('abort', end)
+      end()
     }
-  }, [dictionarySignal, finish, visible])
+  }, [dictionarySignal, visible])
 
   function cancel() {
     finish()

@@ -51,7 +51,7 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
 }
 
 export default function DataTransfer() {
-  const { state, librarySignal, replaceLibrary, clearAll } = useLibrary()
+  const { state, getCurrentState, librarySignal, replaceLibrary, clearAll } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
   const selection = useRef<symbol | null>(null)
   const [pending, setPending] = useState<{ name: string; text: string } | null>(null)
@@ -95,7 +95,7 @@ export default function DataTransfer() {
       <h3 id={SETTINGS.backup.id} className="settings-title"><Database />{SETTINGS.backup.label}</h3>
       <div className="backup-top mt-5">
         <div className="backup-primary-actions flex flex-wrap gap-2">
-          <Button variant="outline" className="pressable" onClick={() => downloadBackup(state, 'library')}>
+          <Button variant="outline" className="pressable" onClick={() => downloadBackup(getCurrentState(), 'library')}>
             <Download />导出备份
           </Button>
           <Button variant="outline" className="pressable" onClick={() => fileRef.current?.click()}>
@@ -129,7 +129,7 @@ export default function DataTransfer() {
       {!!state.relationArchive?.length && (
         <div className="mt-4 py-4 text-sm">
           <p>关系归档 · {state.relationArchive.length} 项（含原成员和笔记）</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => downloadBackup(state, 'archive')}>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => downloadBackup(getCurrentState(), 'archive')}>
             导出关系归档
           </Button>
         </div>

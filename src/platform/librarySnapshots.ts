@@ -9,7 +9,7 @@ const BEFORE_IMPORT_KEY = 'lexicon-before-import'
 const UNREADABLE_KEY = 'lexicon-unreadable-original'
 export const SNAPSHOT_LIMIT_MIB = snapshotLimits.maxBytes / (1024 * 1024)
 
-type SaveFailure = 'backup-failed' | 'storage-failed'
+export type SaveFailure = 'backup-failed' | 'storage-failed'
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<ReturnType<typeof getDesktopBridge>>,

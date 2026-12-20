@@ -41,7 +41,8 @@ export function useDailyWord(day: string) {
   useEffect(() => {
     const controller = new AbortController()
     void refresh(selection, controller.signal)
-    return () => controller.abort()
+    // The day can outlive several replaced libraries. Retain just the controller.
+    return controller.abort.bind(controller)
   }, [selection])
 
   return {

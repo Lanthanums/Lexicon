@@ -218,41 +218,43 @@ export default function Welcome({
     <div className="today-grid" data-empty={!daily.word || undefined}>
       <DailyCard daily={daily} words={words} active={active} locate={locate} />
 
-      <section aria-label="学习日历" className="calendar">
-        <h2>
-          {now.getFullYear()} 年 {now.getMonth() + 1} 月
-        </h2>
-        <div className="month">
-          {Array.from('一二三四五六日', (d) => (
-            <span className="text-muted-foreground" key={d}>
-              {d}
-            </span>
-          ))}
-          {Array.from({ length: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() }, (_, i) => {
-            const date = new Date(now.getFullYear(), now.getMonth(), i + 1)
-            const key = dayKey(date)
-            const added = !!state.activity[key]?.added
-            const reviewed = reviewedDays?.has(key)
-            const label = [added && '当天有录入', reviewed && '当天已复习'].filter(Boolean).join(' · ')
-            return (
-              <span
-                key={key}
-                style={!i ? { gridColumnStart: ((date.getDay() + 6) % 7) + 1 } : undefined}
-                aria-current={i + 1 === now.getDate() ? 'date' : undefined}
-                data-hint={label}
-              >
-                {i + 1}
-                <span className="marks">
-                  {added && <i aria-label="当天有录入" />}
-                  {reviewed && <i aria-label="当天已复习" />}
-                </span>
+      {active && (
+        <section aria-label="学习日历" className="calendar">
+          <h2>
+            {now.getFullYear()} 年 {now.getMonth() + 1} 月
+          </h2>
+          <div className="month">
+            {Array.from('一二三四五六日', (d) => (
+              <span className="text-muted-foreground" key={d}>
+                {d}
               </span>
-            )
-          })}
-        </div>
-      </section>
+            ))}
+            {Array.from({ length: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() }, (_, i) => {
+              const date = new Date(now.getFullYear(), now.getMonth(), i + 1)
+              const key = dayKey(date)
+              const added = !!state.activity[key]?.added
+              const reviewed = reviewedDays?.has(key)
+              const label = [added && '当天有录入', reviewed && '当天已复习'].filter(Boolean).join(' · ')
+              return (
+                <span
+                  key={key}
+                  style={!i ? { gridColumnStart: ((date.getDay() + 6) % 7) + 1 } : undefined}
+                  aria-current={i + 1 === now.getDate() ? 'date' : undefined}
+                  data-hint={label}
+                >
+                  {i + 1}
+                  <span className="marks">
+                    {added && <i aria-label="当天有录入" />}
+                    {reviewed && <i aria-label="当天已复习" />}
+                  </span>
+                </span>
+              )
+            })}
+          </div>
+        </section>
+      )}
       <Suspense fallback={historyLoading}>
-        {historyReady ? <ActivityChart activity={state.activity} today={today} /> : historyLoading}
+        {historyReady ? <ActivityChart active={active} activity={state.activity} today={today} /> : historyLoading}
       </Suspense>
       <div className="today-actions">
         <UnifiedEntry compact visible={active} onLocateWord={locate} />

@@ -5,23 +5,26 @@ import type { LibrarySnapshot } from '@/types'
 import { ACTIVITY_RANGES, activityHistory } from '@/lib/studyHistory'
 
 export default function ActivityChart({
+  active,
   activity,
   today,
 }: {
+  active: boolean
   activity: LibrarySnapshot['activity']
   today: string
 }) {
   const [range, setRange] = useState<(typeof ACTIVITY_RANGES)[number]>(ACTIVITY_RANGES[0])
-  const { days, totalAdded, totalReviewed, activeDays } = useMemo(
-    () => activityHistory(activity, today, range),
-    [activity, today, range],
-  )
-  // Fixed spacing counted back from today: every 2nd day over 14 days, every 5th over 30.
-  // Letting the chart drop overlapping labels produced uneven gaps (11/8, 11/10, 11/12…).
-  const ticks = useMemo(() => {
+  // Retain the selected range while the user is away. Rebuild from current data on return.
+  const chart = useMemo(() => {
+    if (!active) return
+    const history = activityHistory(activity, today, range)
+    // Count back from today so automatic tick removal cannot create uneven gaps.
     const step = range <= 14 ? 2 : 5
-    return days.filter((_, index) => (range - 1 - index) % step === 0).map((day) => day.label)
-  }, [days, range])
+    const ticks = history.days.filter((_, index) => (range - 1 - index) % step === 0).map(day => day.label)
+    return { ...history, ticks }
+  }, [active, activity, today, range])
+  if (!chart) return null
+  const { days, totalAdded, totalReviewed, activeDays, ticks } = chart
   // A series with nothing in range is left out, so each day's bar sits on its own date.
   const series = [
     { key: 'added', name: '录入', label: '录入单词', total: totalAdded, color: 'hsl(var(--primary))' },

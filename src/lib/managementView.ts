@@ -158,28 +158,48 @@ export function membershipsOf(groups: readonly GroupLink[] = []): GroupKind[] {
 const CANDIDATE_LIMIT = 80
 
 /** Picker search includes pronunciation. Only shape groups prioritize spelling neighbours. */
-export function memberCandidates(
-  words: LibrarySnapshot['words'], selected: WordSnapshot[], kind: GroupKind, threshold: number, query: string,
-): WordSnapshot[] {
+export function createMemberSearch(
+  words: LibrarySnapshot['words'], selected: readonly WordSnapshot[], kind: GroupKind, threshold: number,
+) {
   const excluded = new Set(selected.map(word => word.id))
-  const needle = query.trim().toLocaleLowerCase()
-  const matching = Object.values(words).filter(word => !excluded.has(word.id) &&
-    (!needle || `${word.text} ${word.gloss} ${word.phonetic ?? ''}`.toLocaleLowerCase().includes(needle)))
-  const scores = new Map<string, number>()
-  if (kind === 'shape' && selected.length) {
-    const members = selected.map(prepareSpelling)
-    for (const word of matching) {
-      const spelling = prepareSpelling(word)
-      let best = 0
-      for (const member of members) {
-        best = Math.max(best, similarityScore(spelling, member, Math.max(best, threshold - .1)))
-        if (best === 1) break
-      }
-      if (best) scores.set(word.id, best)
+  const members = kind === 'shape' ? selected.map(prepareSpelling) : []
+  const eligible = Object.values(words).filter(word => !excluded.has(word.id))
+
+  function rank(word: WordSnapshot) {
+    if (!members.length) return 0
+    const spelling = prepareSpelling(word)
+    let best = 0
+    for (const member of members) {
+      best = Math.max(best, similarityScore(spelling, member, Math.max(best, threshold - .1)))
+      if (best === 1) break
     }
+    return best
   }
-  return matching.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
-    compareLabels(a.text, b.text)).slice(0, CANDIDATE_LIMIT)
+
+  // A longer query may reuse a broader ranking. Retain all matches so a later
+  // search can reach words beyond the visible 80. A cold narrow search scores
+  // only its matches, including when a user adds a member with the filter open.
+  let ranked: { needle: string; words: WordSnapshot[] } | undefined
+  return (query: string) => {
+    const needle = query.trim().toLocaleLowerCase()
+    const matches = (word: WordSnapshot) =>
+      `${word.text} ${word.gloss} ${word.phonetic ?? ''}`.toLocaleLowerCase().includes(needle)
+    if (ranked && needle.includes(ranked.needle)) {
+      if (ranked.needle === needle) return ranked.words.slice(0, CANDIDATE_LIMIT)
+      const result: WordSnapshot[] = []
+      for (const word of ranked.words) {
+        if (matches(word)) result.push(word)
+        if (result.length === CANDIDATE_LIMIT) break
+      }
+      return result
+    }
+    const matching = needle ? eligible.filter(matches) : eligible
+    const ordered = matching.map(word => ({ word, score: rank(word) }))
+      .sort((a, b) => b.score - a.score || compareLabels(a.word.text, b.word.text))
+      .map(row => row.word)
+    ranked = { needle, words: ordered }
+    return ordered.slice(0, CANDIDATE_LIMIT)
+  }
 }
 
 // A phrase can span the gloss and a group or several successive groups.

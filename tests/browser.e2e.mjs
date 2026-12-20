@@ -189,6 +189,7 @@ await withBrowser(async (page, origin) => {
   const fixture = {words: {}, groups: {}, stats: {}}
   const samples = ['adapt','adept','adopt','apple','beach','clock','door','entry','floor','grape','home','ice']
   for (let i = 0; i < 65; i++) samples.push('lookup' + String.fromCharCode(97 + Math.floor(i/26), 97 + i%26))
+  samples.push('zebra', 'zero', 'zigzag', 'zinc', 'zodiac', 'zucchini', 'zygote')
   for (const [i, text] of samples.entries()) {
     const groupId = i < 3 ? 'source' : text
     fixture.words[text] = { id: text, text, groupId, gloss: text === 'apple' ? '苹果' : text,
@@ -203,6 +204,16 @@ await withBrowser(async (page, origin) => {
   const create = dialog.getByRole('button', { name: '创建关系组' })
   const candidates = dialog.getByRole('group', { name: '候选词' })
   await dialog.getByText('成员 · 0 / 2').waitFor()
+  const beyond = candidates.getByRole('button', { name: '添加 zucchini' })
+  assert.equal(await candidates.getByRole('button').count(), 80)
+  assert.equal(await beyond.count(), 0)
+  await search.fill('zuc')
+  await beyond.click()
+  assert.equal(await search.inputValue(), 'zuc')
+  assert.equal(await beyond.count(), 0)
+  await dialog.getByRole('button', { name: '移出「zucchini」' }).click()
+  await beyond.waitFor()
+  await search.fill('')
   await page.mouse.move(0,0)
   assert.equal(await create.isDisabled(), true)
   assert.doesNotMatch(await dialog.innerText(), /收起添加|独立单词|另有|可选|还没有成员/)

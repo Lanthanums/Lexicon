@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LibraryState } from '../src/types/index'
-import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, membershipsOf, memberCandidates, deriveManagementView, managementOrder, managementListing, sortManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
+import { type ManagementFilters, changeFilters, RELATION_FILTERS, managementPage, pageContaining, membershipsOf, createMemberSearch, deriveManagementView, managementOrder, managementListing, sortManagementCards, managementWords, createManagementSearch } from '../src/lib/managementView'
 
 const state: LibraryState = {
   words: {
@@ -160,7 +160,7 @@ test('member links retain overlapping senses in order, badges collapse only the 
 test('member picker has distinct search and ordering semantics from global search', () => {
   const words: LibraryState['words'] = { ...state.words, c: { ...state.words.c, text: 'aardvark', phonetic: 'ABC' } }
   const find = (kind: 'shape' | 'synonym' | 'custom', query = '') =>
-    memberCandidates(words, [words.a], kind, .7, query).map(w => w.id)
+    createMemberSearch(words, [words.a], kind, .7)(query).map(w => w.id)
   assert.deepEqual(find('shape'), ['b', 'c'])
   assert.deepEqual(find('synonym'), ['c', 'b'])
   assert.deepEqual(find('custom', ' 采用 '), ['b'])
@@ -168,7 +168,29 @@ test('member picker has distinct search and ordering semantics from global searc
   assert.deepEqual(find('custom', '适应'), [])
   assert.deepEqual(find('custom', '改变'), [])
   const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [String(i), { ...words.b, id: String(i) }]))
-  assert.equal(memberCandidates(many, [], 'shape', .7, '').length, 80)
+  assert.equal(createMemberSearch(many, [], 'shape', .7)('').length, 80)
+})
+
+test('member queries can narrow and widen without ranking the same pool twice or losing hidden hits', () => {
+  let prepared = 0
+  const selected = { ...state.words.a, get phonetic() { prepared++; return '/word/' } }
+  const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => {
+    const id = String(i).padStart(3, '0')
+    return [id, { ...state.words.b, id, text: 'word' + id }]
+  }))
+  const search = createMemberSearch(many, [selected], 'shape', .7)
+  const byId = (query: string) => search(query).map(word => word.id)
+  assert.deepEqual(byId('word09'), Array.from({ length: 10 }, (_, i) => '09' + i))
+  assert.deepEqual(byId('WORD099'), ['099'])
+  assert.deepEqual(byId('word001'), ['001'])
+  const visible = byId('')
+  assert.equal(visible.length, 80)
+  assert.ok(!visible.includes('099'))
+  assert.deepEqual(byId('099'), ['099'])
+  assert.deepEqual(byId('word'), visible)
+  search('').pop()
+  assert.deepEqual(byId(''), visible)
+  assert.equal(prepared, 1)
 })
 
 test('management pages keep valid boundaries for cards, unique words and retained searches', () => {
@@ -192,7 +214,7 @@ test('titles and candidate text ignore case and accents while word rows keep the
   const oldOrder = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
   const expected = [...variants].sort((a, b) => oldOrder(a.text, b.text))
   const candidates = Object.fromEntries(variants.map(word => [word.id, word]))
-  assert.deepEqual(memberCandidates(candidates, [], 'synonym', .7, ''), expected)
+  assert.deepEqual(createMemberSearch(candidates, [], 'synonym', .7)(''), expected)
   assert.deepEqual(sortManagementCards(cards, 'az').map(card => card.name), expected.map(word => word.text))
   assert.deepEqual(managementWords(cards, 'az'), [...variants].sort((a, b) => a.text.localeCompare(b.text)))
 })

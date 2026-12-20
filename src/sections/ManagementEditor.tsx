@@ -20,7 +20,7 @@ import {
   removeDraftMember, restoreDraftMember, type WordEdit,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
-import { memberCandidates, membershipsOf, type ManagementView } from '@/lib/managementView'
+import { createMemberSearch, membershipsOf, type ManagementView } from '@/lib/managementView'
 import { RelationTag } from './RelationTag'
 import { memberWords, type RelationTarget } from '@/lib/relations'
 import { RELATION_KINDS, type GroupRef, type WordSnapshot } from '@/types'
@@ -205,9 +205,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
         ? `管理「${anchorWord?.text ?? '单词'}」`
         : `新建${RELATION_LABELS[draft.kind]}`
 
-  const candidates = useMemo(() => picking
-    ? memberCandidates(state.words, selectedWords, draft.kind, state.settings.threshold, query)
-    : [], [picking, state.words, selectedWords, draft.kind, state.settings.threshold, query])
+  const searchMembers = useMemo(() => picking
+    ? createMemberSearch(state.words, selectedWords, draft.kind, state.settings.threshold)
+    : null, [picking, state.words, selectedWords, draft.kind, state.settings.threshold])
+  const candidates = useMemo(() => searchMembers?.(query) ?? [], [searchMembers, query])
 
   // Live deletions and external edits: never leave a ghost row in the draft.
   if (state.words !== previousWords) {

@@ -5,18 +5,21 @@ import { completedGuide } from './pageFixture.cjs'
 
 /** Serve a built bundle locally. Block all external traffic, including dictionary requests. */
 export async function withBrowser(run, { pageOptions, outDir = 'dist', firstRun = false } = {}) {
+  const host = '127.0.0.1'
   const server = await preview({
     // Serve static output only. Loading the dev configuration inherits the live Youdao proxy.
     configFile: false,
     build: { outDir },
-    // Vite finds an available preview port. The OS ephemeral range can include blocked ports such as 5060.
-    preview: { host: '127.0.0.1' },
+    // Start above low Windows client ports. Vite cannot advance on EACCES from a client using 4173.
+    // Vite still advances past other previews. Port 0 can select a browser-blocked port such as 5060.
+    preview: { host, port: 25173 },
   })
   let browser
   try {
     const address = server.httpServer.address()
     assert.ok(address && typeof address !== 'string', 'Preview must listen on a local TCP port')
-    const origin = `http://127.0.0.1:${address.port}`
+    assert.equal(address.address, host, 'The test preview must bind to loopback')
+    const origin = `http://${host}:${address.port}`
     browser = await chromium.launch({ executablePath: process.env.LEXICON_TEST_BROWSER, headless: true })
     const page = await browser.newPage({
       // Seed once. Reloading the app must exercise its actual stored preferences.

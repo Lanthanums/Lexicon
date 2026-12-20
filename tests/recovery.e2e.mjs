@@ -669,6 +669,28 @@ await withBrowser(async (page, origin) => {
 })
 console.log('A mismatched cached gloss cannot add the wrong word. Retry keeps the article and saves its own definition.')
 
+await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    const key = 'lexicon-daily-' + new Date().toLocaleDateString('sv-SE')
+    localStorage.setItem(key, JSON.stringify({
+      wotd: { word: 'stout', definition: 'strong' },
+      data: { text: 'stout', meanings: [], gloss: ' Stout ' },
+    }))
+  })
+  page.setDefaultTimeout(6000)
+  await page.goto(origin)
+  const daily = page.locator('.daily')
+  await daily.getByRole('button', { name: '加入词库' }).click()
+  const gloss = page.getByRole('textbox', { name: '中文释义', exact: true })
+  await gloss.waitFor()
+  assert.deepEqual((await readMirror(page, { flush: true })).words, {})
+  await gloss.fill('强壮的')
+  const saved = await editAndWaitForMirror(page, () => gloss.press('Enter'))
+  assert.deepEqual(Object.values(saved.words).map(word => [word.text, word.gloss, word.source]),
+    [['stout', '强壮的', 'manual']])
+})
+console.log('A daily gloss that only repeats the word requires confirmation of a manual definition.')
+
 for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
   await page.addInitScript(step => {
     const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }

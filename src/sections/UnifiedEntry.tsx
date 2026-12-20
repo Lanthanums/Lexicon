@@ -1,8 +1,9 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import type { LookupResult } from '@/types'
 import { useLibrary } from '@/store/libraryContext'
 import { createEntryEvidence } from '@/platform/synonyms'
 import type { EntryResult } from '@/lib/batchEntry'
-import { createEntryLookup, ENTRY_BATCH_LIMIT, type EntryBatch, type EntryInput } from '@/lib/entryLookup'
+import { createEntryLookup, ENTRY_BATCH_LIMIT, type EntryBatch } from '@/lib/entryLookup'
 import { Plus } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,7 +49,7 @@ function describeResult(batch: EntryBatch, result: EntryResult) {
 interface UnifiedEntryProps {
   onLocateWord: (id: string) => void
   compact?: boolean
-  knownInput?: EntryInput
+  definition?: LookupResult
   renderTrigger?: (add: () => void, busy: boolean) => ReactNode
   visible?: boolean
   inputRef?: Ref<HTMLInputElement>
@@ -58,7 +59,7 @@ interface UnifiedEntryProps {
 export default function UnifiedEntry({
   onLocateWord,
   compact = false,
-  knownInput,
+  definition,
   renderTrigger,
   inputRef,
   onResumeInput,
@@ -107,7 +108,7 @@ export default function UnifiedEntry({
     return { label: '查看', onClick: () => onLocateWord(id) }
   }
 
-  function prepareInput(source: string | EntryInput) {
+  function prepareInput(source: string | LookupResult) {
     const request = createEntryLookup(source, getCurrentState())
     switch (request.kind) {
       case 'invalid':
@@ -130,7 +131,7 @@ export default function UnifiedEntry({
     return request
   }
 
-  async function submit(input?: EntryInput) {
+  async function submit(input?: LookupResult) {
     if (!visible || active.current || dictionarySignal.aborted) return
     const attempt = session.begin((prompt) => {
       setReview(prompt)
@@ -206,7 +207,7 @@ export default function UnifiedEntry({
   return (
     <div data-tutor="entry" className={renderTrigger ? 'contents' : 'entry-panel'}>
       {renderTrigger ? (
-        renderTrigger(() => void submit(knownInput), busy)
+        renderTrigger(() => void submit(definition), busy)
       ) : (
         <>
           {compact && <h2 className="mb-5">录入新词</h2>}

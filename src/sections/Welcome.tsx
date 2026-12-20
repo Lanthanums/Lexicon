@@ -171,7 +171,7 @@ function DailyCard({
           <UnifiedEntry
             onLocateWord={locate}
             visible={active}
-            knownInput={{ ...data, source: 'api' }}
+            definition={data}
             renderTrigger={(add, busy) => (
               <Button variant="outline" className="mt-6" onClick={add} disabled={busy}>
                 {busy ? '正在归组…' : '加入词库'}

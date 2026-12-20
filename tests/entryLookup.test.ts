@@ -16,7 +16,7 @@ const report = () => {}
 
 test('preflight keeps direct additions, a known word and malformed submissions separate', async () => {
   const state = library()
-  const direct = { ...definition(' ＢＡＮＫ '), source: 'api' as const }
+  const direct = definition(' ＢＡＮＫ ')
   assert.equal(createEntryLookup('123', state).kind, 'empty')
   assert.equal(createEntryLookup({ ...direct, text: 'one;two' }, state).kind, 'invalid')
   assert.deepEqual(createEntryLookup("can't", state), { kind: 'existing', word: state.words.a })
@@ -25,7 +25,25 @@ test('preflight keeps direct additions, a known word and malformed submissions s
   const batch = await request.run({
     signal: new AbortController().signal, lookup: async () => assert.fail('unexpected lookup'), evidence, report,
   })
-  assert.deepEqual(batch.items[0].input, { ...direct, text: 'bank' })
+  assert.deepEqual(batch.items[0].input, { ...direct, text: 'bank', source: 'api' })
+})
+
+test('direct and fetched definitions apply the same gloss check without re-fetching a daily word', async () => {
+  for (const gloss of ['  ', ' Bank ', '河岸', ' a river bank ']) {
+    const result = { text: 'ＢＡＮＫ', gloss, meanings: [] }
+    for (const source of [result, result.text]) {
+      const request = createEntryLookup(source, emptyLibrary())
+      assert.ok(request.kind === 'ready')
+      let calls = 0
+      const batch = await request.run({
+        signal: new AbortController().signal, evidence, report,
+        lookup: async () => { calls++; return result },
+      })
+      assert.equal(calls, typeof source === 'string' ? 1 : 0)
+      const expected = gloss === '  ' || gloss === ' Bank ' ? undefined : { ...result, text: 'bank', source: 'api' }
+      assert.deepEqual(batch.items[0].input, expected)
+    }
+  }
 })
 
 test('single preflight and batch duplicate checks keep the first normalized legacy spelling', async () => {

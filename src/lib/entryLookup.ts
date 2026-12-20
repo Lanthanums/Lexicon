@@ -24,8 +24,15 @@ interface LookupOptions {
   report: (current: number, total: number, text: string, fallback: boolean) => void
 }
 
+// A cached daily definition and a fresh lookup must pass the same check.
+// Missing or echoed glosses leave the item for manual review.
+function acceptDefinition(item: EntryItem, result: LookupResult) {
+  const gloss = result.gloss.trim()
+  if (gloss && gloss.toLowerCase() !== item.text) item.input = { ...result, text: item.text, source: 'api' }
+}
+
 /** Reject invalid submissions before starting any work. Results retain paste order, even across slow fallbacks. */
-export function createEntryLookup(source: string | EntryInput, state: LibrarySnapshot) {
+export function createEntryLookup(source: string | LookupResult, state: LibrarySnapshot) {
   const parsed = parseEntries(typeof source === 'string' ? source : source.text)
   const single = parsed.words.length === 1 && !parsed.invalid.length && !parsed.repeated.length
   if (typeof source !== 'string' && !single) return { kind: 'invalid' } as const
@@ -46,7 +53,7 @@ export function createEntryLookup(source: string | EntryInput, state: LibrarySna
       remaining: parsed.words.slice(ENTRY_BATCH_LIMIT),
     }
     if (typeof source !== 'string') {
-      items[0].input = { ...source, text: items[0].text }
+      acceptDefinition(items[0], source)
       return batch
     }
     const pending = words ? items.filter(item => !words.has(item.text)) : items
@@ -64,9 +71,7 @@ export function createEntryLookup(source: string | EntryInput, state: LibrarySna
         latest = item.text
         progress()
         try {
-          const result = await lookup(item.text, signal, onFallback)
-          const gloss = result.gloss.trim()
-          if (gloss && gloss.toLowerCase() !== item.text) item.input = { ...result, text: item.text, source: 'api' }
+          acceptDefinition(item, await lookup(item.text, signal, onFallback))
         } catch { /* Unresolved definitions are offered for manual entry. */ }
         signal.throwIfAborted()
         finished++

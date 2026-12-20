@@ -13,20 +13,19 @@ import { createManagementSearch, managementPage, type ManagementView } from '@/l
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import PageControls from './PageControls'
+import { searchMatches, searchExcerpt } from './searchText'
 
 function Highlight({ text, needle }: { text: string; needle: string }) {
-  if (!needle) return <>{text}</>
-  const lower = text.toLocaleLowerCase(),
-    parts: ReactNode[] = []
+  const parts: ReactNode[] = []
   let from = 0
-  for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + needle.length)) {
+  for (const { start, end } of searchMatches(text, needle)) {
     parts.push(
-      text.slice(from, at),
-      <mark key={at} className="search-match">
-        {text.slice(at, at + needle.length)}
+      text.slice(from, start),
+      <mark key={start} className="search-match">
+        {text.slice(start, end)}
       </mark>,
     )
-    from = at + needle.length
+    from = end
   }
   return parts.length ? (
     <>
@@ -36,12 +35,6 @@ function Highlight({ text, needle }: { text: string; needle: string }) {
   ) : (
     <>{text}</>
   )
-}
-
-function excerpt(text: string, needle: string) {
-  const at = text.toLocaleLowerCase().indexOf(needle)
-  if (at > 80) return '…' + text.slice(at - 35, at + 110)
-  return text.slice(0, 145) + (text.length > 145 ? '…' : '')
 }
 
 // Keep keystrokes and result pagination local to the dialog. The library
@@ -169,7 +162,7 @@ export default function LibrarySearch({
                           <Highlight text={word.text} needle={needle} />
                         </span>
                         <span className="mt-1 block break-words font-word text-sm text-muted-foreground">
-                          <Highlight text={excerpt(word.gloss, needle)} needle={needle} />
+                          <Highlight text={searchExcerpt(word.gloss, needle)} needle={needle} />
                         </span>
                         {groups.length > 0 && (
                           <span className="mt-1 block break-words text-sm text-muted-foreground">

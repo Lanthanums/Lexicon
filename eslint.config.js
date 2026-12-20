@@ -42,6 +42,8 @@ const operations = [
   ['memorySchedule', ['recordReviews'], transaction],
   ['grouping', ['saveGroup'], ['src/lib/managementEdits.ts'], 'Stage group edits through the management draft.'],
   ['grouping', ['createDropPreview'], ['src/lib/managementView.ts'], 'Use the preview bound to the displayed view.'],
+  ['relations', ['archiveDissolvedRelations'], ['src/lib/libraryEdits.ts'],
+    'Only finalizing a transaction can archive dissolved relations.'],
   ['relations', ['repairRelations'], ['src/lib/state.ts', 'src/lib/libraryEdits.ts'],
     'Only decoding and library transactions may reconcile the whole library.'],
 ]

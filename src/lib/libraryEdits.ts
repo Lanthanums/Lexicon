@@ -12,7 +12,9 @@ import { archiveDissolvedRelations, availableShapeId, relationTable, repairRelat
 import type { ReclusterRequest } from './similarity'
 import { normalizeState, validateLibraryTables } from './state'
 
-export type DraftEdit<T> = (draft: LibraryState) => T & (T extends PromiseLike<unknown> ? never : unknown)
+// Only reconciliation appends to the archive. Individual commands edit live tables.
+export type DraftEdit<T> = (draft: Omit<LibraryState, 'relationArchive'>) =>
+  T & (T extends PromiseLike<unknown> ? never : unknown)
 export type ManagedKind = GroupKind | 'word'
 
 interface EditOptions {
@@ -102,13 +104,15 @@ function undoPatch(before: LibrarySnapshot, after: LibrarySnapshot, current: Lib
     customSets: undoTable(before.customSets ?? {}, after.customSets ?? {}, current.customSets ?? {}),
     stats: undoTable(before.stats, after.stats, current.stats),
   })
-  // Only undo archive entries created by this action. Preserve newer entries.
-  const priorArchive = new Set((before.relationArchive ?? []).map((item) => JSON.stringify(item)))
-  const additions = new Set(
-    (after.relationArchive ?? []).map((item) => JSON.stringify(item)).filter((key) => !priorArchive.has(key)),
-  )
-  if (additions.size && restored.relationArchive) {
-    restored.relationArchive = restored.relationArchive.filter((item) => !additions.has(JSON.stringify(item)))
+  // Reconciliation appends unique rows. A later undo can remove or reorder
+  // older rows, so locate our additions by content in the current archive.
+  const added = after.relationArchive?.slice(before.relationArchive?.length ?? 0)
+  if (added?.length && restored.relationArchive) {
+    const ids = new Set(added.map(item => item.id))
+    const records = new Set(added.map(item => JSON.stringify(item)))
+    restored.relationArchive = restored.relationArchive.filter(
+      item => !ids.has(item.id) || !records.has(JSON.stringify(item)),
+    )
     if (!restored.relationArchive.length) delete restored.relationArchive
   }
   return repairRelations(restored)

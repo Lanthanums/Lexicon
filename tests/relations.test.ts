@@ -67,6 +67,28 @@ test('dissolved relation notes are archived and undo removes only its own archiv
   assert.deepEqual(undo.relationArchive?.map(group => group.id), ['later'])
 })
 
+test('archive undo locates its own rows by content even if other undos changed their positions', () => {
+  const before = fixture()
+  const group = before.synonymSets.s
+  const earlier = { ...group, kind: 'synonym' as const, notes: '之前的笔记' }
+  const later = { ...earlier, notes: '后来的笔记' }
+  before.relationArchive = [earlier]
+  const edit = editLibrary(before, draft => {
+    // @ts-expect-error An individual edit cannot replace or append to the archive.
+    void draft.relationArchive
+    delete draft.synonymSets.s
+  })
+  const created = edit.after.relationArchive![1]
+  assert.equal(created.notes, group.notes)
+  const current = { ...edit.after, relationArchive: [later, created, earlier] }
+  assert.deepEqual(edit.undo(current).state.relationArchive, [later, earlier])
+  assert.equal(current.relationArchive.length, 3)
+
+  // The record already exists, so this edit has no new history to undo.
+  const repeated = editLibrary({ ...before, relationArchive: [created] }, draft => delete draft.synonymSets.s)
+  assert.deepEqual(repeated.undo(repeated.after).state.relationArchive, [created])
+})
+
 test('commits and reloads maintain the same membership after deleting a word', () => {
   const input = normalizeState(fixture())
   delete input.words.a

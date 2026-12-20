@@ -41,6 +41,22 @@ await withBrowser(async (page, origin) => {
   }
   await grip.press('ArrowUp')
   assert.deepEqual(await rows(), ['adapt', 'adept', 'adopt'])
+  const trigger = dialog.getByRole('button', { name: '管理「adapt」的成员操作' })
+  const menu = page.locator('.member-menu')
+  await trigger.click()
+  for (const title of ['移出本组', '删除单词']) {
+    await menu.getByRole('button', { name: new RegExp('^' + title) }).click()
+    await menu.getByRole('button', { name: title, exact: true }).waitFor()
+    await menu.getByRole('button', { name: '取消', exact: true }).click()
+  }
+  await menu.getByRole('button', { name: /^移出本组/ }).click()
+  await menu.getByRole('button', { name: '取消', exact: true }).press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  await trigger.click()
+  await menu.getByRole('button', { name: /^删除单词/ }).waitFor()
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  assert.deepEqual(await rows(), ['adapt', 'adept', 'adopt'])
   const operation = async (text, title) => {
     await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
     const popover = page.locator('[data-slot=popover-content]')

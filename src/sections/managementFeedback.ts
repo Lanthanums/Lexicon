@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { showNotice } from '@/components/ui/actionNotice'
 import { useLibrary } from '@/store/libraryContext'
@@ -23,14 +23,14 @@ export function useDraftUndo(words: LibrarySnapshot['words']) {
     for (const controller of owners.values()) controller.abort()
     owners.clear()
   }, [owners])
-  return (wordId: string, run: Undo): DraftUndo => {
+  return useCallback((wordId: string, run: Undo): DraftUndo => {
     let controller = owners.get(wordId)
     if (!controller) {
       controller = new AbortController()
       owners.set(wordId, controller)
     }
     return { run, signal: controller.signal }
-  }
+  }, [owners])
 }
 
 export function notifyManagementChange(library: AbortSignal, title: string, undo: ManagementUndo, description?: string) {

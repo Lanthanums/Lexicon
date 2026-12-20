@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { memberFeedback, type MemberPractice } from '@/sections/tutorial'
 import { useLibrary } from '@/store/libraryContext'
 import {
-  editableWord, editDraftWord, inspectManagementDraft, openManagementDraft, pruneMissingWords,
+  editableWord, editDraftWord, inspectManagementDraft, openManagementDraft, refreshManagementDraft,
   removeDraftMember, restoreDraftMember,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
@@ -117,7 +117,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   // Live deletions and external edits: never leave a ghost row in the draft.
   if (state.words !== previousWords) {
     setPreviousWords(state.words)
-    const next = pruneMissingWords(draft, state.words)
+    const next = refreshManagementDraft(state, draft)
     if (next !== draft) setDraft(next)
   }
 

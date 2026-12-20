@@ -47,11 +47,18 @@ export function editDraftWord(draft: EditorDraft, word: WordSnapshot, change: Wo
   return { ...draft, edits: { ...draft.edits, [word.id]: { ...previous, ...patch } } }
 }
 
+function groupText(group: ReturnType<typeof readRelation>) {
+  return { name: editableName(group), notes: userNotes(group?.notes ?? '') }
+}
+
+function sameMembers(ids: readonly string[], baseline: readonly string[]) {
+  return ids === baseline || (ids.length === baseline.length && ids.every((id, i) => id === baseline[i]))
+}
+
 export function openManagementDraft(state: LibrarySnapshot, target: RelationTarget): EditorDraft {
   const group = readRelation(state, target)
   const fields: GroupFields = {
-    name: editableName(group),
-    notes: userNotes(group?.notes ?? ''),
+    ...groupText(group),
     kind: target.kind === 'isolated' ? 'custom' : target.kind,
     ids: (group?.wordIds ?? (target.kind === 'isolated' ? [target.id] : [])).filter(id => !!state.words[id]),
   }
@@ -78,7 +85,7 @@ export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraf
   const blankGloss = edits.length ? ids.find(blank) ?? edits.find(blank) : undefined
   const nameChanged = draft.name.trim() !== initial.name.trim()
   const dirty = nameChanged || draft.notes !== initial.notes || draft.kind !== initial.kind ||
-    ids.length !== baselineIds.length || ids.some((id, i) => baselineIds[i] !== id) ||
+    !sameMembers(ids, baselineIds) ||
     edits.length > 0 || Object.keys(draft.mastery).length > 0
   return { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged, dirty }
 }
@@ -92,10 +99,32 @@ function discardWordFields(draft: EditorDraft, removed: string[]) {
   return { edits, mastery }
 }
 
-export function pruneMissingWords(draft: EditorDraft, words: LibrarySnapshot['words']): EditorDraft {
-  const missing = draft.ids.filter(id => !words[id])
+// Undo can restore the group behind an open editor. Follow fields the user has
+// not edited, keeping the ordered membership as one field. The editor's own
+// detach/restore operations maintain their baseline separately.
+function followGroup(state: LibrarySnapshot, draft: EditorDraft): EditorDraft {
+  const group = readRelation(state, draft.target)
+  if (!group) return draft
+  const { initial, baselineIds } = draft
+  const { name, notes } = groupText(group)
+  const changed = !draft.ownMembershipChange && !sameMembers(baselineIds, group.wordIds)
+  if (!changed && name === initial.name && notes === initial.notes) return draft
+  const liveIds = changed ? [...group.wordIds] : baselineIds
+  return {
+    ...draft,
+    initial: { ...initial, name, notes, ids: changed ? liveIds : initial.ids },
+    name: draft.name === initial.name ? name : draft.name,
+    notes: draft.notes === initial.notes ? notes : draft.notes,
+    ids: changed && sameMembers(draft.ids, baselineIds) ? liveIds : draft.ids,
+    baselineIds: liveIds,
+  }
+}
+
+export function refreshManagementDraft(state: LibrarySnapshot, previous: EditorDraft): EditorDraft {
+  const draft = followGroup(state, previous)
+  const missing = previous.ids.filter(id => !state.words[id])
   if (!missing.length) return draft
-  return { ...draft, ids: draft.ids.filter(id => !!words[id]), ...discardWordFields(draft, missing) }
+  return { ...draft, ids: draft.ids.filter(id => !!state.words[id]), ...discardWordFields(draft, missing) }
 }
 
 /** Insert relative to a live row. Moving the source also shifts any following destination. */
@@ -131,7 +160,8 @@ export function restoreDraftMember(draft: EditorDraft, id: string, index: number
 }
 
 /** Recheck against the live transaction draft. Word edits and membership are published together. */
-export function saveManagementEdits(state: LibraryState, draft: EditorDraft, now = Date.now()): void {
+export function saveManagementEdits(state: LibraryState, pending: EditorDraft, now = Date.now()): void {
+  const draft = followGroup(state, pending)
   const { target, kind } = draft
   const { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged } = inspectManagementDraft(state, draft)
   if (sourceMissing) throw new Error(target.kind === 'isolated' ? '这个单词已不存在' : '该关系已不存在，无法保存')

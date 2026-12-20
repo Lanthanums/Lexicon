@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import {
-  editableWord, editDraftWord, inspectManagementDraft, moveMember, openManagementDraft, pruneMissingWords,
+  editableWord, editDraftWord, inspectManagementDraft, moveMember, openManagementDraft, refreshManagementDraft,
   removeDraftMember, restoreDraftMember, saveManagementEdits,
 } from '../src/lib/managementEdits'
 
@@ -115,6 +115,41 @@ test('a pending note or gloss never replaces untouched live definition fields', 
   }
 })
 
+test('saving a word does not reapply group fields that were undone while the editor was open', () => {
+  const state = fixture()
+  const group = state.synonymSets.group
+  group.nameSource = 'manual'
+  group.name = '临时组名'
+  const open = openManagementDraft(state, target)
+  const draft = editDraftWord(open, state.words.a, () => ({ usageNote: '新笔记' }))
+  group.name = '恢复的组名'
+  group.notes = '恢复的笔记'
+  group.wordIds = ['c', 'd', 'a']
+  const pristine = refreshManagementDraft(state, open)
+  assert.equal(inspectManagementDraft(state, pristine).dirty, false)
+  assert.equal(refreshManagementDraft(state, pristine), pristine)
+  assert.deepEqual(pristine.ids, group.wordIds)
+  assert.notEqual(pristine.ids, group.wordIds)
+  assert.deepEqual(draft.ids, ['a', 'b', 'c'])
+  saveManagementEdits(state, draft)
+  assert.deepEqual(JSON.parse(JSON.stringify(state.synonymSets.group)), group)
+  assert.equal(state.words.a.usageNote, '新笔记')
+})
+
+test('locally edited fields and member order stay independent of other restored fields', () => {
+  const state = fixture()
+  const open = openManagementDraft(state, target)
+  const group = state.synonymSets.group
+  group.name = '恢复的组名'
+  group.nameSource = 'manual'
+  group.notes = '恢复的笔记'
+  group.wordIds = ['c', 'b', 'a']
+  saveManagementEdits(state, { ...open, notes: '自己的笔记', ids: ['a', 'c', 'b'] })
+  assert.equal(state.synonymSets.group.name, '恢复的组名')
+  assert.equal(state.synonymSets.group.notes, '自己的笔记')
+  assert.deepEqual(state.synonymSets.group.wordIds, ['a', 'c', 'b'])
+})
+
 test('only the current editor’s membership changes allow a missing source to be rebuilt', () => {
   const state = fixture()
   const original = openManagementDraft(state, target)
@@ -133,13 +168,13 @@ test('deletions clear member fields and ratings, and unchanged automatic titles 
   const state = fixture()
   const original = openManagementDraft(state, target)
   const edited = { ...original, edits: { c: editableWord(state.words.c) }, mastery: { c: 3 } }
-  assert.equal(pruneMissingWords(edited, state.words), edited)
+  assert.equal(refreshManagementDraft(state, edited), edited)
   const removed = removeDraftMember(edited, 'c', 'delete')
   assert.deepEqual(removed.edits, {})
   assert.deepEqual(removed.mastery, {})
   const live = { ...state.words }
   delete live.c
-  const pruned = pruneMissingWords(edited, live)
+  const pruned = refreshManagementDraft({ ...state, words: live }, edited)
   assert.deepEqual(pruned.ids, ['a', 'b'])
   assert.deepEqual(pruned.edits, {})
   assert.deepEqual(pruned.mastery, {})

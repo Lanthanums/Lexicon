@@ -35,6 +35,23 @@ test('creation requires two members, while isolated word edits need only the anc
   assert.throws(() => saveManagementEdits(state, single), /单词已不存在/)
 })
 
+test('only the picker may clear the last unsaved choice and neither view can remove the anchor', () => {
+  const state = fixture()
+  const creating = openManagementDraft(state, { kind: 'custom' })
+  const isolated = openManagementDraft(state, { kind: 'isolated', id: 'a' })
+  for (const [draft, ids, anchor, required, incomplete] of [
+    [creating, [], undefined, undefined, true],
+    [creating, ['a'], undefined, 'a', true],
+    [creating, ['a', 'b'], undefined, undefined, false],
+    [isolated, ['a'], 'a', 'a', false],
+    [isolated, ['b', 'a'], 'a', 'a', false],
+    [{ ...openManagementDraft(state, target), ownMembershipChange: true }, ['b'], undefined, 'b', false],
+  ] as const) {
+    const status = inspectManagementDraft(state, { ...draft, ids: [...ids] })
+    assert.deepEqual([status.anchorId, status.requiredId, status.incomplete], [anchor, required, incomplete])
+  }
+})
+
 test('every live word edit needs a gloss even after its membership is removed', () => {
   for (const operation of ['local', 'detach'] as const) {
     const state = fixture()

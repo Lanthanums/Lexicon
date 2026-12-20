@@ -112,11 +112,10 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
   })
   const status = inspectManagementDraft(state, draft)
-  const { sourceGroup, sourceMissing, single: singleWorkspace, dirty, incomplete, blankGloss } = status
+  const {
+    sourceGroup, sourceMissing, anchorId, requiredId, single: singleWorkspace, dirty, incomplete, blankGloss,
+  } = status
   const { headerTitle, groupLabel, saveLabel, saveNotice } = useEditorLabels(state.words, draft, status)
-  const anchorId = target.kind === 'isolated' ? target.id : undefined
-  // The member list needs a word to edit. A picker may uncheck its last unsaved selection.
-  const requiredId = draft.ids.length === 1 ? draft.ids[0] : anchorId
   const [picking, setPicking] = useState(() => !target.id)
   const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? anchorId ?? null)
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -152,15 +151,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }
 
   function save() {
-    if (sourceMissing) {
-      toast.error('该关系已不存在，无法保存', { description: '请关闭工作区，回到管理页刷新后再试。' })
-      return
-    }
-    if (incomplete) {
-      toast.error('至少保留两个单词', { description: '关系组需要两个或更多成员；可以继续添加单词。' })
-      setPicking(true)
-      return
-    }
     if (blankGloss) {
       const blankWord = state.words[blankGloss]
       inspectMember(blankGloss, 'gloss')
@@ -272,7 +262,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }
 
   const memberCount = selectedWords.length
-  const memberTitle = <h3>成员 · {memberCount}{memberCount < 2 && !singleWorkspace ? ' / 2' : ''}</h3>
+  const memberTitle = <h3>成员 · {memberCount}{incomplete ? ' / 2' : ''}</h3>
 
   return (
     <>

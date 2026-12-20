@@ -75,7 +75,11 @@ export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraf
   const sourceMissing = target.kind === 'isolated'
     ? !state.words[target.id]
     : !!target.id && !sourceGroup && !ownMembershipChange
-  const single = ids.length === 1 && (target.kind === 'isolated' || ownMembershipChange)
+  // The picker can clear its last unsaved choice. The list requires a member,
+  // and an editor opened on an isolated word must always keep that word.
+  const anchorId = target.kind === 'isolated' ? target.id : undefined
+  const requiredId = ids.length === 1 ? ids[0] : anchorId
+  const single = ids.length === 1 && (anchorId !== undefined || ownMembershipChange)
   const incomplete = ids.length < 2 && !single
   // Membership and word edits are independent. Save writes all live edits,
   // including a word that was detached. Correct visible rows in display order first.
@@ -87,7 +91,7 @@ export function inspectManagementDraft(state: LibrarySnapshot, draft: EditorDraf
   const dirty = nameChanged || draft.notes !== initial.notes || draft.kind !== initial.kind ||
     !sameMembers(ids, baselineIds) ||
     edits.length > 0 || Object.keys(draft.mastery).length > 0
-  return { sourceGroup, sourceMissing, single, incomplete, blankGloss, nameChanged, dirty }
+  return { sourceGroup, sourceMissing, anchorId, requiredId, single, incomplete, blankGloss, nameChanged, dirty }
 }
 
 function discardWordFields(draft: EditorDraft, removed: string[]) {

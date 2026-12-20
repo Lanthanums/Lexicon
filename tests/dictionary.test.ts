@@ -183,6 +183,16 @@ test('cancelling during a provider request preserves the abort and stops retries
   assert.equal(fetch.mock.callCount(), 1)
 })
 
+test('both lookup paths reject blank inputs after checking cancellation and before calling a provider', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 404 }))
+  const { lookupWord, retryDefinition } = dictionary(youdaoOnly)
+  for (const lookup of [lookupWord, retryDefinition]) {
+    await assert.rejects(lookup('  '), new WordNotFoundError('  '))
+    await assert.rejects(lookup('  ', AbortSignal.abort()), { name: 'AbortError' })
+  }
+  assert.equal(request.mock.callCount(), 0)
+})
+
 test('a provider network failure retries only the primary web provider, while a miss does not retry', async t => {
   const request = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('offline') })
   await assert.rejects(dictionary(youdaoOnly).lookupWord('networkfixture'), WordLookupNetworkError)

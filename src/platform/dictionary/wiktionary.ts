@@ -31,9 +31,6 @@ const stripHtml = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Skip the Wiktionary host after a hard network failure in this session. */
-let wiktionaryDown = false
-
 /**
  * Fallback chain. Every sub-source is optional and fails soft:
  *
@@ -41,41 +38,44 @@ let wiktionaryDown = false
  *  - MyMemory supplies the Chinese gloss, including when Wiktionary is unreachable.
  *  - A Wiktionary miss is conclusive only when Dictionary API has no entry either.
  */
-export async function wiktionaryChain(
-  text: string,
-  signal?: AbortSignal,
-): Promise<LookupResult | null> {
-  const [wiktMeanings, dictionaryEntry, wiktPhonetic, gloss] = await Promise.all([
-    wiktionaryMeanings(text, signal),
-    dictionaryApiLookup(text, signal),
-    wiktionaryIpa(text, signal),
-    translateZh(text, signal),
-  ])
-  signal?.throwIfAborted()
-  if (wiktMeanings === null && !dictionaryEntry) return null
-  const meanings = wiktMeanings?.length ? wiktMeanings : dictionaryEntry?.meanings ?? []
-  const phonetic = dictionaryEntry?.phonetic ?? wiktPhonetic
-  if (meanings.length > 0) {
-    // Give each part of speech a translation slot before translating additional senses.
-    const representatives = meanings.filter((meaning, index) =>
-      meanings.findIndex(candidate => candidate.pos === meaning.pos) === index)
-    const selected = [...new Set([...representatives, ...meanings])].slice(0, 3)
-    await Promise.all(selected.map(async meaning => {
-      const translation = await translateZh(meaning.en, signal)
-      if (translation) meaning.zh = translation
-    }))
+export function createWiktionaryChain() {
+  // A hard failure skips both Wiktionary routes for this dictionary's lifetime.
+  let available = true
+  const markUnavailable = () => { available = false }
+
+  return async function lookup(text: string, signal?: AbortSignal): Promise<LookupResult | null> {
+    const [wiktMeanings, dictionaryEntry, wiktPhonetic, gloss] = await Promise.all([
+      available ? wiktionaryMeanings(text, markUnavailable, signal) : undefined,
+      dictionaryApiLookup(text, signal),
+      available ? wiktionaryIpa(text, signal) : undefined,
+      translateZh(text, signal),
+    ])
     signal?.throwIfAborted()
-    const translatedSenses = [...new Set(selected.flatMap(meaning => meaning.zh ? [meaning.zh] : []))]
-    return {
-      text,
-      phonetic,
-      gloss: gloss || translatedSenses.slice(0, 2).join('；') || meanings[0].en,
-      meanings,
+    if (wiktMeanings === null && !dictionaryEntry) return null
+    const meanings = wiktMeanings?.length ? wiktMeanings : dictionaryEntry?.meanings ?? []
+    const phonetic = dictionaryEntry?.phonetic ?? wiktPhonetic
+    if (meanings.length > 0) {
+      // Give each part of speech a translation slot before translating additional senses.
+      const representatives = meanings.filter((meaning, index) =>
+        meanings.findIndex(candidate => candidate.pos === meaning.pos) === index)
+      const selected = [...new Set([...representatives, ...meanings])].slice(0, 3)
+      await Promise.all(selected.map(async meaning => {
+        const translation = await translateZh(meaning.en, signal)
+        if (translation) meaning.zh = translation
+      }))
+      signal?.throwIfAborted()
+      const translatedSenses = [...new Set(selected.flatMap(meaning => meaning.zh ? [meaning.zh] : []))]
+      return {
+        text,
+        phonetic,
+        gloss: gloss || translatedSenses.slice(0, 2).join('；') || meanings[0].en,
+        meanings,
+      }
     }
+    // wiktionary unreachable → MyMemory alone still yields the Chinese gloss
+    if (gloss) return { text, phonetic, gloss, meanings: [] }
+    return null
   }
-  // wiktionary unreachable → MyMemory alone still yields the Chinese gloss
-  if (gloss) return { text, phonetic, gloss, meanings: [] }
-  return null
 }
 
 /* ---------- source 1: Wiktionary REST definitions ---------- */
@@ -92,27 +92,29 @@ interface WiktEntry {
 
 /**
  * null  = definitive miss (HTTP 404 — host reachable, no such word)
- * undefined = host unreachable (trips the session circuit breaker)
+ * undefined = unavailable for this lookup. Only a failed request disables later requests.
  */
 async function wiktionaryMeanings(
   word: string,
+  markUnavailable: () => void,
   signal?: AbortSignal,
 ): Promise<WordMeaning[] | null | undefined> {
-  if (wiktionaryDown) return undefined
   let res: Response
   try {
     res = await fetchLexical(
       `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`,
       { route: 'direct', timeout: 4_000, signal },
     )
-  } catch (e) {
-    if (signal?.aborted) throw e // caller cancelled — don't trip the breaker
-    wiktionaryDown = true
+  } catch {
+    signal?.throwIfAborted()
+    markUnavailable()
     return undefined
   }
+  // A response can win the fetch race after its caller has already cancelled.
+  signal?.throwIfAborted()
   if (res.status === 404) return null
   if (!res.ok) {
-    wiktionaryDown = true
+    markUnavailable()
     return undefined
   }
   // A malformed or slow body affects only this lookup. Other sources may already have valid results.
@@ -180,7 +182,6 @@ async function wiktionaryIpa(
   word: string,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
-  if (wiktionaryDown) return undefined
   try {
     const url =
       `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(word)}` +

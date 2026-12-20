@@ -179,8 +179,17 @@ export function saveManagementEdits(state: LibraryState, pending: EditorDraft, n
     })
   }
 
-  for (const [wordId, edit] of Object.entries(draft.edits)) {
-    const word = state.words[wordId]
+  saveWordChanges(state, draft, now)
+}
+
+// Detaching a word removes its membership only. Deleting it also discards pending fields and ratings.
+function saveWordChanges(
+  { words, stats }: Pick<LibraryState, 'words' | 'stats'>,
+  { edits, mastery }: Pick<EditorDraft, 'edits' | 'mastery'>,
+  now: number,
+) {
+  for (const [wordId, edit] of Object.entries(edits)) {
+    const word = words[wordId]
     if (!word) continue
     for (const field of TEXT_FIELDS) {
       const value = edit[field]
@@ -189,7 +198,7 @@ export function saveManagementEdits(state: LibraryState, pending: EditorDraft, n
     if (edit.meanings) word.meanings = structuredClone(edit.meanings.filter(meaning => meaning !== null))
   }
 
-  for (const [wordId, level] of Object.entries(draft.mastery)) {
-    if (state.words[wordId]) state.stats[wordId] = rateMastery(state.stats[wordId], level, now)
+  for (const [wordId, level] of Object.entries(mastery)) {
+    if (words[wordId]) stats[wordId] = rateMastery(stats[wordId], level, now)
   }
 }

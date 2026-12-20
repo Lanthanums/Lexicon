@@ -54,6 +54,24 @@ test('every live word edit needs a gloss even after its membership is removed', 
   }
 })
 
+test('detached words keep pending edits and ratings while deleted words receive neither', () => {
+  const state = fixture()
+  const draft = removeDraftMember(openManagementDraft(state, target), 'b', 'detach')
+  draft.edits = { b: { usageNote: '  备注  ' }, d: { gloss: '已删除' } }
+  draft.mastery = { b: 3, d: 4 }
+  delete state.words.d
+  delete state.groups.d
+  state.stats.b = { correct: 3, wrong: 2, level: 1 }
+  saveManagementEdits(state, draft, 123)
+  assert.deepEqual(state.synonymSets.group.wordIds, ['a', 'c'])
+  assert.equal(state.words.b.usageNote, '备注')
+  assert.equal(state.stats.b.correct, 3)
+  assert.equal(state.stats.b.level, 3)
+  assert.equal(state.stats.b.lastSeen, 123)
+  assert.equal(Object.hasOwn(state.words, 'd'), false)
+  assert.equal(Object.hasOwn(state.stats, 'd'), false)
+})
+
 test('visible edits take priority for corrections and missing words cannot block a save', () => {
   const state = fixture()
   const draft = openManagementDraft(state, target)

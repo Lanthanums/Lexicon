@@ -31,6 +31,15 @@ test('nested balanced qualifiers and POS prefixes are handled; unmatched prefixe
   assert.equal(userNotes('来源：我的课堂笔记'), '来源：我的课堂笔记')
 })
 
+test('automatic titles keep 24 Unicode code points and at most 20 leading qualifiers', () => {
+  const label = '组'.repeat(23) + '𠮷'
+  assert.equal(coreGloss('〔术语〕：' + label + '。；第二义'), label)
+  assert.equal(coreGloss('n. ' + label + '又一字'), label + '…')
+  assert.equal(coreGloss('（美）'.repeat(21) + '释义'), '（美）释义')
+  assert.equal(coreGloss('(a【b)】未闭合;后续'), '(a【b)】未闭合')
+  assert.equal(coreGloss(' 【限定】 （说明） '), '')
+})
+
 test('cards and editor hide generated names while preserving the manual title', () => {
   const title = '近义组 · 最新释义'
   for (const group of [

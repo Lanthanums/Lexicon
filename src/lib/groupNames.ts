@@ -20,6 +20,22 @@ const PREFIX = /^(?:形近组|近义组|近义词群|自定义组)\s*[·•:：-
 const LEGACY_SYNONYM_SUFFIX = /[·•]\s*近义词(?:群|组)?\s*$/
 const unprefix = (name: string) => name.trim().replace(PREFIX, '')
 
+// Qualifiers can be nested. Keep the original text when a closer is missing or mismatched.
+function qualifierLength(text: string) {
+  const first = OPEN[text[0]]
+  if (!first) return 0
+  const stack = [first]
+  for (let i = 1; i < text.length; i++) {
+    const closer = OPEN[text[i]]
+    if (closer) stack.push(closer)
+    else if (text[i] === stack.at(-1)) {
+      stack.pop()
+      if (!stack.length) return i + 1
+    }
+  }
+  return 0
+}
+
 /** Short label only. The original dictionary definition is never rewritten. */
 export function coreGloss(gloss: string): string {
   let text = gloss
@@ -27,34 +43,18 @@ export function coreGloss(gloss: string): string {
     .replace(/^\d+[.、)）]\s*/, '')
     .replace(/^(?:(?:n|v|vi|vt|adj|adv|prep|conj|pron|interj)\.\s*)+/i, '')
   for (let pass = 0; pass < 20; pass++) {
-    const end = OPEN[text[0]]
-    if (!end) break
-    const stack: string[] = []
-    let close = -1
-    for (let i = 0; i < text.length; i++) {
-      if (OPEN[text[i]]) stack.push(OPEN[text[i]])
-      else if (stack.length && text[i] === stack.at(-1)) {
-        stack.pop()
-        if (!stack.length) {
-          close = i
-          break
-        }
-      }
-    }
-    if (close < 0) break
-    const remaining = text
-      .slice(close + 1)
-      .trim()
-      .replace(/^[：:，,；;、]\s*/, '')
-    if (!remaining) return ''
-    text = remaining
+    const skip = qualifierLength(text)
+    if (!skip) break
+    text = text.slice(skip).trim().replace(/^[：:，,；;、]\s*/, '')
   }
-  text = text
-    .split(/[；;，,\n]/)[0]
-    .trim()
-    .replace(/^[：:、\s]+|[。；;\s]+$/g, '')
-  if (!text) return ''
-  return Array.from(text).length > 24 ? Array.from(text).slice(0, 24).join('') + '…' : text
+
+  const first = text.split(/[；;，,\n]/, 1)[0].replace(/^[：:、\s]+/, '')
+  let end = first.length
+  while (end && /[。\s]/.test(first[end - 1])) end--
+  const label = first.slice(0, end)
+  // Match code points, including non-BMP characters, without allocating the entire definition twice.
+  const truncated = /^(.{24})./su.exec(label)
+  return truncated ? truncated[1] + '…' : label
 }
 
 type NamedGroup = Partial<Pick<SynonymSet, 'name' | 'nameSource'>>

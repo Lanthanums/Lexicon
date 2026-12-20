@@ -117,6 +117,22 @@ function misspellingDistance(left: string, right: string): number | undefined {
 interface PendingInput {
   raw: string
   normalized: string
+  minimum: number
+}
+
+/** Find the first eligible slot at this distance, or remember when to try again. */
+function matchAtDistance(
+  input: PendingInput, distance: number, open: ReadonlySet<number>, expected: readonly string[],
+): number | undefined {
+  // The open set only shrinks. Its previous minimum remains a lower bound.
+  if (input.minimum > distance) return
+  input.minimum = Infinity
+  for (const index of open) {
+    const edits = misspellingDistance(input.normalized, expected[index])
+    if (edits === undefined) continue
+    if (edits === distance) return index
+    input.minimum = Math.min(input.minimum, edits)
+  }
 }
 
 /**
@@ -153,7 +169,7 @@ export function evaluateSynonymAttempt(
     const index = matches?.pop()
     if (index !== undefined) assigned[index] = { given: raw, verdict: 'correct' }
     else if (matches) duplicates.push(raw)
-    else unmatched.add({ raw, normalized })
+    else unmatched.add({ raw, normalized, minimum: 1 })
   }
 
   // Walk distances in ascending order, then input order and member order.
@@ -165,17 +181,14 @@ export function evaluateSynonymAttempt(
   while (unmatched.size && open.size && Number.isFinite(distance)) {
     let next = Infinity
     for (const input of unmatched) {
-      for (const index of open) {
-        const edits = misspellingDistance(input.normalized, expected[index])
-        if (edits === undefined) continue
-        if (edits === distance) {
-          assigned[index] = { given: input.raw, verdict: 'wrong' }
-          unmatched.delete(input)
-          open.delete(index)
-          break
-        }
-        next = Math.min(next, edits)
+      const index = matchAtDistance(input, distance, open, expected)
+      if (index === undefined) {
+        next = Math.min(next, input.minimum)
+        continue
       }
+      assigned[index] = { given: input.raw, verdict: 'wrong' }
+      unmatched.delete(input)
+      open.delete(index)
     }
     distance = next
   }

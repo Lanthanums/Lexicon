@@ -131,6 +131,14 @@ test('review uses ordinary edits and settles equal misspellings by input and mem
   assert.deepEqual(evaluate(['ax', 'ax'], ['ab', 'ac']).entries.map(item => item.given), ['ax', 'ax'])
 })
 
+test('a later and closer input can claim an earlier candidate without losing the next match', () => {
+  const members = [{ id: 'a', text: 'aaaaaa' }, { id: 'b', text: 'aaabbb' }]
+  // The first input was two edits from a. Once a is taken it must be reconsidered at three.
+  const review = evaluateSynonymAttempt(['aaaaxx', 'aaaaax', 'unrelated'], members)
+  assert.deepEqual(review.entries.map(item => item.given), ['aaaaax', 'aaaaxx'])
+  assert.deepEqual(review.extraWrong, ['unrelated'])
+})
+
 test('two identical boxes only fill one member', () => {
   const result = evaluateSynonymAttempt(['big', 'big'], members.slice(0, 2))
   assert.equal(result.correct, 1)

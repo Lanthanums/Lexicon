@@ -10,43 +10,105 @@ import { createLibrarySession } from '../src/store/librarySession'
 
 const { createSnapshotStore } = createRequire(import.meta.url)('../electron/snapshot.cjs')
 
-test('edits during a desktop recovery write keep the previous recovery head across restart', async t => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'lexicon-recovery-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
-  let timestamp = Date.now()
-  t.mock.method(Date, 'now', () => timestamp++)
-  const store = createSnapshotStore(dir)
-  const previous = JSON.stringify({ ...emptyLibrary(), note: 'previous' })
-  const head = path.join(dir, 'backups', 'before-import-latest.json')
-  await store.save(previous)
-  await writeFile(head, previous)
-  const memory = new Map<string, string>()
-  let ticket: string
-  const disk = {
-    ...store,
-    saveBeforeImport: async (raw: string) => {
-      ticket = await store.saveBeforeImport(raw)
-      actions.setThreshold(.9)
-    },
-    finishBeforeImport: (keep: boolean) => store.finishBeforeImport({ ticket, keep }),
-  }
+const feedback = {
+  undone: () => assert.fail(), undoFailed: () => assert.fail(), applied: () => assert.fail(),
+}
+
+for (const desktop of [false, true]) {
+  test(`an edit before publication keeps the previous ${desktop ? 'desktop and browser' : 'browser'} recovery copy`, async () => {
+    const previous = JSON.stringify({ ...emptyLibrary(), note: 'previous' })
+    let mirror = previous
+    let disk = previous
+    const snapshots = createLibrarySnapshots(() => ({
+      getItem: () => mirror,
+      setItem: (_, value) => { mirror = value },
+      removeItem: () => assert.fail(),
+    }), () => desktop ? {
+      saveBeforeImport: async raw => { disk = raw },
+      finishBeforeImport: async keep => { if (!keep) disk = previous },
+      hasBeforeImport: async () => true,
+      loadBeforeImport: async () => disk,
+      loadSnapshot: async () => null,
+      saveSnapshot: async () => assert.fail(),
+    } : undefined)
+    const { actions } = createLibrarySession(emptyLibrary(), feedback, snapshots)
+    const operation = actions.replaceLibrary({ operation: 'import', text: JSON.stringify(emptyLibrary()) })
+    // The disk write may already have resolved in the same task. The session has not published yet.
+    if (desktop) await Promise.resolve()
+    actions.setThreshold(.82)
+    assert.equal(await operation, 'stale')
+    assert.equal(actions.getCurrentState().settings.threshold, .82)
+    assert.equal(mirror, previous)
+    assert.equal(disk, previous)
+  })
+}
+
+test('a blocked browser recovery key cancels disk promotion and reports rollback failures', async () => {
+  let failRollback = false
+  const decisions: boolean[] = []
   const snapshots = createLibrarySnapshots(() => ({
-    getItem: key => memory.get(key) ?? null,
-    setItem: (key, value) => { memory.set(key, value) },
-    removeItem: key => { memory.delete(key) },
-  }), () => disk)
-  const { actions } = createLibrarySession(emptyLibrary(), {
-    undone: () => assert.fail(), undoFailed: () => assert.fail(), applied: () => assert.fail(),
-  }, snapshots)
-  const result = await actions.replaceLibrary({ operation: 'restore' })
-  assert.equal(result, 'stale')
-  assert.equal(actions.getCurrentState().settings.threshold, .9)
-  assert.equal(memory.size, 0)
-  assert.equal(await createSnapshotStore(dir).loadBeforeImport(), previous)
-  assert.equal(await readFile(head, 'utf8'), previous)
-  const archives = await readdir(path.dirname(head))
-  assert.equal(archives.filter(name => /^before-import-\d+\.json$/.test(name)).length, 1)
+    getItem: () => null,
+    setItem: () => { throw Error('storage full') },
+    removeItem: () => { throw Error('cannot remove stale mirror') },
+  }), () => ({
+    saveBeforeImport: async () => {},
+    finishBeforeImport: async keep => {
+      decisions.push(keep)
+      if (failRollback) throw Error('disk locked')
+    },
+    loadBeforeImport: async () => null,
+    hasBeforeImport: async () => true,
+    saveSnapshot: async () => assert.fail(),
+    loadSnapshot: async () => null,
+  }))
+  const { actions } = createLibrarySession(emptyLibrary(), feedback, snapshots)
+  const initial = actions.getCurrentState()
+  const attempt = () => actions.replaceLibrary({ operation: 'import', text: JSON.stringify(emptyLibrary()) })
+  assert.equal(await attempt(), 'recovery-failed')
+  failRollback = true
+  assert.equal(await attempt(), 'rollback-failed')
+  assert.deepEqual(decisions, [false, false])
+  assert.equal(actions.getCurrentState(), initial)
 })
+
+for (const when of ['during disk promotion', 'after the disk promise settles']) {
+  test(`edits ${when} keep the previous recovery head across restart`, async t => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'lexicon-recovery-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    let timestamp = Date.now()
+    t.mock.method(Date, 'now', () => timestamp++)
+    const store = createSnapshotStore(dir)
+    const previous = JSON.stringify({ ...emptyLibrary(), note: 'previous' })
+    const head = path.join(dir, 'backups', 'before-import-latest.json')
+    await store.save(previous)
+    await writeFile(head, previous)
+    const memory = new Map<string, string>()
+    let ticket: string
+    const disk = {
+      ...store,
+      saveBeforeImport: async (raw: string) => {
+        ticket = await store.saveBeforeImport(raw)
+        if (when === 'during disk promotion') actions.setThreshold(.9)
+        else queueMicrotask(() => queueMicrotask(() => actions.setThreshold(.9)))
+      },
+      finishBeforeImport: (keep: boolean) => store.finishBeforeImport({ ticket, keep }),
+    }
+    const snapshots = createLibrarySnapshots(() => ({
+      getItem: key => memory.get(key) ?? null,
+      setItem: (key, value) => { memory.set(key, value) },
+      removeItem: key => { memory.delete(key) },
+    }), () => disk)
+    const { actions } = createLibrarySession(emptyLibrary(), feedback, snapshots)
+    const result = await actions.replaceLibrary({ operation: 'restore' })
+    assert.equal(result, 'stale')
+    assert.equal(actions.getCurrentState().settings.threshold, .9)
+    assert.equal(memory.size, 0)
+    assert.equal(await createSnapshotStore(dir).loadBeforeImport(), previous)
+    assert.equal(await readFile(head, 'utf8'), previous)
+    const archives = await readdir(path.dirname(head))
+    assert.equal(archives.filter(name => /^before-import-\d+\.json$/.test(name)).length, 1)
+  })
+}
 
 test('rollback is scoped to one pending write and never removes an externally changed head', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'lexicon-rollback-'))
@@ -82,9 +144,7 @@ test('recovery distinguishes missing, unreadable and malformed files without rep
     setItem: () => assert.fail('must not replace the recovery copy'),
     removeItem: () => assert.fail('must not drop the recovery copy'),
   }), () => store)
-  const { actions } = createLibrarySession(emptyLibrary(), {
-    undone: () => assert.fail(), undoFailed: () => assert.fail(), applied: () => assert.fail(),
-  }, snapshots)
+  const { actions } = createLibrarySession(emptyLibrary(), feedback, snapshots)
   const initial = actions.getCurrentState()
   const restore = () => actions.replaceLibrary({ operation: 'restore' })
   assert.equal(await restore(), 'missing')

@@ -411,6 +411,29 @@ await withBrowser(async (page, origin) => {
 console.log('Starting a draft during a pending import keeps the draft and cancels the old replacement.')
 
 await withBrowser(async (page, origin) => {
+  const beginImport = await installPendingBackup(page)
+  page.setDefaultTimeout(5000)
+  await page.goto(origin)
+  const release = await beginImport({ words: {}, groups: {}, stats: {}, settings: { threshold: 0.8 } })
+  await page.evaluate(() => {
+    const finish = window.lexicon.finishBeforeImport
+    window.lexicon.finishBeforeImport = async keep => {
+      await finish(keep)
+      if (!keep) throw new Error('disk locked')
+    }
+  })
+  const current = await editAndWaitForMirror(page, () =>
+    page.getByRole('switch', { name: '自动分组建议开关' }).click())
+  assert.equal(await release(), false)
+  const error = frontNotice(page)
+  await error.getByText('未能还原上一次恢复副本，当前词库已保留', { exact: true }).waitFor()
+  assert.match(await error.innerText(), /带时间戳的备份/)
+  assert.deepEqual(await readMirror(page), current)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), null)
+}, { pageOptions: { viewport: { width: 390, height: 900 } } })
+console.log('Recovery rollback failures identify the retained library and the dated desktop backups.')
+
+await withBrowser(async (page, origin) => {
   const fixture = {
     words: {}, groups: {}, stats: {},
     settings: {

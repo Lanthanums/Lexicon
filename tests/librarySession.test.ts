@@ -16,6 +16,9 @@ function fixture() {
   return state
 }
 
+const prepared = { commit: () => true, rollback: async () => {} }
+const prepareRecovery = async () => prepared
+
 function feedback() {
   return { undone: mock.fn(), undoFailed: mock.fn(), applied: mock.fn() }
 }
@@ -285,11 +288,11 @@ test('unrelated edits reuse a pending sample, while a phonetic change needs a fr
 })
 
 test('replacement serializes writes, rejects stale results and releases the lock after every exit', async () => {
-  let confirm!: (result: 'saved') => void
-  const pending = new Promise<'saved'>(resolve => { confirm = resolve })
+  let confirm!: (result: typeof prepared) => void
+  const pending = new Promise<typeof prepared>(resolve => { confirm = resolve })
   const recovery = {
     loadBeforeImport: async () => JSON.stringify(emptyLibrary()),
-    saveBeforeImport: async () => pending,
+    prepareBeforeImport: async () => pending,
     importFits: () => true,
   }
   const { actions } = createLibrarySession(fixture(), feedback(), recovery)
@@ -298,7 +301,7 @@ test('replacement serializes writes, rejects stale results and releases the lock
   const operation = actions.replaceLibrary(source)
   assert.equal(await actions.replaceLibrary(restore), 'busy')
   actions.setThreshold(.8)
-  confirm('saved')
+  confirm(prepared)
   assert.equal(await operation, 'stale')
   assert.equal(actions.getCurrentState().settings.threshold, .8)
   const edited = actions.getCurrentState()
@@ -306,10 +309,10 @@ test('replacement serializes writes, rejects stale results and releases the lock
   recovery.importFits = () => false
   assert.equal(await actions.replaceLibrary(source), 'too-large')
   recovery.importFits = () => true
-  recovery.saveBeforeImport = async () => { throw new Error('No space') }
+  recovery.prepareBeforeImport = async () => { throw new Error('No space') }
   assert.equal(await actions.replaceLibrary(restore), 'recovery-failed')
   assert.equal(actions.getCurrentState(), edited)
-  recovery.saveBeforeImport = async () => 'saved' as const
+  recovery.prepareBeforeImport = prepareRecovery
   assert.equal(await actions.replaceLibrary(restore), 'imported')
   assert.deepEqual(actions.getCurrentState().words, {})
 })
@@ -361,7 +364,7 @@ test('the editor can distinguish independent recovery from restoring membership'
 test('undo belongs to the library where the operation committed, even with reused or absent IDs', async () => {
   const recovery = {
     loadBeforeImport: async () => JSON.stringify(emptyLibrary()),
-    saveBeforeImport: async () => 'saved' as const,
+    prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   }
   for (const operation of ['clear', 'import', 'restore'] as const) {
@@ -424,7 +427,7 @@ test('imports rebase learning cadence and late replies cannot consume a new libr
   stored.learning.addCount = 99
   const session = createLibrarySession(fixture(), feedback(), {
     loadBeforeImport: async () => JSON.stringify(stored),
-    saveBeforeImport: async () => 'saved' as const,
+    prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   })
   const { getCurrentState, replaceLibrary, clearAll } = session.actions
@@ -459,10 +462,10 @@ test('imports rebase learning cadence and late replies cannot consume a new libr
 test('an open draft blocks replacement even before publishing, independently of other drafts', async () => {
   const text = JSON.stringify(emptyLibrary())
   let finish!: (text: string) => void
-  const saveBeforeImport = mock.fn(async () => 'saved' as const)
+  const prepareBeforeImport = mock.fn(prepareRecovery)
   const { actions } = createLibrarySession(fixture(), feedback(), {
     loadBeforeImport: () => new Promise<string>(resolve => { finish = resolve }),
-    saveBeforeImport,
+    prepareBeforeImport,
     importFits: () => true,
   })
   const active = actions.getCurrentState()
@@ -475,10 +478,10 @@ test('an open draft blocks replacement even before publishing, independently of 
   assert.equal(await pending, 'draft-open')
   assert.equal(actions.getCurrentState(), active)
   assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'draft-open')
-  assert.equal(saveBeforeImport.mock.callCount(), 0)
+  assert.equal(prepareBeforeImport.mock.callCount(), 0)
   second()
   assert.equal(await actions.replaceLibrary({ operation: 'import', text }), 'imported')
-  assert.equal(saveBeforeImport.mock.callCount(), 1)
+  assert.equal(prepareBeforeImport.mock.callCount(), 1)
 })
 
 test('dictionary changes end only obsolete requests, identical edits keep the same scope', () => {
@@ -568,7 +571,7 @@ test('retry results require the dictionary that started the request even when wo
   const source = fixture()
   const { actions } = createLibrarySession(source, feedback(), {
     loadBeforeImport: async () => JSON.stringify(source),
-    saveBeforeImport: async () => 'saved',
+    prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   })
   const word = actions.getCurrentState().words.a
@@ -623,7 +626,7 @@ test('a delayed dismissal cannot acknowledge an imported suggestion with the sam
   }]
   const { actions, subscribe } = createLibrarySession(initial, feedback(), {
     loadBeforeImport: async () => JSON.stringify(initial),
-    saveBeforeImport: async () => 'saved',
+    prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   })
   const [oldRow] = actions.getCurrentState().learning.traces

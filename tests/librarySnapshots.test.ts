@@ -82,11 +82,10 @@ test('backup interruption during import does not replace the browser recovery ke
   let releaseDisk!: () => void
   files.saveBeforeImport = () => new Promise(resolve => { releaseDisk = resolve })
   storage.setItem(recoveryKey, 'older recovery')
-  let current = true
-  const operation = snapshots.saveBeforeImport(emptyLibrary(), () => current)
-  current = false
+  const operation = snapshots.prepareBeforeImport(emptyLibrary())
   releaseDisk()
-  assert.equal(await operation, 'stale')
+  const staged = await operation
+  await staged.rollback()
   assert.equal(data.get(recoveryKey), 'older recovery')
 })
 
@@ -94,7 +93,8 @@ test('import recovery falls back to a disk backup when browser storage is full',
   const { storage, snapshots } = fixture(null)
   storage.setItem(recoveryKey, 'stale recovery')
   storage.setItem = () => { throw Error('storage full') }
-  assert.equal(await snapshots.saveBeforeImport(emptyLibrary(), () => true), 'saved')
+  const staged = await snapshots.prepareBeforeImport(emptyLibrary())
+  assert.equal(staged.commit(), true)
   assert.equal(storage.getItem(recoveryKey), null)
   assert.equal(await snapshots.hasBeforeImport(), true)
   assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), emptyLibrary())
@@ -117,7 +117,8 @@ test('an interrupted rollback is distinguished from an ordinary stale operation'
   const snapshots = createLibrarySnapshots(() => storage, () => ({
     ...files, finishBeforeImport: async () => { throw Error('disk is read-only') },
   }))
-  assert.equal(await snapshots.saveBeforeImport(emptyLibrary(), () => false), 'rollback-failed')
+  const staged = await snapshots.prepareBeforeImport(emptyLibrary())
+  await assert.rejects(staged.rollback(), /read-only/)
 })
 
 test('a stalled decoder releases its worker and checks both copies locally despite late messages', async t => {

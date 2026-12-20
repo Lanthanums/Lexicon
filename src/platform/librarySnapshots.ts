@@ -69,7 +69,9 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     return !desktop() || new Blob([JSON.stringify(state)]).size <= snapshotLimits.maxBytes - snapshotLimits.snapshotTimestampReserveBytes
   }
 
-  async function saveBeforeImport(state: LibrarySnapshot, stillCurrent: () => boolean) {
+  // Disk promotion may yield. Retain its rollback ticket and leave the browser
+  // copy alone until the session can publish in the same turn as commit().
+  async function prepareBeforeImport(state: LibrarySnapshot) {
     const raw = JSON.stringify(state)
     const files = desktop()
     let savedToDisk = false
@@ -77,24 +79,23 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
       try { await files.saveBeforeImport(raw); savedToDisk = true }
       catch { /* the browser copy can still serve as recovery */ }
     }
-    async function cancel(reason: 'stale' | 'failed') {
-      if (savedToDisk && files?.finishBeforeImport) {
-        try { await files.finishBeforeImport(false) }
-        catch { return 'rollback-failed' as const }
-      }
-      return reason
+    async function finish(keep: boolean) {
+      if (savedToDisk) await files?.finishBeforeImport?.(keep)
     }
-    if (!stillCurrent()) return cancel('stale')
-    try { storage().setItem(BEFORE_IMPORT_KEY, raw) }
-    catch {
-      if (!savedToDisk) return 'failed'
-      try { storage().removeItem(BEFORE_IMPORT_KEY) }
-      catch { return cancel('failed') }
+    return {
+      commit() {
+        try { storage().setItem(BEFORE_IMPORT_KEY, raw) }
+        catch {
+          if (!savedToDisk) return false
+          try { storage().removeItem(BEFORE_IMPORT_KEY) }
+          catch { return false }
+        }
+        // The acknowledgement only releases the buffer. The disk copy is already durable.
+        void finish(true).catch(() => {})
+        return true
+      },
+      rollback: () => finish(false),
     }
-    // This acknowledgement only releases the rollback buffer. No further disk
-    // write or async gap is needed between validating the snapshot and publishing.
-    if (savedToDisk) void files?.finishBeforeImport?.(true).catch(() => { /* durable copy already published */ })
-    return 'saved'
   }
 
   async function hasBeforeImport() {
@@ -109,7 +110,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     return disk
   }
 
-  return { load, save, importFits, saveBeforeImport, hasBeforeImport, loadBeforeImport }
+  return { load, save, importFits, prepareBeforeImport, hasBeforeImport, loadBeforeImport }
 }
 
 // User downloads are portable, human-readable JSON without the automatic save timestamp.
@@ -129,13 +130,13 @@ export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'a
   }
 }
 
-const { load, save, importFits, saveBeforeImport, hasBeforeImport, loadBeforeImport } =
+const { load, save, importFits, prepareBeforeImport, hasBeforeImport, loadBeforeImport } =
   createLibrarySnapshots(() => window.localStorage, getDesktopBridge)
 
 // Startup and settings only read. The provider injects recovery into the session,
 // and only the autosave subscription can publish the latest snapshot.
 export const librarySnapshots = Object.freeze({ load, hasBeforeImport })
-export const libraryRecovery = Object.freeze({ importFits, saveBeforeImport, loadBeforeImport })
+export const libraryRecovery = Object.freeze({ importFits, prepareBeforeImport, loadBeforeImport })
 
 /** One subscription per personal workspace, including both browser exit events. */
 export function watchLibrarySaves(

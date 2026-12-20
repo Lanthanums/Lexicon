@@ -22,7 +22,7 @@ export type LibraryImportResult =
 interface Recovery {
   importFits(state: LibrarySnapshot): boolean
   loadBeforeImport(): Promise<string | null>
-  saveBeforeImport(state: LibrarySnapshot, stillCurrent: () => boolean): Promise<'saved' | 'failed' | 'stale' | 'rollback-failed'>
+  prepareBeforeImport(state: LibrarySnapshot): Promise<{ commit(): boolean; rollback(): Promise<void> }>
 }
 
 interface Feedback {
@@ -188,12 +188,15 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       let parsed: LibraryState
       try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
       if (!recovery.importFits(parsed)) return 'too-large'
-      const result = await recovery.saveBeforeImport(before, stillCurrent).catch(() => 'failed')
-      if (result === 'rollback-failed') return result
-      if (result === 'stale' || !stillCurrent()) return interruption()
-      if (result !== 'saved') return 'recovery-failed'
-      publish(parsed, 'replace')
-      return 'imported'
+      const staged = await recovery.prepareBeforeImport(before).catch(() => null)
+      // A promise continuation here would allow an edit to invalidate an already accepted backup.
+      if (staged && stillCurrent() && staged.commit()) {
+        publish(parsed, 'replace')
+        return 'imported'
+      }
+      const reason = stillCurrent() ? 'recovery-failed' : interruption()
+      try { await staged?.rollback() } catch { return 'rollback-failed' }
+      return reason
     } finally {
       importing = false
     }

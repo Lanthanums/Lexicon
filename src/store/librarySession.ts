@@ -75,11 +75,7 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
   function publish(next: LibrarySnapshot, change: 'edit' | 'replace' = 'edit') {
     if (next === current) return
     const before = current
-    // Re-saving equivalent providers must keep the active requests and cache.
-    const providers = next.settings.dictProviders
-    const previous = before.settings.dictProviders
-    const resetDictionary = change === 'replace' ||
-      (providers !== previous && JSON.stringify(providers) !== JSON.stringify(previous))
+    const resetDictionary = change === 'replace' || next.settings.dictProviders !== before.settings.dictProviders
     current = snapshot(next, before)
     refreshSuggestion(before, change === 'replace')
     // Abort handlers can read the session synchronously. Publish both new scopes first.
@@ -131,8 +127,11 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
     return commitEdit(editLibrary(current, update, { newSingletonId: () => crypto.randomUUID() }))
   }
 
-  function changeSettings(patch: Partial<LibrarySnapshot['settings']>) {
-    publish({ ...current, settings: { ...current.settings, ...patch } })
+  // After a failed startup read, a new snapshot also grants permission to overwrite
+  // the fallback. A successful confirmation of an unchanged setting is not an edit.
+  function changeSetting<K extends keyof Settings>(field: K, value: LibrarySnapshot['settings'][K]) {
+    if (current.settings[field] === value) return
+    publish({ ...current, settings: { ...current.settings, [field]: value } })
   }
 
   function changeLearning(patch: Partial<LibrarySnapshot['learning']>) {
@@ -244,22 +243,26 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       return commitEdit(applyClusters(current, preview)).undo
     },
     changeDictionary(change: DictionaryChange) {
-      const dictProviders = changeProviders(current.settings.dictProviders, change)
-      if (dictProviders === current.settings.dictProviders) return false
-      changeSettings({ dictProviders })
+      const before = current.settings.dictProviders
+      const providers = changeProviders(before, change)
+      if (providers === before) return false
+      // A valid resubmission keeps the existing requests, cache and save guard.
+      if (JSON.stringify(providers) !== JSON.stringify(before)) changeSetting('dictProviders', providers)
       return true
     },
     setThreshold(threshold: number) {
-      if (isShapeThreshold(threshold)) changeSettings({ threshold })
+      if (isShapeThreshold(threshold)) changeSetting('threshold', threshold)
     },
-    setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSettings({ synonymMode }),
+    setSynonymMode: (synonymMode: NonNullable<Settings['synonymMode']>) => changeSetting('synonymMode', synonymMode),
     setSynonymApiKey(input: string) {
       const synonymApiKey = input.trim()
       if (!isSynonymKey(synonymApiKey)) return false
-      changeSettings({ synonymApiKey })
+      if (synonymApiKey || current.settings.synonymApiKey !== undefined) changeSetting('synonymApiKey', synonymApiKey)
       return true
     },
-    setLearningEnabled: (enabled: boolean) => changeLearning({ enabled }),
+    setLearningEnabled(enabled: boolean) {
+      if (enabled !== current.learning.enabled) changeLearning({ enabled })
+    },
     applyTrace(trace: Readonly<LearningTrace>) {
       const { traces } = current.learning
       if (!traces.includes(trace) || !isShapeThreshold(trace.suggested)) return
@@ -282,7 +285,9 @@ export function createLibrarySession(initialState: LibrarySnapshot, feedback: Fe
       const { traces } = current.learning
       if (traces.includes(trace)) changeLearning({ traces: traces.filter(t => t !== trace) })
     },
-    clearTraces: () => changeLearning({ traces: [] }),
+    clearTraces() {
+      if (current.learning.traces.length) changeLearning({ traces: [] })
+    },
     recordAnswers(results: readonly ReviewResult[]) {
       publish(recordReviews(current, results))
     },

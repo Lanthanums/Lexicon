@@ -767,6 +767,37 @@ await withBrowser(async (page, origin) => {
 console.log('A failed desktop read does not write a fresh library until the user edits it.')
 
 await withBrowser(async (page, origin) => {
+  const mirror = JSON.stringify({
+    words: {}, groups: {}, settings: { synonymMode: 'verified', synonymApiKey: 'synthetic' }, snapshotAt: 10,
+  })
+  await page.addInitScript(raw => {
+    localStorage.setItem('lexicon-state-v1', raw)
+    window.writes = 0
+    window.lexicon = {
+      setTheme: async () => {},
+      loadSnapshot: async () => { throw Error('Synthetic read failure') },
+      saveSnapshot: async () => { window.writes++ },
+      hasBeforeImport: async () => false,
+    }
+  }, mirror)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const flush = () => page.evaluate(raw => {
+    window.dispatchEvent(new Event('pagehide'))
+    return [window.writes, localStorage.getItem('lexicon-state-v1') === raw]
+  }, mirror)
+  await page.goto(origin)
+  await page.getByText(/未能读取桌面备份/).waitFor()
+  await button('设置与备份').click()
+  await button('保存密钥').click()
+  await page.getByText('近义词 API 设置已保存', { exact: true }).waitFor()
+  assert.deepEqual(await flush(), [0, true])
+  await page.locator('#synonym-api-key').fill('synthetic-change')
+  await button('保存密钥').click()
+  assert.deepEqual(await flush(), [1, false])
+})
+console.log('Resaving the same setting after a failed read preserves both copies until an actual change.')
+
+await withBrowser(async (page, origin) => {
   const start = new Date('2025-04-25T09:00:00Z')
   await page.clock.install({ time: start })
   await page.goto(origin)

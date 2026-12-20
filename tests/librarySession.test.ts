@@ -142,6 +142,35 @@ test('settings actions own the provider copy and apply only requested synonym fi
   assert.equal(actions.dictionarySignal, signal)
 })
 
+test('saving unchanged preferences succeeds without publishing an edit or retiring providers', () => {
+  const { actions, subscribe } = createLibrarySession(fixture(), feedback())
+  const changes = mock.fn()
+  subscribe(changes)
+  const initial = actions.getCurrentState()
+  const firstRow = dictionarySettings(initial.settings.dictProviders).rows[0]
+  actions.setThreshold(initial.settings.threshold)
+  actions.setSynonymMode('offline')
+  actions.setLearningEnabled(initial.learning.enabled)
+  actions.clearTraces()
+  assert.ok(actions.setSynonymApiKey('   '))
+  assert.ok(actions.changeDictionary({ type: 'toggle', key: firstRow.key, enabled: firstRow.provider.enabled }))
+  assert.equal(actions.getCurrentState(), initial)
+  assert.equal(changes.mock.callCount(), 0)
+
+  const [preset] = dictionarySettings(initial.settings.dictProviders).missingPresets
+  const saved = { type: 'credentials', preset, appId: 'test', apiKey: 'synthetic' } as const
+  assert.ok(actions.changeDictionary(saved))
+  assert.ok(actions.setSynonymApiKey('synthetic'))
+  const owner = actions.dictionarySignal
+  const state = actions.getCurrentState()
+  const row = dictionarySettings(state.settings.dictProviders).rows.find(r => r.preset === preset)!
+  assert.ok(actions.changeDictionary({ ...saved, key: row.key, appId: ' test ' }))
+  assert.ok(actions.setSynonymApiKey(' synthetic '))
+  assert.equal(actions.getCurrentState(), state)
+  assert.equal(actions.dictionarySignal, owner)
+  assert.equal(changes.mock.callCount(), 2)
+})
+
 test('a key that exceeds the import limit cannot make a live library unreadable', () => {
   const { actions } = createLibrarySession(fixture(), feedback())
   const key = 'k'.repeat(256)

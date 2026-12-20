@@ -57,6 +57,7 @@ export default memo(function MemberActions({
               variant="ghost"
               className="shrink-0 text-muted-foreground hover:text-foreground"
               aria-label={`管理「${word.text}」的成员操作`}
+              data-member-actions=""
               data-hint="移出或删除"
             >
               <CircleMinus />

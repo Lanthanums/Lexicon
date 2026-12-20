@@ -56,6 +56,10 @@ interface ManagementEditorProps extends EditorRequest {
   onCloseAutoFocus?: (event: Event) => void
 }
 
+function memberRow(section: HTMLElement | null, id: string) {
+  return section?.querySelector<HTMLElement>(`[data-editor-row-id="${CSS.escape(id)}"]`)
+}
+
 /**
  * Single management workspace for one isolated word or one relation group.
  * Group metadata, membership, ordering and every word field are edited here;
@@ -80,6 +84,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const [expandedId, setExpandedId] = useState<string | null>(focusWordId ?? (target.kind==='isolated'?target.id:null))
   const [discardOpen, setDiscardOpen] = useState(false)
   const addSearch = useRef<HTMLInputElement>(null)
+  const memberSection = useRef<HTMLElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const glossField = useRef<HTMLTextAreaElement>(null)
 
@@ -152,11 +157,12 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   }
 
   const restoreLocalMember = useCallback((wordId: string, index: number) => {
+    // A persisted undo can outlive its editor. Never target a reopened draft with the same word ID.
+    if (!memberSection.current) return
     setDraft(current => restoreDraftMember(current, wordId, index))
     requestAnimationFrame(() => {
-      document.querySelector<HTMLButtonElement>(
-        `[data-editor-row-id="${CSS.escape(wordId)}"] [data-slot="popover-trigger"][data-hint="移出或删除"]`,
-      )?.focus({preventScroll:true})
+      memberRow(memberSection.current, wordId)?.querySelector<HTMLButtonElement>('[data-member-actions]')
+        ?.focus({ preventScroll: true })
     })
   }, [setDraft])
 
@@ -206,7 +212,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
         glossField.current.closest('label')?.scrollIntoView({ block: 'nearest' })
         return
       }
-      const row = id && document.querySelector<HTMLElement>(`[data-editor-row-id="${CSS.escape(id)}"]`)
+      const row = id && memberRow(memberSection.current, id)
       if (row) row.querySelector<HTMLButtonElement>('.management-grip')?.focus()
       else titleRef.current?.focus({ preventScroll: true })
     })
@@ -297,7 +303,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
             </div>
           </section>}
 
-          <section className={selecting ? 'group-picker' : 'management-editor-section'}
+          <section ref={memberSection} className={selecting ? 'group-picker' : 'management-editor-section'}
             aria-label={selecting ? '搜索选词' : '成员与排序'}>
             <div className="member-heading">
               {memberTitle}

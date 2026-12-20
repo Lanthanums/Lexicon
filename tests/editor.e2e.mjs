@@ -61,6 +61,37 @@ async function openMemberEditor(page, origin, size = 3) {
   return page.getByRole('dialog')
 }
 
+async function memberOperation(page, dialog, text, title) {
+  await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
+  const popover = page.locator('[data-slot=popover-content]')
+  await popover.getByRole('button', { name: new RegExp('^' + title) }).click()
+  await confirmTwice(popover.getByRole('button', { name: title, exact: true }))
+  await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
+}
+
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
+  const notes = dialog.getByLabel('笔记', { exact: true })
+  const trigger = dialog.getByRole('button', { name: '管理「adapt」的成员操作' })
+  for (const reopen of [false, true]) {
+    await memberOperation(page, dialog, 'adapt', '移出本组')
+    if (reopen) {
+      await dialog.getByRole('button', { name: '取消', exact: true }).click()
+      await dialog.waitFor({ state: 'detached' })
+      await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
+      await notes.fill('保留新编辑器的笔记')
+    }
+    // Activate the action without moving focus to the toast itself.
+    await frontNotice(page).getByRole('button', { name: '撤销' }).evaluate(node => node.click())
+    await trigger.waitFor()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const expected = reopen ? notes : trigger
+    assert.equal(await expected.evaluate(node => document.activeElement === node), true, reopen ? 'new draft' : 'original draft')
+  }
+  assert.equal(await notes.inputValue(), '保留新编辑器的笔记')
+}, { pageOptions: { reducedMotion: 'reduce' } })
+console.log('A membership undo restores focus only in the editor that removed the word.')
+
 await withBrowser(async (page, origin) => {
   const dialog = await openMemberEditor(page, origin)
   const name = dialog.getByLabel('组名', { exact: true })
@@ -265,13 +296,6 @@ await withBrowser(async (page, origin) => {
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   assert.deepEqual(await rows(), ['adapt', 'adept', 'adopt'])
-  const operation = async (text, title) => {
-    await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
-    const popover = page.locator('[data-slot=popover-content]')
-    await popover.getByRole('button', { name: new RegExp('^' + title) }).click()
-    await confirmTwice(popover.getByRole('button', { name: title, exact: true }))
-    await dialog.locator('[data-editor-row-id="' + text + '"]').waitFor({ state: 'detached' })
-  }
   const row = dialog.locator('[data-editor-row-id="adapt"]')
   const gripPath = await grip.locator('svg > :first-child').elementHandle()
   const arrow = row.locator('button[aria-controls="word-fields-adapt"] svg')
@@ -284,11 +308,11 @@ await withBrowser(async (page, origin) => {
   const meaningUndo = page.locator('[data-sonner-toast]').filter({ hasText: '已移除这条释义' })
   await meaningUndo.waitFor()
   await row.getByRole('button', { name: '收起词条编辑' }).click()
-  await operation('adapt', '删除单词')
+  await memberOperation(page, dialog, 'adapt', '删除单词')
   await frontNotice(page).filter({ hasText: '已删除「adapt」' }).waitFor()
   assert.equal(await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' }).count(), 1)
   await meaningUndo.waitFor({ state: 'detached', timeout: 2500 })
-  await operation('adept', '移出本组')
+  await memberOperation(page, dialog, 'adept', '移出本组')
   // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.
   await frontNotice(page).filter({ hasText: '移出「adept」' }).hover()
   await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' })

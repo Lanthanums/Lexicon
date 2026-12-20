@@ -299,3 +299,30 @@ test('drag previews consult existing memberships and commits recheck conflicts w
   saveGroup(state, { kind: 'custom' }, { name: '后来添加', notes: '', wordIds: ['a', 'x'] })
   assert.throws(() => editLibrary(state, draft => mergeGroups(draft, source, target, 'custom')), /已有相同分组/)
 })
+
+test('all drop choices share the same validated source and target members', () => {
+  const state = grouped()
+  const source = { ref: { kind: 'shape', id: state.words.a.groupId } } as const
+  const target = { kind: 'synonym', id: Object.keys(state.synonymSets)[0] } as const
+  // Skip the spelling recommendation by exceeding the pair limit so the reads
+  // measure membership validation alone.
+  for (let i = 0; i < 30; i++) {
+    const id = 'candidate-' + i
+    state.words[id] = { ...state.words.a, id, text: id }
+    state.groups[source.ref.id].wordIds.push(id)
+  }
+  const words = state.words
+  const reads = new Map<string, number>()
+  state.words = new Proxy(words, {
+    get(table, key, receiver) {
+      if (typeof key === 'string') reads.set(key, (reads.get(key) ?? 0) + 1)
+      return Reflect.get(table, key, receiver)
+    },
+  })
+  const { previewDrop } = deriveManagementView(state)
+  reads.clear()
+  const { choices } = previewDrop(source, target, state.settings.threshold)
+  assert.ok(RELATION_KINDS.every(kind => choices[kind].allowed))
+  assert.equal(reads.size, 35)
+  assert.equal(Math.max(...reads.values()), 1)
+})

@@ -41,11 +41,18 @@ const operations = [
 ]
 
 const owners = new Set(operations.flatMap(([, , files]) => files))
+
+// Match renderer aliases and relative paths, never a package with a coincidentally
+// identical name. esquery uses / as its regex delimiter.
+function localModule(names) {
+  return String.raw`^(@|[.]{1,2})\x2f(.*\x2f)?(${names})([.]ts)?$`
+}
+
 function importRules(file) {
   const patterns = operations
     .filter(([, , allowed]) => !allowed.includes(file))
     .map(([module, importNames, , message = useSession]) => ({
-      regex: `(^|/)${module}([.]ts)?$`,
+      regex: localModule(module),
       importNames,
       message,
     }))
@@ -53,8 +60,7 @@ function importRules(file) {
 }
 
 const protectedModules = [...new Set(operations.map(([module]) => module))].join('|')
-// Escape the path separator because esquery delimits regular expressions with slashes.
-const modulePattern = `/(^|\\x2f)(${protectedModules})([.]ts)?$/`
+const modulePattern = `/${localModule(protectedModules)}/`
 const namedAccess = {
   selector: [
     `:matches(ImportExpression, ExportAllDeclaration, ExportNamedDeclaration)[source.value=${modulePattern}]`,

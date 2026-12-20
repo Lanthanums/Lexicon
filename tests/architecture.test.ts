@@ -258,6 +258,12 @@ test('only session transactions may publish library changes or call mutable draf
     ['*', "import { dropKindAt } from '@/lib/grouping'"],
     ['*', "import { dictionarySettings } from '@/lib/dictionaryProviders'"],
     ['*', "const page = import('@/sections/Management')"],
+    ['*', "import * as external from '@vendor/grouping'"],
+    ['*', "import { recordReviews as externalReviews } from 'memorySchedule'"],
+    ['*', "const packageImport = import('vendor/libraryEdits')"],
+    ['*', "const library = require(`@vendor/relations`)"],
+    [session, "import { mergeGroups as merge } from '../../lib/grouping.ts'"],
+    [null, "const direct = import('./learn.ts')"],
   ]
   const sample = cases.map(([, source]) => source).join('\n')
   for (const filePath of ['src/sections/NewScreen.tsx', 'src/platform/adapter.ts', provider, session, editor]) {

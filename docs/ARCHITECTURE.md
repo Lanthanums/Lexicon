@@ -125,7 +125,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 ### Startup and lifetime
 
 - Load the shell, session factory and snapshot in parallel.
-- [`platform/libraryWorkers.ts`](../src/platform/libraryWorkers.ts) checks the decoder response before handing it to the session. A completed unreadable result is explicit. A missing table, incomplete response, failure or timeout sends both original inputs to the same local decoder.
+- Only [`platform/libraryWorkers.ts`](../src/platform/libraryWorkers.ts) can accept prevalidated tables through `isDecodedSnapshot` in `state.ts`. It checks the timestamp, table shapes, normalized settings and learning records without scanning word or group rows again. A completed unreadable result is explicit. Incomplete or invalid replies, failures and timeouts send both original inputs to the same local decoder.
 - Startup hands the private decoded graph to `createLibrarySession({ owned: state }, …)` before mounting. Borrowed inputs such as practice data are copied.
 - The mounted root holds the session and its optional subscription. Only the timestamp and read status travel to the save watcher.
 - Keep long-lived handlers free of old snapshots. Test failed loads, reloads and release on replacement with [`node tests/loading.e2e.mjs`](../tests/loading.e2e.mjs).

@@ -165,6 +165,32 @@ test('incomplete decoder messages use the original copies without quarantining a
   assert.equal(closed(), malformed.length + 1)
 })
 
+test('a decoder reply needs normalized settings and learning records before it can replace valid copies', async t => {
+  const disk = rawAt(12, .8)
+  const mirror = rawAt(10, .6)
+  const decoded = decodeLibrary(disk)
+  const { settings, learning } = decoded.state
+  const broken = [
+    ...Object.keys(settings).map(field => ({ settings: { ...settings, [field]: undefined } })),
+    ...Object.keys(learning).map(field => ({ learning: { ...learning, [field]: undefined } })),
+    { settings: { ...settings, threshold: 1.5 } },
+    { settings: { ...settings, synonymMode: 'invalid' } },
+    { settings: { ...settings, synonymApiKey: 12 } },
+    { settings: { ...settings, dictProviders: [{ label: 'missing ID' }] } },
+    { learning: { ...learning, enabled: 1 } },
+    { learning: { ...learning, addCount: NaN } },
+    { learning: { ...learning, traces: [{ suggested: .7 }] } },
+  ]
+  let message: unknown
+  const closed = mockDecoder(t, () => message)
+  for (const patch of broken) {
+    message = { ...decoded, state: { ...decoded.state, ...patch } }
+    const { snapshots } = fixture(mirror, disk)
+    assert.deepEqual(await snapshots.load(), decoded)
+  }
+  assert.equal(closed(), broken.length)
+})
+
 test('a stalled decoder releases its worker and checks both copies locally despite late messages', async t => {
   const deadline = new AbortController()
   t.mock.method(AbortSignal, 'timeout', () => deadline.signal)

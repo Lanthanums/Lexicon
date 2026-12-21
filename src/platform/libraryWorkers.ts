@@ -1,8 +1,6 @@
 import { readThresholdSuggestion, type ThresholdRequest } from '../lib/learn'
 import { inspectClusters, reclusterRequest, type ClusterSource } from '../lib/libraryEdits'
-import { emptyLibrary } from '../lib/libraryDefaults'
-import { chooseSnapshot, snapshotTime, type decodeLibrary } from '../lib/state'
-import { isRecord } from '../types'
+import { chooseSnapshot, isDecodedSnapshot } from '../lib/state'
 
 /** One request per worker. A rejected post, a failed decode and cancellation all release it. */
 async function request(open: () => Worker, input: unknown, signal: AbortSignal): Promise<unknown> {
@@ -26,19 +24,6 @@ async function request(open: () => Worker, input: unknown, signal: AbortSignal):
 // Boot cannot continue until this job settles. A stalled worker must fall back
 // to local decoding, even if it never signals an error.
 const STARTUP_DECODE_TIMEOUT_MS = 30_000
-
-// Only for a structured clone from our decoder. It has already validated every row.
-// Reject a missing table or an incomplete response without re-reading a large library.
-function isDecodedSnapshot(value: unknown): value is ReturnType<typeof decodeLibrary> {
-  if (!isRecord(value) || snapshotTime(value.snapshotAt) !== value.snapshotAt) return false
-  const { state } = value
-  if (!isRecord(state)) return false
-  const { settings, learning, relationArchive } = state
-  return Object.keys(emptyLibrary()).every(key => isRecord(state[key])) &&
-    isRecord(settings) && Array.isArray(settings.dictProviders) &&
-    isRecord(learning) && Array.isArray(learning.traces) &&
-    (relationArchive === undefined || Array.isArray(relationArchive))
-}
 
 export async function restoreSnapshot(mirror: string | null | undefined, disk: string | null) {
   if (typeof Worker !== 'undefined' && (mirror || disk)) {

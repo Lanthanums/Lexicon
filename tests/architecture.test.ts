@@ -479,8 +479,11 @@ test('only session transactions may publish library changes or call mutable draf
   const opener = 'src/store/openLibrary.ts'
   const session = 'src/store/librarySession.ts'
   const editor = 'src/lib/managementEdits.ts'
+  const worker = 'src/platform/libraryWorkers.ts'
   const cases: [owner: string | null, source: string][] = [
     [opener, "import { createLibrarySession } from '@/store/librarySession'"],
+    [worker, "import { isDecodedSnapshot as trustRows } from '../lib/state.js'"],
+    ['*', "import { decodeLibrary, normalizeState } from '@/lib/state'"],
     [session, "import { editLibrary as mutate } from '@/lib/libraryEdits'"],
     [session, "import { editLibrary as write } from '@/lib/libraryEdits.js'"],
     [session, "import { recordSuggestion as append } from '../lib/learn.js'"],
@@ -520,7 +523,7 @@ test('only session transactions may publish library changes or call mutable draf
     [null, "const direct = import('./learn.ts')"],
   ]
   const sample = cases.map(([, source]) => source).join('\n')
-  for (const filePath of ['src/sections/NewScreen.tsx', 'src/platform/adapter.ts', 'src/store/library.tsx', opener, session, editor]) {
+  for (const filePath of ['src/sections/NewScreen.tsx', 'src/platform/adapter.ts', 'src/store/library.tsx', opener, session, editor, worker]) {
     const [report] = await lint.lintText(sample, { filePath })
     const blocked = new Set(report.messages
       .filter(message => message.ruleId?.startsWith('no-restricted-'))

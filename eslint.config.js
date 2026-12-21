@@ -42,6 +42,8 @@ const operations = [
   ['memorySchedule', ['recordReviews'], transaction],
   ['grouping', ['saveGroup'], ['src/lib/managementEdits.ts'], 'Stage group edits through the management draft.'],
   ['grouping', ['createDropPreview'], ['src/lib/managementView.ts'], 'Use the preview bound to the displayed view.'],
+  ['state', ['isDecodedSnapshot'], ['src/platform/libraryWorkers.ts'],
+    'Only the decoder worker returns prevalidated tables. Decode or normalize other inputs.'],
   ['state', ['validateLibraryTables'], ['src/lib/libraryEdits.ts'],
     'Only a transaction may validate repaired tables. Decode text or normalize borrowed inputs instead.'],
   ['relations', ['archiveDissolvedRelations'], ['src/lib/libraryEdits.ts'],

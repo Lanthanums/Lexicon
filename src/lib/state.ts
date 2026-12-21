@@ -204,7 +204,7 @@ export function migrateLibrary(state: LibraryState): LibraryState {
   return state
 }
 
-export function snapshotTime(value: unknown) {
+function snapshotTime(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
 }
 
@@ -214,6 +214,28 @@ export function decodeLibrary(raw: string) {
   // JSON.parse already gave us exclusive ownership of the rows, including large definitions.
   const state = migrateLibrary(restoreValidatedRelations(validateLibraryTables(data)))
   return { state, snapshotAt: snapshotTime(data.snapshotAt) }
+}
+
+// Only for messages from our decoder. Its private tables are already validated.
+// A completed result must have the settings and learning fields filled in, even
+// when those fields were absent from a historical backup.
+export function isDecodedSnapshot(value: unknown): value is ReturnType<typeof decodeLibrary> {
+  if (!isRecord(value) || snapshotTime(value.snapshotAt) !== value.snapshotAt) return false
+  const { state } = value
+  if (!isRecord(state)) return false
+  const { settings, learning, relationArchive } = state
+  const defaults = emptyLibrary()
+  if (!Object.keys(defaults).every(key => isRecord(state[key])) ||
+      !isRecord(settings) || !isRecord(learning) ||
+      Object.keys(defaults.settings).some(key => settings[key] === undefined) ||
+      (relationArchive !== undefined && !Array.isArray(relationArchive))) return false
+  try {
+    readSettings(settings, defaults.settings)
+    readLearning(learning, defaults.learning)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function tryDecode(raw: string | null | undefined) {

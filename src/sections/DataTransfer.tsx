@@ -11,11 +11,13 @@ import { Database, Download, FolderOpen, RotateCcw, Upload } from '@/components/
 import { isDesktop, openDesktopDataFolder } from '@/platform/desktop'
 import { downloadBackup, librarySnapshots, SNAPSHOT_LIMIT_MIB } from '@/platform/librarySnapshots'
 import { useLibrary } from '@/store/libraryContext'
-import type { LibraryImport, LibraryImportResult } from '@/store/librarySession'
+import { LibraryCopies } from '@/components/LibraryCopies'
+import type { ChooseRecovery, LibraryImport, LibraryImportResult } from '@/store/librarySession'
 
 function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImport['operation']) {
   const restoring = operation === 'restore'
   switch (result) {
+    case 'cancelled': return
     case 'imported':
       toast.success(restoring ? '词库已恢复' : '备份已导入')
       break
@@ -100,6 +102,8 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
   const selection = useRef<symbol | null>(null)
   const [pending, setPending] = useState<BackupRequest | null>(null)
   const [available, setAvailable] = useState(false)
+  const [copies, setCopies] = useState<Parameters<ChooseRecovery>[0] | null>(null)
+  const decide = useRef<((choice: Awaited<ReturnType<ChooseRecovery>>) => void) | null>(null)
 
   // Mounted once per library. Changing preferences leaves the recovery copy alone.
   useEffect(() => {
@@ -110,6 +114,7 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
     return () => {
       current = false
       selection.current = null
+      decide.current?.(null)
     }
   }, [])
 
@@ -126,6 +131,24 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
     } catch {
       if (active()) toast.error('无法读取备份文件，请重新选择')
     }
+  }
+
+  function restore() {
+    const request = Symbol()
+    selection.current = request
+    void replace({ operation: 'restore', choose: copies => {
+      if (librarySignal.aborted || selection.current !== request) return Promise.resolve(null)
+      return new Promise(resolve => {
+        decide.current = resolve
+        setCopies(copies)
+      })
+    } })
+  }
+
+  function chooseCopy(choice: Awaited<ReturnType<ChooseRecovery>>) {
+    decide.current?.(choice)
+    decide.current = null
+    setCopies(null)
   }
 
   async function replace(source: LibraryImport) {
@@ -171,6 +194,18 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
         </div>
       )}
       <p className="mt-3 text-xs leading-5 text-muted-foreground">普通备份不含词典和近义服务配置。换机时可选择一并迁移。</p>
+      {copies && (
+        <AlertDialog open onOpenChange={open => { if (!open) chooseCopy(null) }}>
+          <AlertDialogContent className="gap-4">
+            <AlertDialogHeader>
+              <AlertDialogTitle>选择要恢复的副本</AlertDialogTitle>
+              <AlertDialogDescription>两份导入前副本内容不同。恢复后，当前词库会成为新的导入前副本。可先分别导出留存。</AlertDialogDescription>
+            </AlertDialogHeader>
+            <LibraryCopies copies={copies} action="恢复" onChoose={chooseCopy} />
+            <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel></AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       <div className="backup-maintenance mt-8">
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -186,7 +221,7 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction onClick={() => void replace({ operation: 'restore' })}>确认恢复</AlertDialogAction>
+              <AlertDialogAction onClick={restore}>确认恢复</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

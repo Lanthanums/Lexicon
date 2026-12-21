@@ -97,7 +97,7 @@ test('import recovery falls back to a disk backup when browser storage is full',
   assert.equal(staged.commit(), true)
   assert.equal(storage.getItem(recoveryKey), null)
   assert.equal(await snapshots.hasBeforeImport(), true)
-  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), { ...emptyLibrary(), schemaVersion: 1 })
+  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport()).disk!), { ...emptyLibrary(), schemaVersion: 1 })
 })
 
 test('desktop import measures UTF-8 bytes and reserves space for its timestamp', () => {
@@ -224,9 +224,9 @@ test('an inaccessible copy never authorizes a startup overwrite, even when the o
 test('a blocked browser recovery slot can still use a desktop copy but cannot confirm absence alone', async () => {
   const { files, data } = fixture(null)
   const blocked = createLibrarySnapshots(() => { throw Error('storage blocked') }, () => files)
-  await assert.rejects(blocked.loadBeforeImport(), /无法读取恢复副本/)
+  assert.deepEqual(await blocked.loadBeforeImport(), { mirror: undefined, disk: null })
   data.set('disk-before-import', rawAt(10))
-  assert.equal(await blocked.loadBeforeImport(), rawAt(10))
+  assert.deepEqual(await blocked.loadBeforeImport(), { mirror: undefined, disk: rawAt(10) })
 })
 
 test('disk, mirror, and both pre-import copies use the same schema, with timestamps only on autosaves', async () => {

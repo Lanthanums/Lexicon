@@ -100,15 +100,13 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   }
 
   async function hasBeforeImport() {
-    return !!readBrowser(BEFORE_IMPORT_KEY) || (await desktop()?.hasBeforeImport().catch(() => false) ?? false)
+    return readBrowser(BEFORE_IMPORT_KEY) !== null || (await desktop()?.hasBeforeImport().catch(() => true) ?? false)
   }
 
   async function loadBeforeImport() {
     const mirror = readBrowser(BEFORE_IMPORT_KEY)
-    if (mirror != null) return mirror
-    const disk = await desktop()?.loadBeforeImport() ?? null
-    if (disk === null && mirror === undefined) throw new Error('无法读取恢复副本')
-    return disk
+    const disk = await (desktop()?.loadBeforeImport().catch(() => undefined) ?? null)
+    return { mirror, disk }
   }
 
   return { load, save, importFits, prepareBeforeImport, hasBeforeImport, loadBeforeImport }

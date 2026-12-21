@@ -11,18 +11,32 @@ import {
 } from '@/lib/libraryEdits'
 import { recordReviews, type ReviewResult } from '@/lib/memorySchedule'
 import { isShapeThreshold } from '@/lib/similarity'
-import { decodeLibrary } from '@/lib/state'
+import { decodeLibrary, decodeRecovery, type RecoveryCopies } from '@/lib/state'
 import type { DragItem, GroupKind, GroupRef, LearningTrace, LibrarySnapshot, LibraryState, LookupResult, Settings, WordSnapshot } from '@/types'
 
-export type LibraryImport = { operation: 'import'; text: string; includeServices?: boolean } | { operation: 'restore' }
+export type ChooseRecovery = (copies: Record<keyof RecoveryCopies, LibrarySnapshot>) => Promise<keyof RecoveryCopies | null>
+export type LibraryImport =
+  | { operation: 'import'; text: string; includeServices?: boolean }
+  | { operation: 'restore'; choose?: ChooseRecovery }
 export type LibraryImportResult =
   | 'imported' | 'invalid' | 'too-large' | 'busy' | 'draft-open' | 'stale'
-  | 'missing' | 'read-failed' | 'recovery-failed' | 'rollback-failed'
+  | 'cancelled' | 'missing' | 'read-failed' | 'recovery-failed' | 'rollback-failed'
 
 interface Recovery {
   importFits(state: LibrarySnapshot): boolean
-  loadBeforeImport(): Promise<string | null>
+  loadBeforeImport(): Promise<RecoveryCopies>
   prepareBeforeImport(state: LibrarySnapshot): Promise<{ commit(): boolean; rollback(): Promise<void> }>
+}
+
+async function readRecovery(recovery: Recovery, choose: ChooseRecovery | undefined, stillCurrent: () => boolean) {
+  const copies = await recovery.loadBeforeImport().catch(() => undefined)
+  if (!copies) return 'read-failed' as const
+  const decoded = decodeRecovery(copies)
+  if (typeof decoded === 'string') return decoded
+  if ('state' in decoded) return decoded.state
+  if (!choose || !stillCurrent()) return 'cancelled' as const
+  const choice = await choose({ mirror: snapshot(decoded.mirror), disk: snapshot(decoded.disk) })
+  return choice === 'mirror' || choice === 'disk' ? decoded[choice] : 'cancelled' as const
 }
 
 interface Feedback {
@@ -186,17 +200,17 @@ export function createLibrarySession(
       const before = current
       const stillCurrent = () => current === before && !openDrafts.size
       const interruption = () => openDrafts.size ? 'draft-open' as const : 'stale' as const
-      const json = source.operation === 'import' ? source.text : await recovery.loadBeforeImport().catch(() => undefined)
-      if (!stillCurrent()) return interruption()
-      if (json === undefined) return 'read-failed'
-      if (json === null) return 'missing'
       let parsed: LibraryState
-      try {
-        const importing = source.operation === 'import'
-          ? { local: before.settings, includeServices: source.includeServices }
-          : undefined
-        parsed = decodeLibrary(json, importing).state
-      } catch { return 'invalid' }
+      if (source.operation === 'import') {
+        try {
+          parsed = decodeLibrary(source.text, { local: before.settings, includeServices: source.includeServices }).state
+        } catch { return 'invalid' }
+      } else {
+        const restored = await readRecovery(recovery, source.choose, stillCurrent)
+        if (!stillCurrent()) return interruption()
+        if (typeof restored === 'string') return restored
+        parsed = restored
+      }
       if (!recovery.importFits(parsed)) return 'too-large'
       const staged = await recovery.prepareBeforeImport(before).catch(() => null)
       // A promise continuation here would allow an edit to invalidate an already accepted backup.

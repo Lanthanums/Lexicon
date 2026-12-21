@@ -418,7 +418,7 @@ test('replacement serializes writes, rejects stale results and releases the lock
   let confirm!: (result: typeof prepared) => void
   const pending = new Promise<typeof prepared>(resolve => { confirm = resolve })
   const recovery = {
-    loadBeforeImport: async () => JSON.stringify(emptyLibrary()),
+    loadBeforeImport: async () => ({ mirror: JSON.stringify(emptyLibrary()), disk: null }),
     prepareBeforeImport: async () => pending,
     importFits: () => true,
   }
@@ -490,7 +490,7 @@ test('the editor can distinguish independent recovery from restoring membership'
 
 test('undo belongs to the library where the operation committed, even with reused or absent IDs', async () => {
   const recovery = {
-    loadBeforeImport: async () => JSON.stringify(emptyLibrary()),
+    loadBeforeImport: async () => ({ mirror: JSON.stringify(emptyLibrary()), disk: null }),
     prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   }
@@ -553,7 +553,7 @@ test('imports rebase learning cadence and late replies cannot consume a new libr
   const stored = fixture()
   stored.learning.addCount = 99
   const session = createLibrarySession(fixture(), feedback(), {
-    loadBeforeImport: async () => JSON.stringify(stored),
+    loadBeforeImport: async () => ({ mirror: JSON.stringify(stored), disk: null }),
     prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   })
@@ -591,7 +591,7 @@ test('an open draft blocks replacement even before publishing, independently of 
   let finish!: (text: string) => void
   const prepareBeforeImport = mock.fn(prepareRecovery)
   const { actions } = createLibrarySession(fixture(), feedback(), {
-    loadBeforeImport: () => new Promise<string>(resolve => { finish = resolve }),
+    loadBeforeImport: async () => ({ mirror: await new Promise<string>(resolve => { finish = resolve }), disk: null }),
     prepareBeforeImport,
     importFits: () => true,
   })
@@ -697,7 +697,7 @@ test('a note and a concurrent retry can be undone in reverse order without losin
 test('retry results require the dictionary that started the request even when word contents match', async () => {
   const source = fixture()
   const { actions } = createLibrarySession(source, feedback(), {
-    loadBeforeImport: async () => JSON.stringify(source),
+    loadBeforeImport: async () => ({ mirror: JSON.stringify(source), disk: null }),
     prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   })
@@ -752,7 +752,7 @@ test('a delayed dismissal cannot acknowledge an imported suggestion with the sam
     at: 1, f1: 1, wordCount: 50, groupCount: 20,
   }]
   const { actions, subscribe } = createLibrarySession(initial, feedback(), {
-    loadBeforeImport: async () => JSON.stringify(initial),
+    loadBeforeImport: async () => ({ mirror: JSON.stringify(initial), disk: null }),
     prepareBeforeImport: prepareRecovery,
     importFits: () => true,
   })
@@ -780,7 +780,7 @@ test('imports replace library rules but retain local services unless full migrat
   incoming.settings = { dictProviders: [{ id:'custom', label:'import', enabled:true, apiKey:'synthetic-source' }],
     threshold: .85, synonymApiKey:'synthetic-archive', synonymMode:'offline' }
   const text = JSON.stringify(incoming)
-  const recovery = { loadBeforeImport: async () => text, prepareBeforeImport: prepareRecovery, importFits: () => true }
+  const recovery = { loadBeforeImport: async () => ({ mirror: text, disk: null }), prepareBeforeImport: prepareRecovery, importFits: () => true }
   const { actions } = createLibrarySession(local, feedback(), recovery)
   const read = () => actions.getCurrentState().settings
   assert.equal(await actions.replaceLibrary({ operation:'import', text }), 'imported')

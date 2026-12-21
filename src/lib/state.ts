@@ -250,3 +250,21 @@ export function chooseSnapshot(first: string | null | undefined, second: string 
   const candidate = tryDecode(second)
   return candidate && (!primary || candidate.snapshotAt > primary.snapshotAt) ? candidate : primary
 }
+
+export interface RecoveryCopies {
+  mirror: string | null | undefined
+  disk: string | null | undefined
+}
+
+// A pre-import backup has no ordering guarantee. Compare decoded content,
+// ignoring formatting, file metadata and defaults filled by migration.
+export function decodeRecovery({ mirror, disk }: RecoveryCopies) {
+  const first = tryDecode(mirror)
+  const second = mirror === disk ? first : tryDecode(disk)
+  if (first && second && first !== second && JSON.stringify(first.state) !== JSON.stringify(second.state)) {
+    return { mirror: first.state, disk: second.state }
+  }
+  if (first || second) return first ?? second!
+  if (typeof mirror === 'string' || typeof disk === 'string') return 'invalid' as const
+  return mirror === null && disk === null ? 'missing' as const : 'read-failed' as const
+}

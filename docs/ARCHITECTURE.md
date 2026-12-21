@@ -168,6 +168,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 
 ### Import and restore
 
+- The session reads both pre-import copies on demand. [`decodeRecovery`](../src/lib/state.ts) validates them independently. A single valid copy is sufficient. Different valid states require a selection in [`LibraryCopies`](../src/components/LibraryCopies.tsx) before any write. Closing the chooser releases the session lock.
 - Stage the previous desktop copy first. The session validates the live draft and library again, then commits recovery and publishes in one synchronous step.
 - An interruption rolls back the staged file and preserves the earlier browser copy.
 - The host serializes recovery reads, presence checks, staging and decisions in arrival order. Normal exit waits for the latest save and the recovery queue.

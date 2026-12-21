@@ -156,3 +156,66 @@ test('recovery distinguishes missing, unreadable and malformed files without rep
   assert.equal(actions.getCurrentState(), initial)
   assert.deepEqual(await readdir(path.join(profile, 'backups')), ['before-import-latest.json'])
 })
+
+test('recovery validates both heads before any write and uses the only valid one', async () => {
+  const saved = emptyLibrary()
+  saved.settings.threshold = .87
+  const raw = JSON.stringify(saved)
+  for (const [mirror, disk] of [['{bad', raw], [raw, '{bad'], [raw, JSON.stringify(saved, null, 2)]]) {
+    const records = new Map([['lexicon-before-import', mirror]])
+    let reads = 0
+    const snapshots = createLibrarySnapshots(() => ({
+      getItem: key => records.get(key) ?? null,
+      setItem: (key, value) => { records.set(key, value) },
+      removeItem: () => assert.fail(),
+    }), () => ({
+      hasBeforeImport: async () => true,
+      loadBeforeImport: async () => { reads++; return disk },
+      saveBeforeImport: async () => { assert.equal(reads, 1) },
+      saveSnapshot: async () => assert.fail(),
+      loadSnapshot: async () => null,
+    }))
+    const { actions } = createLibrarySession(emptyLibrary(), feedback, snapshots)
+    assert.equal(await actions.replaceLibrary({ operation: 'restore', choose: async () => assert.fail() }), 'imported')
+    assert.equal(actions.getCurrentState().settings.threshold, .87)
+    assert.equal(reads, 1)
+  }
+})
+
+test('different recovery copies need an explicit selection and recheck the session after the decision', async () => {
+  const make = (threshold: number) => {
+    const library = emptyLibrary()
+    library.settings.threshold = threshold
+    return JSON.stringify(library)
+  }
+  let mirror = make(.75), disk = make(.86)
+  const snapshots = createLibrarySnapshots(() => ({
+    getItem: () => mirror,
+    setItem: (_key, value) => { mirror = value },
+    removeItem: () => assert.fail(),
+  }), () => ({
+    loadBeforeImport: async () => disk,
+    saveBeforeImport: async value => { disk = value },
+    hasBeforeImport: async () => true,
+    saveSnapshot: async () => assert.fail(),
+    loadSnapshot: async () => null,
+  }))
+  const { actions } = createLibrarySession(emptyLibrary(), feedback, snapshots)
+  const before = actions.getCurrentState()
+  assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'cancelled')
+  assert.equal(await actions.replaceLibrary({ operation: 'restore', choose: async () => null }), 'cancelled')
+  assert.equal(actions.getCurrentState(), before)
+  assert.equal(await actions.replaceLibrary({ operation: 'restore', choose: async copies => {
+    assert.equal(copies.mirror.settings.threshold, .75)
+    assert.equal(copies.disk.settings.threshold, .86)
+    assert.equal(await actions.replaceLibrary({ operation: 'restore' }), 'busy')
+    actions.setThreshold(.81)
+    return 'mirror'
+  } }), 'stale')
+  assert.equal(mirror, make(.75))
+  assert.equal(disk, make(.86))
+  assert.equal(await actions.replaceLibrary({ operation: 'restore', choose: async () => 'disk' }), 'imported')
+  assert.equal(actions.getCurrentState().settings.threshold, .86)
+  assert.equal(mirror, disk)
+  assert.equal(JSON.parse(disk).settings.threshold, .81)
+})

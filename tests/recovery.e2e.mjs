@@ -1156,3 +1156,51 @@ await withBrowser(async (page, origin) => {
   assert.equal(await restore.isDisabled(), true)
 })
 console.log('Recovery distinguishes inaccessible, malformed and missing copies and allows a read retry.')
+
+await withBrowser(async (page, origin) => {
+  const copy = (gloss, token) => JSON.stringify({
+    words: { w: { id:'w', text:'green', gloss, meanings:[], source:'manual', groupId:'g', addedAt:1 } },
+    groups: { g: { id:'g', wordIds:['w'], manual:false, createdAt:1 } },
+    settings: { synonymApiKey:token },
+  })
+  const mirror = copy('绿色的', 'private-mirror')
+  const disk = copy('青翠的', 'private-disk')
+  await page.addInitScript(({ mirror, disk }) => {
+    localStorage.setItem('lexicon-before-import', mirror)
+    window.lexicon = {
+      setTheme: async () => {}, loadSnapshot: async () => null, saveSnapshot: async () => {},
+      hasBeforeImport: async () => true, loadBeforeImport: async () => disk,
+      saveBeforeImport: async value => { window.staged = value },
+    }
+  }, { mirror, disk })
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact:true })
+  await button('设置与备份').click()
+  const modal = page.getByRole('alertdialog', { name:'选择要恢复的副本' })
+  const before = await waitForSnapshot(page, 'mirror', state => !state.words.w)
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height:width === 320 ? 655 : 900 })
+    await button('恢复导入前副本').click()
+    await button('确认恢复').click()
+    await modal.getByText('green · 青翠的', { exact:true }).waitFor()
+    await modal.getByText('green · 绿色的', { exact:true }).waitFor()
+    assert.doesNotMatch(await modal.innerText(), /private-/)
+    assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth))
+    if (width === 1440) break
+    if (width === 390) {
+      const exported = await downloadJson(page, '导出浏览器副本', /^lexicon-backup-/)
+      assert.equal(JSON.parse(exported).words.w.gloss, '绿色的')
+      assert.doesNotMatch(exported, /private-mirror/)
+    }
+    await modal.getByRole('button', { name:'取消', exact:true }).click()
+    await modal.waitFor({state:'detached'})
+    assert.equal(await page.evaluate(() => window.staged), undefined)
+    assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), mirror)
+    await checkMirrorUnchanged(page, before.state)
+  }
+  const chosen = await editAndWaitForMirror(page, () => button('恢复桌面副本').click())
+  assert.equal(chosen.words.w.gloss, '青翠的')
+  assert.equal(chosen.settings.synonymApiKey, 'private-disk')
+  assert.deepEqual(await page.evaluate(() => JSON.parse(window.staged).words), {})
+})
+console.log('Divergent valid recovery copies remain untouched until a selection. Only the chosen services are restored.')

@@ -1,6 +1,7 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const {
   checkComposition,
+  checkManagementToolbar,
   checkMirrorUnchanged,
   editAndWaitForMirror,
   frontNotice,
@@ -390,8 +391,8 @@ async function checkEntryAndRetry(input) {
 
 async function checkStickyControls() {
   await page.evaluate(() => window.scrollTo(0, 0))
-  const controls = page.locator('.management-sticky-inner'),
-    resting = await controls.boundingBox()
+  const controls = page.locator('.management-sticky-inner')
+  const resting = await checkManagementToolbar(page)
   for (const [scroll, compact] of [
     [70, false],
     [75, true],
@@ -402,29 +403,8 @@ async function checkStickyControls() {
     [1100, true],
   ]) {
     await page.evaluate((y) => window.scrollTo(0, y), scroll)
-    await page.waitForFunction(
-      (compact) => {
-        const header = document.querySelector('.masthead')
-        const toolbar = document.querySelector('.management-sticky-inner')
-        return (
-          document.documentElement.hasAttribute('data-compact') === compact &&
-          Math.abs(header.getBoundingClientRect().height - (compact ? 40 : 56)) < 1 &&
-          ![header, toolbar].some((el) =>
-            el.getAnimations({ subtree: true }).some((anim) => anim.playState === 'running'),
-          )
-        )
-      },
-      compact,
-      { timeout: 5000 },
-    )
-    const box = await controls.boundingBox(),
-      header = await page.locator('.masthead').boundingBox()
-    // Fractional Windows display scaling rounds to the nearest physical pixel.
+    const box = await checkManagementToolbar(page, compact)
     assert.ok(Math.abs((await page.evaluate(() => scrollY)) - scroll) < 1)
-    assert.equal(header.y, 0)
-    assert.ok(Math.abs(header.height - (compact ? 40 : 56)) < 1)
-    assert.ok(Math.abs(box.y - header.height) < 1, JSON.stringify({ box, header, scroll }))
-    assert.equal(await page.locator('html').evaluate((el) => el.hasAttribute('data-compact')), compact)
     assert.equal(
       await page
         .locator('nav .nav-label')
@@ -439,8 +419,7 @@ async function checkStickyControls() {
   await shot('44-sticky-entry')
   for (const width of [820, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.waitForTimeout(300)
-    const b = await controls.boundingBox()
+    const b = await checkManagementToolbar(page, true)
     assert.ok(b.height < 500)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
   }

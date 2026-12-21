@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
+const { checkManagementToolbar, importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
 const { report, run, closeDesktop, launchDesktop } = desktopFixture('appearance')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -88,20 +88,10 @@ async function checkSticky(theme) {
   for (const width of [1440, 820, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(() => window.scrollTo(0, 0))
-    // After resizing a pinned bar, wait for both CSS motion and the
-    // observer's restored reservation before capturing the resting state.
-    await page.waitForFunction(() => {
-      const bar = document.querySelector('.management-sticky-inner')
-      return Math.abs(scrollY)<1 && !document.documentElement.hasAttribute('data-compact') &&
-        Math.abs(bar.parentElement.offsetHeight - bar.offsetHeight)<2 && !bar.getAnimations().length
-    })
-    await page.waitForTimeout(250)
-    const before = await sticky.boundingBox()
+    await page.waitForFunction(() => Math.abs(scrollY) < 1)
+    const before = await checkManagementToolbar(page)
     await page.evaluate(() => window.scrollTo(0, 670))
-    await page.waitForFunction(() => Math.abs(document.querySelector('.management-sticky').getBoundingClientRect().top - 40) < 1 &&
-      document.documentElement.hasAttribute('data-compact'))
-    await page.waitForTimeout(240)
-    const after = await sticky.boundingBox()
+    const after = await checkManagementToolbar(page, true)
     const effect = await sticky.evaluate(element => {
       const glow = getComputedStyle(element, '::before')
       return { filter: glow.backdropFilter, mask: glow.maskImage, pointerEvents: glow.pointerEvents }

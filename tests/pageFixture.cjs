@@ -112,6 +112,38 @@ async function importAndWaitForMirror(page, name, fixture) {
   return copy
 }
 
+/** Check the reservation after layout and CSS motion. Never wait for a faulty height to correct itself. */
+async function checkManagementToolbar(page, compact = false) {
+  await page.evaluate(() => globalThis.document.fonts.ready)
+  await page.waitForFunction(compact => {
+    const { document } = globalThis
+    const header = document.querySelector('.masthead')
+    const frame = document.querySelector('.management-sticky')
+    return frame?.clientHeight && document.documentElement.hasAttribute('data-compact') === compact &&
+      ![header, frame].some(node => node.getAnimations({ subtree: true }).some(animation =>
+        animation.playState === 'running' && Number.isFinite(animation.effect.getComputedTiming().endTime)))
+  }, compact, { timeout: 5000 })
+  const bounds = await page.evaluate(async () => {
+    const { document } = globalThis
+    // Allow the final size notification, a stable paint and the reservation update.
+    for (let i = 0; i < 4; i++) await new Promise(resolve => globalThis.requestAnimationFrame(resolve))
+    const box = node => node.getBoundingClientRect().toJSON()
+    const bar = document.querySelector('.management-sticky-inner')
+    return {
+      header: box(document.querySelector('.masthead')), controls: box(bar), reserved: box(bar.parentElement).height,
+      compact: document.documentElement.hasAttribute('data-compact'),
+    }
+  })
+  const { header, controls, reserved } = bounds
+  assert.equal(bounds.compact, compact)
+  assert.equal(header.y, 0)
+  // Fractional Windows display scaling rounds to the nearest physical pixel.
+  assert.ok(Math.abs(header.height - (compact ? 40 : 56)) < 1, JSON.stringify(bounds))
+  assert.ok(Math.abs(controls.y - header.bottom) < 1, JSON.stringify(bounds))
+  if (!compact) assert.ok(Math.abs(reserved - controls.height) < 1, JSON.stringify(bounds))
+  return controls
+}
+
 async function dragMemberAfter(page, grip, target) {
   const start = await grip.boundingBox()
   const end = await target.boundingBox()
@@ -125,7 +157,7 @@ async function dragMemberAfter(page, grip, target) {
 }
 
 module.exports = {
-  confirmTwice, dragMemberAfter, frontNotice,
+  checkManagementToolbar, confirmTwice, dragMemberAfter, frontNotice,
   checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
   readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForDiskSnapshot,
 }

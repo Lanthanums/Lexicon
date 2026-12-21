@@ -45,24 +45,23 @@ function useManagementToolbar(active: boolean) {
     const frame = stickyFrame.current,
       controls = toolbarRef.current
     if (!frame || !controls) return
-    // Reserve the expanded height to prevent scroll anchoring feedback.
-    let settle: number | undefined
+    let settle = 0
     const size = new ResizeObserver(([entry]) => {
-      clearTimeout(settle)
+      cancelAnimationFrame(settle)
       const height = entry.borderBoxSize[0].blockSize
       if (!height || document.documentElement.hasAttribute('data-compact')) return
       const reserve = () => {
         frame.style.minHeight = height + 'px'
       }
-      // During expansion ResizeObserver reports every intermediate frame.
-      // Only reduce the reservation after a real reflow (resize, progress text).
+      // Keep the expanded space while the controls grow. A smaller size is stable
+      // after one full paint without another resize.
       if (height >= parseFloat(frame.style.minHeight || '0')) reserve()
-      else settle = window.setTimeout(reserve, 220)
+      else settle = requestAnimationFrame(() => { settle = requestAnimationFrame(reserve) })
     })
     size.observe(controls, { box: 'border-box' })
     return () => {
       size.disconnect()
-      clearTimeout(settle)
+      cancelAnimationFrame(settle)
     }
   }, [])
   const entryInput = useRef<HTMLInputElement>(null)

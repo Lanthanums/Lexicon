@@ -1,7 +1,7 @@
 import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { out } from './pageFixture.cjs'
+import { checkManagementToolbar, out } from './pageFixture.cjs'
 
 await mkdir(out, {recursive:true})
 await withBrowser(async (page, origin) => {
@@ -71,14 +71,7 @@ await withBrowser(async (page, origin) => {
         const visible = document.querySelector('[data-page]:not([hidden])')
         await Promise.allSettled(visible.getAnimations().map(animation => animation.finished))
       })
-      if (mode === 'manage') {
-        await page.waitForFunction(() => {
-          const frame = document.querySelector('.management-sticky')
-          const controls = document.querySelector('.management-sticky-inner')
-          return !controls.getAnimations().length &&
-            Math.abs(frame.getBoundingClientRect().height - controls.getBoundingClientRect().height) < 1
-        })
-      }
+      if (mode === 'manage') await checkManagementToolbar(page)
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const audit = await page.evaluate(()=>{
         const frame = document.querySelector('.management-masonry')

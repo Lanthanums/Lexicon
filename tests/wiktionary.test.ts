@@ -80,3 +80,46 @@ test('an error response arriving after cancellation cannot disable Wiktionary fo
   await assert.rejects(lookupWord('bank', controller.signal), { name: 'AbortError' })
   assert.equal((await lookupWord('slope')).meanings[0].en, 'A steep slope.')
 })
+
+test('both English sources preserve unknown parts of speech through lookup, cache and manual retry', async t => {
+  const groups = [
+    { partOfSpeech: 'Constructor', definitions: [{ definition: '<i>One</i>' }, { definition: ' ' }, { definition: 'skip' }] },
+    { partOfSpeech: '__proto__', definitions: [{ definition: 'Two' }] },
+    { partOfSpeech: '  Adverb ', definitions: [{ definition: 'Three' }, { definition: 'Four' }] },
+    { partOfSpeech: 'noun', definitions: [{ definition: 'Five' }] },
+  ]
+  let fromWiki = false
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    if (path.includes('/page/definition/')) return Response.json({ en: fromWiki ? groups : [] })
+    if (path.includes('dictionaryapi.dev')) return Response.json(fromWiki ? [] : [{ meanings: groups }])
+    return fallbacks(path)
+  })
+  const expected = [
+    { pos: 'Constructor', en: 'One', zh: '河岸' },
+    { pos: '__proto__', en: 'Two', zh: '河岸' },
+    { pos: 'adv.', en: 'Three', zh: '河岸' },
+    { pos: 'adv.', en: 'Four' },
+  ]
+  for (fromWiki of [true, false]) {
+    const { lookupWord, retryDefinition } = dictionary()
+    for (const lookup of [lookupWord, lookupWord, retryDefinition]) {
+      assert.deepEqual((await lookup('bank')).meanings, expected)
+    }
+  }
+})
+
+test('Wiktionary stops once full while malformed Dictionary API groups still invalidate their phonetic', async t => {
+  const groups = [
+    { partOfSpeech: 'noun', definitions: [{ definition: 'A' }, { definition: 'B' }] },
+    { partOfSpeech: 'verb', definitions: [{ definition: 'C' }, { definition: 'D' }] },
+    { partOfSpeech: 'verb', definitions: false },
+  ]
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    if (path.includes('/page/definition/')) return Response.json({ en: groups })
+    if (path.includes('dictionaryapi.dev')) return Response.json([{ phonetic: '/bad/', meanings: groups }])
+    return fallbacks(path)
+  })
+  const result = await dictionary().lookupWord('bank')
+  assert.deepEqual(result.meanings.map(meaning => meaning.en), ['A', 'B', 'C', 'D'])
+  assert.equal(result.phonetic, undefined)
+})

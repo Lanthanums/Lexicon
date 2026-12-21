@@ -1,7 +1,7 @@
 import type { LookupResult, WordMeaning } from '@/types'
 import { fetchLexical } from '../lexicalTransport'
 
-const POS_ZH: Record<string, string> = {
+const PART_ABBREVIATIONS: Record<string, string> = {
   noun: 'n.',
   verb: 'v.',
   adjective: 'adj.',
@@ -17,8 +17,11 @@ const POS_ZH: Record<string, string> = {
   auxiliary: 'aux.',
 }
 
-function posAbbrev(pos: string): string {
-  return POS_ZH[pos.trim().toLowerCase()] ?? pos
+const MEANING_LIMIT = 4
+
+interface DefinitionGroup {
+  partOfSpeech: string
+  definitions: { definition: string }[]
 }
 
 const stripHtml = (s: string) =>
@@ -30,6 +33,19 @@ const stripHtml = (s: string) =>
     .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim()
+
+// Both sources inspect only the first two definitions in each part of speech, before skipping blanks.
+function englishMeanings(part: string, definitions: DefinitionGroup['definitions'], remaining = MEANING_LIMIT) {
+  const key = part.trim().toLowerCase()
+  const pos = Object.hasOwn(PART_ABBREVIATIONS, key) ? PART_ABBREVIATIONS[key] : part
+  const meanings: WordMeaning[] = []
+  for (const sense of definitions.slice(0, 2)) {
+    if (meanings.length === remaining) break
+    const en = stripHtml(sense.definition)
+    if (en) meanings.push({ pos, en })
+  }
+  return meanings
+}
 
 /**
  * Fallback chain. Every sub-source is optional and fails soft:
@@ -80,16 +96,6 @@ export function createWiktionaryChain() {
 
 /* ---------- source 1: Wiktionary REST definitions ---------- */
 
-interface WiktDef {
-  definition: string
-  examples?: string[]
-}
-interface WiktEntry {
-  partOfSpeech: string
-  language: string
-  definitions?: WiktDef[]
-}
-
 /**
  * null  = definitive miss (HTTP 404 — host reachable, no such word)
  * undefined = unavailable for this lookup. Only a failed request disables later requests.
@@ -119,17 +125,12 @@ async function wiktionaryMeanings(
   }
   // A malformed or slow body affects only this lookup. Other sources may already have valid results.
   try {
-    const data = (await res.json()) as Record<string, WiktEntry[]>
-    const entries = data.en ?? []
+    const data = (await res.json()) as Record<string, Partial<DefinitionGroup>[]>
     const meanings: WordMeaning[] = []
-    for (const e of entries) {
-      const pos = posAbbrev(e.partOfSpeech ?? '')
-      for (const d of (e.definitions ?? []).slice(0, 2)) {
-        if (meanings.length >= 4) break
-        const en = stripHtml(d.definition)
-        if (en) meanings.push({ pos, en })
-      }
-      if (meanings.length >= 4) break
+    for (const entry of data.en ?? []) {
+      const remaining = MEANING_LIMIT - meanings.length
+      if (!remaining) break
+      meanings.push(...englishMeanings(entry.partOfSpeech ?? '', entry.definitions ?? [], remaining))
     }
     return meanings
   } catch {
@@ -143,10 +144,7 @@ async function wiktionaryMeanings(
 interface DictApiEntry {
   phonetic?: string
   phonetics?: Array<{ text?: string }>
-  meanings?: Array<{
-    partOfSpeech: string
-    definitions: Array<{ definition: string }>
-  }>
+  meanings?: DefinitionGroup[]
 }
 
 async function dictionaryApiLookup(
@@ -164,12 +162,11 @@ async function dictionaryApiLookup(
       entry.phonetic,
       ...(entry.phonetics ?? []).map(item => item.text),
     ]).find(value => value?.trim())?.trim()
-    const meanings = entries.flatMap(entry => (entry.meanings ?? []).flatMap(meaning =>
-      meaning.definitions.slice(0, 2).map(({ definition }) => ({
-        pos: posAbbrev(meaning.partOfSpeech),
-        en: stripHtml(definition),
-      })),
-    )).filter(meaning => meaning.en).slice(0, 4)
+    // A malformed entry invalidates this response, including its phonetic, even beyond the display limit.
+    const meanings = entries.flatMap(entry => (entry.meanings ?? []).flatMap(({ partOfSpeech, definitions }) => {
+      if (!Array.isArray(definitions)) throw new TypeError('Invalid dictionary definitions')
+      return definitions.length ? englishMeanings(partOfSpeech, definitions) : []
+    })).slice(0, MEANING_LIMIT)
     return phonetic || meanings.length ? { phonetic, meanings } : undefined
   } catch {
     return undefined

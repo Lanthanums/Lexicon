@@ -1,9 +1,12 @@
 export type Appearance = keyof typeof import('../../shared/appearance.json')
 
+export type InterruptedImport = 'kept' | 'restored' | 'changed' | 'pending' | 'blocked'
+
 // Declare the host only in this module. Other renderer code sees an ordinary Window.
 interface DesktopWindow extends Window {
   readonly lexicon?: {
-    saveBeforeImport(raw: string): Promise<void>
+    saveBeforeImport(raw: string): Promise<void | false>
+    resumeBeforeImport?(mirror?: string | null): Promise<InterruptedImport | 'inspect' | null>
     finishBeforeImport?(keep: boolean): Promise<void>
     saveSnapshot(raw: string): Promise<void>
     hasBeforeImport(): Promise<boolean>

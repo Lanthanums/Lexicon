@@ -46,7 +46,7 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
       toast.error('未能还原上一次恢复副本，当前词库已保留', { description: '请在数据文件夹中检查带时间戳的备份。' })
       break
     case 'recovery-failed':
-      toast.error('无法保存恢复副本，词库未更改', { description: '请检查可用存储空间后重试。' })
+      toast.error('无法保存恢复副本，词库未更改', { description: '请检查可用空间并确认上次导入已处理。' })
       break
     default:
       return result satisfies never

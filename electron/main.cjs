@@ -39,6 +39,18 @@ if (gotLock) app.whenReady().then(() => {
   // Builder removes build.appId from the packaged manifest. The desktop contract test enforces parity.
   app.setAppUserModelId('local.lexicon.desktop')
   const snapshots = createSnapshotStore(app.getPath('userData'))
+  async function chooseInterruptedImport() {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'question', message: '上次导入中断，使用哪一份恢复副本？',
+      detail: '这只影响设置里的“恢复导入前副本”。当前词库不会改变。两份文件都会保留。稍后决定会暂停导入和恢复，重新打开应用时可再选。',
+      buttons: ['使用新副本', '使用上一次副本', '稍后决定'], defaultId: 2, cancelId: 2, noLink: true,
+    })
+    return ['keep', 'restore', 'later'][response]
+  }
+  ipcMain.handle('snapshot:resume-before-import', (e, mirror) => {
+    trusted(e)
+    return snapshots.resumeBeforeImport(mirror, chooseInterruptedImport)
+  })
   ipcMain.handle('snapshot:before-import', (e, raw) => { trusted(e); return snapshots.saveBeforeImport(raw) })
   ipcMain.handle('snapshot:finish-before-import', (e, request) => { trusted(e); return snapshots.finishBeforeImport(request) })
   ipcMain.handle('snapshot:has-before-import', e => { trusted(e); return snapshots.hasBeforeImport() })

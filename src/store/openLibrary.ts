@@ -8,6 +8,14 @@ const fallbackWarnings = {
   'browser-unavailable': '未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。',
 }
 
+const interruptionWarnings = {
+  kept: '上次导入曾中断，已保留新的导入前副本。',
+  restored: '上次导入未完成，已恢复原来的导入前副本。',
+  changed: '导入前副本有其他改动，已保留各版本。可在数据文件夹中核对。',
+  pending: '导入和恢复已暂停。重新打开应用可继续选择恢复副本。',
+  blocked: '上次导入记录无法校验，已暂停导入和恢复。请检查数据文件夹并重新打开应用。',
+}
+
 // The exit listeners live for the workspace lifetime. Keep their reporter
 // outside render so it cannot retain a previous library snapshot.
 function reportSaveFailure(failure: SaveFailure) {
@@ -39,9 +47,10 @@ export function openLibrary(input: LibraryBootstrap | { practice: LibraryState }
   if ('practice' in input) {
     return { session: createLibrarySession(input.practice, feedback), watch: undefined }
   }
-  const { state, snapshotAt, readIssue } = input
+  const { state, snapshotAt, readIssue, interruptedImport } = input
   const session = createLibrarySession({ owned: state }, feedback, libraryRecovery)
   function watch() {
+    if (interruptedImport) toast.info(interruptionWarnings[interruptedImport], { id: 'interrupted', duration: 15000 })
     const notice = { id: 'load-error', duration: 15000 }
     if (readIssue === 'unreadable') toast.error('未能读取词库，请在设置中检查备份。', notice)
     else if (readIssue) toast.warning(fallbackWarnings[readIssue], notice)

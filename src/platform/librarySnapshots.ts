@@ -3,7 +3,7 @@ import snapshotLimits from '../../shared/snapshot-limits.json'
 import { libraryDocument } from '../lib/state'
 import { emptyLibrary } from '../lib/libraryDefaults'
 import { restoreSnapshot } from './libraryWorkers'
-import { getDesktopBridge } from './desktop'
+import { getDesktopBridge, type InterruptedImport } from './desktop'
 
 const STORAGE_KEY = 'lexicon-state-v1'
 const BEFORE_IMPORT_KEY = 'lexicon-before-import'
@@ -14,11 +14,12 @@ export type SaveFailure = 'backup-failed' | 'storage-failed'
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<ReturnType<typeof getDesktopBridge>>,
-  'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport'>
+  'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport' | 'resumeBeforeImport'>
 
 export interface LibraryBootstrap {
   state: LibraryState
   snapshotAt: number
+  interruptedImport?: InterruptedImport
   /** Do not write an untouched fallback over a copy we could not inspect. */
   readIssue?: 'unreadable' | 'desktop-unavailable' | 'browser-unavailable'
 }
@@ -29,7 +30,24 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     try { return storage().getItem(key) } catch { return undefined }
   }
 
+  async function resumeImport(files?: SnapshotFiles) {
+    if (!files?.resumeBeforeImport) return null
+    const status = await files.resumeBeforeImport()
+    if (status !== 'inspect') return status
+    const result = await files.resumeBeforeImport(readBrowser(BEFORE_IMPORT_KEY) ?? null)
+    return result === 'inspect' ? 'blocked' : result
+  }
+
+  let recoveryBlocked = false
   async function load(onRead?: () => void): Promise<LibraryBootstrap> {
+    const interruptedImport = await resumeImport(desktop()).catch(() => 'blocked' as const)
+    recoveryBlocked = interruptedImport === 'pending' || interruptedImport === 'blocked'
+    const bootstrap = await readLibrary(onRead)
+    if (interruptedImport) bootstrap.interruptedImport = interruptedImport
+    return bootstrap
+  }
+
+  async function readLibrary(onRead?: () => void): Promise<LibraryBootstrap> {
     const pending = desktop()?.loadSnapshot().catch(() => undefined) ?? null
     const mirror = readBrowser(STORAGE_KEY)
     const disk = await pending
@@ -73,12 +91,14 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   // Disk promotion may yield. Retain its rollback ticket and leave the browser
   // copy alone until the session can publish in the same turn as commit().
   async function prepareBeforeImport(state: LibrarySnapshot) {
+    if (recoveryBlocked) throw new Error('请先处理上次导入')
     const raw = JSON.stringify(libraryDocument(state))
     const files = desktop()
     let savedToDisk = false
     if (files) {
-      try { await files.saveBeforeImport(raw); savedToDisk = true }
-      catch { /* the browser copy can still serve as recovery */ }
+      const staged = await files.saveBeforeImport(raw).catch(() => 'failed')
+      if (staged === false) throw new Error('请先处理上次导入')
+      savedToDisk = staged !== 'failed'
     }
     async function finish(keep: boolean) {
       if (savedToDisk) await files?.finishBeforeImport?.(keep)
@@ -91,7 +111,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
           try { storage().removeItem(BEFORE_IMPORT_KEY) }
           catch { return false }
         }
-        // The acknowledgement only releases the buffer. The disk copy is already durable.
+        // Failure leaves the journal intact. The next startup checks both copies.
         void finish(true).catch(() => {})
         return true
       },

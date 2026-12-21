@@ -193,4 +193,43 @@ run(async () => {
   await page.locator('nav[aria-label=主导航]').waitFor()
   await waitForSnapshot(page, 'disk', state => state.words.old.gloss === '较新的浏览器副本')
   report.checks.push('A blocked browser mirror survives an unchanged edit and wins on restart')
+
+  // Exit after desktop promotion, before the renderer updates the recovery mirror.
+  const marker = path.join(profile, 'backups', 'before-import-pending.json')
+  const currentHead = await fs.readFile(head, 'utf8')
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), currentHead)
+  const unfinished = JSON.stringify({ words: {}, groups: {}, settings: { threshold: .82 } })
+  await page.evaluate(raw => window.lexicon.saveBeforeImport(raw), unfinished)
+  assert.equal(await fs.readFile(head, 'utf8'), unfinished)
+  await fs.access(marker)
+  await closeDesktop()
+  ;({ app, page } = await launchDesktop())
+  await page.getByText('上次导入未完成，已恢复原来的导入前副本。', { exact: true }).waitFor()
+  assert.equal(await fs.readFile(head, 'utf8'), currentHead)
+  await assert.rejects(fs.access(marker), { code: 'ENOENT' })
+  await waitForSnapshot(page, 'disk', state => state.words.old.gloss === '较新的浏览器副本')
+  report.checks.push('A restart before the renderer confirms an import restores the previous recovery head only')
+
+  await app.evaluate(({ dialog }) => {
+    const answers = [2, 0]
+    dialog.showMessageBox = async (_win, { message, buttons, cancelId }) => {
+      if (!message.includes('导入中断') || buttons[cancelId] !== '稍后决定') throw Error('Unexpected decision')
+      return { response: answers.shift() }
+    }
+  })
+  await page.evaluate(async raw => {
+    await window.lexicon.saveBeforeImport(raw)
+    localStorage.removeItem('lexicon-before-import')
+  }, unfinished)
+  await page.reload()
+  await page.getByText(/导入和恢复已暂停/).waitFor()
+  await fs.access(marker)
+  assert.equal(await page.evaluate(raw => window.lexicon.saveBeforeImport(raw), currentHead), false)
+  await page.reload()
+  await page.getByText('上次导入曾中断，已保留新的导入前副本。', { exact:true }).waitFor()
+  await assert.rejects(fs.access(marker), { code: 'ENOENT' })
+  assert.equal(await fs.readFile(head, 'utf8'), unfinished)
+  const preserved = (await fs.readdir(path.dirname(head))).find(name => name.startsWith('before-import-preserved-'))
+  assert.equal(await fs.readFile(path.join(path.dirname(head), preserved), 'utf8'), currentHead)
+  report.checks.push('An inconclusive interruption can be deferred and revisited without losing either copy')
 })

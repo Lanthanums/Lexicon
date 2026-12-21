@@ -44,6 +44,7 @@ flowchart TD
   desktop --> bridge["preload and trusted IPC"]
   bridge --> main["electron/main"]
   main --> disk["Per-profile snapshot store"]
+  disk --> journal["Serialized pre-import recovery and restart journal"]
   main --> forwarding["Shared dictionary proxy"]
   vite["Vite development host"] --> forwarding
 ```
@@ -171,7 +172,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 - The session reads both pre-import copies on demand. [`decodeRecovery`](../src/lib/state.ts) validates them independently. A single valid copy is sufficient. Different valid states require a selection in [`LibraryCopies`](../src/components/LibraryCopies.tsx) before any write. Closing the chooser releases the session lock.
 - Stage the previous desktop copy first. The session validates the live draft and library again, then commits recovery and publishes in one synchronous step.
 - An interruption rolls back the staged file and preserves the earlier browser copy.
-- The host serializes recovery reads, presence checks, staging and decisions in arrival order. Normal exit waits for the latest save and the recovery queue.
+- [`electron/recovery.cjs`](../electron/recovery.cjs) serializes recovery reads, presence checks, staging and decisions in arrival order. Normal exit waits for the latest save and the recovery queue.
 
 ### Practice and navigation
 
@@ -362,7 +363,7 @@ Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e
 - Entry identity uses NFKC and punctuation normalization. Lemmas, dictionary headwords and quiz answers have different matching rules. Shape comparison permits adjacent swaps. Mistake attribution uses ordinary Levenshtein distance. Combining them would change accepted answers or grouping.
 - The fast primary provider retries once on network failure. A verified miss, an unverified definition and explicit cancellation follow separate paths. A daily article can remain useful without a translation. Vite development forwarding and the desktop protocol adapt the same response. The proxy checks each redirect under one deadline. Its response reader counts actual bytes, accepts 8 MiB and cancels larger responses.
 - A dissolved group can retain metadata in the archive. Current records use the full record for equality. Untyped historical records use the ID, notes and ordered member IDs. Migrating an old singleton skips any previously archived ID. Commands edit live tables only. Finalization appends unique archive rows. Undo takes just that suffix from the committed snapshot, then matches the full records wherever they appear in the live archive.
-- A valid import must fit, save a recovery copy and still match the unchanged session. The optional `finishBeforeImport` acknowledgement lets a current desktop roll back a superseded recovery write. The seven existing bridge methods and channels remain covered by [`tests/desktopBridge.test.ts`](../tests/desktopBridge.test.ts). An unavailable recovery file can be retried. Missing and malformed files have distinct outcomes. A forced process exit between promotion and acknowledgement can lose the in-memory rollback ticket.
+- A valid import must fit, save a recovery copy and still match the unchanged session. The optional `finishBeforeImport` acknowledgement lets a current desktop roll back a superseded recovery write. The seven existing bridge methods and channels remain covered by [`tests/desktopBridge.test.ts`](../tests/desktopBridge.test.ts). An unavailable recovery file can be retried. Missing and malformed files have distinct outcomes. Only a pending operation reads the recovery mirror at startup. `before-import-pending.json` holds the previous bytes and checksums for the previous and dated copies until acknowledgement. Treat it as private library data. A matching mirror can confirm or reverse an interrupted promotion. An uncertain result keeps the files available for a decision. A changed head stays in place. Missing or corrupt evidence blocks further imports until resolved.
 - The renderer has no Node integration. Context isolation, sandboxing, denied permission requests, guarded IPC and the desktop navigation policy live in the host. Dictionary credentials may be present in backups. Exclude personal data, backup contents, raw request URLs and credentials from fixtures and logs.
 - Configuration lives in [`package.json`](../package.json), the TypeScript project files, Vite and the checked-in lockfile. Vite embeds the package version. Electron Builder uses it for the Windows binary and installer. `LEXICON_PROFILE=1` or `/?profile=1` enables local startup timings. See [startup and desktop checks](STARTUP.md). `LEXICON_TEST_DATA` selects an isolated profile. `LEXICON_EXE`, `LEXICON_ARTIFACT_DIR` and `LEXICON_TEST_BROWSER` select a packaged executable, separate results directory and Chromium binary respectively.
 

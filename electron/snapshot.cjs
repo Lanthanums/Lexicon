@@ -1,5 +1,5 @@
 const path = require('node:path')
-const { randomUUID } = require('node:crypto')
+const { createRecovery } = require('./recovery.cjs')
 const { maxBytes: snapshotMaxBytes } = require('../shared/snapshot-limits.json')
 const fs = require('node:fs/promises')
 
@@ -86,22 +86,12 @@ async function readOptional(file, encoding) {
 function createSnapshotStore(profile) {
   const directory = path.join(profile, 'backups')
   const latest = path.join(directory, 'latest.json')
-  const recovery = path.join(directory, 'before-import-latest.json')
+  const recovery = createRecovery(directory, { readOptional, publish, validate: validSnapshot })
   let latestWrite = Promise.resolve()
-  let recoveryQueue = Promise.resolve()
-  let pendingRecovery
-
-  // Keep incoming reads in order with staging and rollback. The queue retains neither
-  // a returned file nor a rejection that could block the next operation.
-  function enqueueRecovery(operation) {
-    const result = recoveryQueue.then(operation)
-    recoveryQueue = result.then(() => {}, () => {})
-    return result
-  }
 
   async function publish(file, raw) {
     const staged = file + '.tmp'
-    await fs.writeFile(staged, raw, 'utf8')
+    await fs.writeFile(staged, raw, { flush: true })
     await replaceSnapshot(staged, file)
   }
 
@@ -124,42 +114,12 @@ function createSnapshotStore(profile) {
     return result
   }
 
-  // Keep the previous head only until the originating renderer has checked its
-  // snapshot. Dated archives are independent and remain available on either outcome.
-  async function saveBeforeImport(raw) {
-    validSnapshot(raw)
-    await fs.mkdir(directory, { recursive: true })
-    const dated = path.join(directory, 'before-import-' + Date.now() + '.json')
-    const previous = await readOptional(recovery)
-    await fs.writeFile(dated, raw, { encoding: 'utf8', flag: 'wx' })
-    await publish(recovery, raw)
-    pendingRecovery = { ticket: randomUUID(), previous, raw }
-    return pendingRecovery.ticket
-  }
-
-  async function finishBeforeImport({ ticket, keep }) {
-    if (!pendingRecovery || ticket !== pendingRecovery.ticket || typeof keep !== 'boolean') {
-      throw new Error('恢复副本请求已失效')
-    }
-    const { previous, raw } = pendingRecovery
-    pendingRecovery = undefined
-    if (keep) return
-    if (await fs.readFile(recovery, 'utf8') !== raw) throw new Error('恢复副本已被其他操作更改')
-    if (previous === null) await fs.unlink(recovery)
-    else await publish(recovery, previous)
-  }
-
   return {
+    ...recovery,
     save,
-    saveBeforeImport: raw => enqueueRecovery(() => saveBeforeImport(raw)),
-    finishBeforeImport: request => enqueueRecovery(() => finishBeforeImport(request)),
-    settled: () => Promise.all([latestWrite, recoveryQueue]),
+    settled: () => Promise.all([latestWrite, recovery.settled()]),
     // A renderer reload can overtake its own exit save, especially when the mirror is full.
     load: () => latestWrite.then(() => readOptional(latest, 'utf8')),
-    loadBeforeImport: () => enqueueRecovery(() => readOptional(recovery, 'utf8')),
-    hasBeforeImport: () => enqueueRecovery(async () => {
-      try { await fs.access(recovery); return true } catch { return false }
-    }),
   }
 }
 

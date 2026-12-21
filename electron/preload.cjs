@@ -3,7 +3,9 @@ const { contextBridge, ipcRenderer } = require('electron')
 let recoveryTicket
 contextBridge.exposeInMainWorld('lexicon', {
   saveBeforeImport: async raw => {
-    recoveryTicket = await ipcRenderer.invoke('snapshot:before-import', raw)
+    const ticket = await ipcRenderer.invoke('snapshot:before-import', raw)
+    if (ticket === null) return false
+    recoveryTicket = ticket
   },
   finishBeforeImport: keep => {
     const ticket = recoveryTicket
@@ -12,6 +14,7 @@ contextBridge.exposeInMainWorld('lexicon', {
   },
   saveSnapshot: raw => ipcRenderer.invoke('snapshot:save', raw),
   hasBeforeImport: () => ipcRenderer.invoke('snapshot:has-before-import'),
+  resumeBeforeImport: mirror => ipcRenderer.invoke('snapshot:resume-before-import', mirror),
   loadBeforeImport: () => ipcRenderer.invoke('snapshot:load-before-import'),
   loadSnapshot: () => ipcRenderer.invoke('snapshot:load'),
   setTheme: theme => ipcRenderer.invoke('appearance:set', theme),

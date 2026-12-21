@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
@@ -218,4 +219,84 @@ test('different recovery copies need an explicit selection and recheck the sessi
   assert.equal(actions.getCurrentState().settings.threshold, .86)
   assert.equal(mirror, disk)
   assert.equal(JSON.parse(disk).settings.threshold, .81)
+})
+
+test('restart reconciles interrupted promotions from either evidenced mirror and keeps the dated file', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'lexicon-journal-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const raw = (tag: string) => JSON.stringify({ words: {}, groups: {}, tag })
+  const previous = raw('previous')
+  const candidate = raw('candidate')
+  for (const [name, mirror, expected] of [
+    ['before-commit', previous, previous],
+    ['after-commit', candidate, candidate],
+  ]) {
+    const profile = path.join(dir, name)
+    const folder = path.join(profile, 'backups')
+    await mkdir(folder, { recursive: true })
+    await writeFile(path.join(folder, 'before-import-latest.json'), previous)
+    const crashed = createSnapshotStore(profile)
+    const stale = await crashed.saveBeforeImport(candidate)
+    const reopened = createSnapshotStore(profile)
+    assert.ok((await readdir(folder)).includes('before-import-pending.json'))
+    assert.equal(await reopened.resumeBeforeImport(mirror, () => assert.fail()), expected === candidate ? 'kept' : 'restored')
+    assert.equal(await reopened.loadBeforeImport(), expected)
+    await assert.rejects(reopened.finishBeforeImport({ ticket: stale, keep: false }), /失效/)
+    assert.equal(await reopened.resumeBeforeImport(mirror, () => assert.fail()), null)
+    const files = await readdir(folder)
+    assert.ok(!files.includes('before-import-pending.json'))
+    const dated = files.find(name => /^before-import-\d+\.json$/.test(name))!
+    assert.equal(await readFile(path.join(folder, dated), 'utf8'), candidate)
+  }
+})
+
+test('an uncertain interrupted import requires a decision and protects every candidate including outside edits', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'lexicon-journal-choice-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const outcome of ['keep', 'restore', 'changed', 'incomplete', 'damaged', 'unpromoted']) {
+    const dir = path.join(root, outcome)
+    const folder = path.join(dir, 'backups')
+    const head = path.join(folder, 'before-import-latest.json')
+    const marker = path.join(folder, 'before-import-pending.json')
+    await mkdir(folder, { recursive: true })
+    const previous = Buffer.from([255, 14, 10, 0])
+    await writeFile(head, previous)
+    const candidate = JSON.stringify({ words: {}, groups: {}, note: 'new' })
+    await createSnapshotStore(dir).saveBeforeImport(candidate)
+    if (outcome === 'unpromoted') await writeFile(head, previous)
+    if (outcome === 'damaged') await writeFile(marker, '{"version":1,"partial":true}')
+    const copies = await readdir(folder)
+    if (outcome === 'incomplete') await writeFile(path.join(folder, copies.find(f => /^before-import-\d+\.json$/.test(f))!), 'partial')
+    const store = createSnapshotStore(dir)
+    const resume = (choose: () => string) => store.resumeBeforeImport(null, choose)
+    if (outcome === 'unpromoted') {
+      assert.equal(await resume(() => assert.fail()), 'restored')
+      assert.deepEqual(await readFile(head), previous)
+      continue
+    }
+    if (['damaged', 'incomplete'].includes(outcome)) {
+      await assert.rejects(resume(() => assert.fail()))
+      assert.equal(await store.saveBeforeImport(candidate), null)
+      assert.equal(await store.loadBeforeImport(), candidate)
+      assert.ok((await readdir(folder)).includes('before-import-pending.json'))
+      continue
+    }
+    assert.equal(await resume(() => 'later'), 'pending')
+    assert.equal(await store.saveBeforeImport(candidate), null)
+    assert.equal(await resume(() => {
+      if (outcome === 'changed') {
+        writeFileSync(head, 'external')
+        return 'restore'
+      }
+      return outcome
+    }), outcome === 'restore' ? 'restored' : outcome === 'changed' ? 'changed' : 'kept')
+    const files = await readdir(folder)
+    assert.ok(!files.includes('before-import-pending.json'))
+    if (outcome === 'restore') assert.deepEqual(await readFile(head), previous)
+    else {
+      assert.equal(await store.loadBeforeImport(), outcome === 'changed' ? 'external' : candidate)
+      const archive = files.find(name => name.startsWith('before-import-preserved-'))!
+      assert.deepEqual(await readFile(path.join(folder, archive)), previous)
+    }
+  }
 })

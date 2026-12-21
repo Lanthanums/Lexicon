@@ -321,6 +321,7 @@ await withBrowser(async (page, origin) => {
   })
   await page.waitForFunction(() => window.finishRead)
   await button('清空全部数据').click()
+  assert.match(await page.getByRole('alertdialog').innerText(), /将删除全部 0 个单词/)
   const cleared = await editAndWaitForMirror(page, () => button('全部清空').click())
   assert.equal(cleared.learning.addCount, 0)
   await page.evaluate(async () => {
@@ -791,6 +792,23 @@ await withBrowser(async (page, origin) => {
     await settings.click()
     if (mode === 'pending') {
       await page.waitForFunction(previous => window.workers.opened > previous, opened)
+      // A pending preview cannot validate a partition. Changing only the threshold
+      // should reuse the word count even while the reset dialog is closed.
+      await page.evaluate(() => {
+        window.wordScans = 0
+        const keys = Object.keys
+        Object.keys = table => {
+          if (table?.a?.text === 'adapt' && Object.isFrozen(table)) window.wordScans++
+          return keys(table)
+        }
+      })
+      const slider = page.getByRole('slider', { name: '匹配阈值' })
+      await slider.press('ArrowRight')
+      assert.equal(await slider.getAttribute('aria-valuenow'), '0.71')
+      assert.equal(await page.evaluate(() => window.wordScans), 0)
+      await page.getByRole('button', { name: '清空全部数据' }).click()
+      assert.match(await page.getByRole('alertdialog').innerText(), /将删除全部 1 个单词/)
+      await page.getByRole('button', { name: '取消', exact: true }).click()
     } else {
       await page.getByText('分组预览未能完成。', { exact: true }).waitFor()
     }

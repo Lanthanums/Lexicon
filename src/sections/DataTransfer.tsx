@@ -50,7 +50,7 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
   }
 }
 
-export default function DataTransfer() {
+export default function DataTransfer({ wordCount }: { wordCount: number }) {
   const { state, getCurrentState, librarySignal, replaceLibrary, clearAll } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
   const selection = useRef<symbol | null>(null)
@@ -163,7 +163,7 @@ export default function DataTransfer() {
               <AlertDialogHeader>
                 <AlertDialogTitle>清空词库？</AlertDialogTitle>
                 <AlertDialogDescription>
-                  将删除全部 {Object.keys(state.words).length} 个单词、分组与练习记录，且无法恢复。建议先导出备份。
+                  将删除全部 {wordCount} 个单词、分组与练习记录，且无法恢复。建议先导出备份。
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

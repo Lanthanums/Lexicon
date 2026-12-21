@@ -172,7 +172,8 @@ function LibrarySettings() {
   const [draft, setDraft] = useState<number | null>(null)
   const shown = draft ?? t
 
-  const hasWords = useMemo(() => Object.keys(state.words).length > 0, [state.words])
+  const wordCount = useMemo(() => Object.keys(state.words).length, [state.words])
+  const hasWords = wordCount > 0
 
   // A failed calculation retains only its inputs, so a stale failure cannot replace a newer preview.
   type Calculation = ClusterSource | Awaited<ReturnType<typeof previewClusters>>
@@ -235,7 +236,7 @@ function LibrarySettings() {
       <LearningCard />
       <SynonymSettings />
       <DictionarySettings />
-      <DataTransfer />
+      <DataTransfer wordCount={wordCount} />
     </>
   )
 }

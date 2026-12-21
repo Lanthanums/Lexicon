@@ -754,6 +754,13 @@ await withBrowser(async (page, origin) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await button('上一页').click()
   assert.equal(await page.evaluate(() => window.pageBehavior), 'smooth')
+  // An already active All filter still returns to the first page.
+  await button('下一页').click()
+  assert.equal(await button('上一页').isEnabled(), true)
+  await choose('全部')
+  assert.deepEqual(await selected(), ['全部'])
+  assert.equal(await button('上一页').isEnabled(), false)
+  assert.equal(await page.evaluate(() => window.pageBehavior), 'instant')
   console.log('Filter toggles, shared membership, list order and locating the requested card across pages passed.')
 })
 

@@ -71,6 +71,7 @@ test('filters have one unrestricted state and revealing a drop never hides exist
     const initial: ManagementFilters = kinds.filter((_, i) => mask & (1 << i))
     const visible = initial.length ? initial : kinds
     assert.deepEqual(changeFilters(initial), [])
+    if (!initial.length) assert.equal(changeFilters(initial), initial, 'reuse the current unrestricted ordering')
     for (const kind of kinds) {
       const toggled = changeFilters(initial, kind)
       const revealed = changeFilters(initial, kind, 'reveal')

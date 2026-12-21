@@ -95,7 +95,7 @@ export function deriveManagementView(state: RelationData): ManagementView {
 export function changeFilters(
   filters: ManagementFilters, kind?: RelationFilter, intent: 'toggle' | 'reveal' = 'toggle',
 ): ManagementFilters {
-  if (!kind) return []
+  if (!kind) return filters.length ? [] : filters
   if (intent === 'reveal' && (!filters.length || filters.includes(kind))) return filters
   if (filters.includes(kind)) return filters.filter(selected => selected !== kind)
   return filters.length + 1 === RELATION_FILTERS.length ? [] : [...filters, kind]

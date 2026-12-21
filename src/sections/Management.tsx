@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LayoutGrid, List, Pencil, Plus, Search, LibraryBig, Unlink } from '@/components/ui/icons'
 import { toast } from 'sonner'
@@ -10,18 +10,11 @@ import { useLibrary } from '@/store/libraryContext'
 import ManagementItem from './ManagementItem'
 import type { GroupRef } from '@/types'
 import {
-  changeFilters,
   RELATION_FILTERS,
-  managementOrder,
   groupKey,
   deriveManagementView,
-  managementWords,
-  sortManagementCards,
   type ManagementCard,
-  type ManagementFilters,
-  type ManagementRows,
   type ManagementSort,
-  type RelationFilter,
 } from '@/lib/managementView'
 import { useDefinitionRetry } from './useDefinitionRetry'
 import { RELATION_LABELS } from '@/lib/groupNames'
@@ -105,62 +98,38 @@ export default function Management({
   const { state, getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
   const surfaceRef = useRef<HTMLDivElement>(null)
   const { toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus } = useManagementToolbar(active)
-  const [filters, setFilters] = useState<ManagementFilters>([])
-  const [{ view, sort, options }, setOrder] = useState(() => managementOrder())
   const [editor, setEditor] = useState<EditorRequest | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const model = useRelationView(state, deriveManagementView)
-  const rows = useMemo<ManagementRows>(
-    () => view === 'cards'
-      ? { view, items: sortManagementCards(model.cards, sort, filters) }
-      : { view, items: managementWords(model, sort, filters) },
-    [view, model, sort, filters],
-  )
-  const { listing, requestPage, locationProps, revealGroup, editHint, changePage } = useManagementPage(
-    rows,
-    active,
-    librarySignal,
-  )
+  const {
+    listing, order: { view, sort, options }, filters, orderBy, filterBy,
+    locate, locationProps, revealDrop, editHint, changePage,
+  } = useManagementPage(model, active, librarySignal)
 
-  function orderBy(nextView: typeof view, requested: string = sort) {
-    setOrder(managementOrder(nextView, requested))
-    requestPage(0)
+  function locateWord(id: string, group?: GroupRef) {
+    if (!locate(id, group)) return
+    setSearchOpen(false)
+    resumeInput()
   }
-  function filterBy(kind?: RelationFilter) {
-    requestPage(0)
-    setFilters((current) => changeFilters(current, kind))
-    window.scrollTo({ top: 0, behavior: 'instant' })
-  }
+
   const handledLocate = useRef<WordJump | null>(null)
-  const locateWord = useCallback(
-    (id: string, group?: GroupRef) => {
-      if (librarySignal.aborted) return
-      if (group && group.kind !== 'isolated') setOrder((current) => managementOrder('cards', current.sort))
-      setFilters((current) => (current.length ? [] : current))
-      requestPage({ id, group })
-      setSearchOpen(false)
-      resumeInput()
-    },
-    [resumeInput, librarySignal, requestPage],
-  )
+  const followJump = useEffectEvent((jump: WordJump) => {
+    if (jump.owner.aborted) return
+    handledLocate.current = jump
+    locateWord(jump.id)
+  })
   useEffect(() => {
     if (!active || locateRequest?.owner !== librarySignal || handledLocate.current === locateRequest) return
-    const frame = requestAnimationFrame(() => {
-      if (librarySignal.aborted) return
-      handledLocate.current = locateRequest
-      locateWord(locateRequest.id)
+    const frame = requestAnimationFrame(() => followJump(locateRequest))
+    return window.cancelAnimationFrame.bind(window, frame)
+  }, [active, librarySignal, locateRequest])
+
+  function notifyUndo(title: string, undo: () => void) {
+    notifyManagementChange(librarySignal, title, () => {
+      undo()
+      resumeInput()
     })
-    return () => cancelAnimationFrame(frame)
-  }, [active, librarySignal, locateRequest, locateWord])
-  const notifyUndo = useCallback(
-    (title: string, undo: () => void) => {
-      notifyManagementChange(librarySignal, title, () => {
-        undo()
-        resumeInput()
-      })
-    },
-    [resumeInput, librarySignal],
-  )
+  }
   const retryButton = useDefinitionRetry(notifyUndo, restoreFocus)
   const gestures = useManagementDrag({
     previewDrop: model.previewDrop,
@@ -170,7 +139,7 @@ export default function Management({
       try {
         const word = getCurrentState().words[wordId]
         const { undo } = removeGroupMember(ref, wordId)
-        setFilters((current) => changeFilters(current, 'isolated', 'reveal'))
+        revealDrop(null)
         notifyUndo(`已将「${word.text}」移出本组`, undo)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : '未能移出本组')
@@ -189,8 +158,7 @@ export default function Management({
       try {
         if (getCurrentState() !== snapshot) throw new Error('词库已变化，请重新拖放')
         const { value: result, undo } = mergeGroups(source, target, kind)
-        setFilters((current) => changeFilters(current, kind, 'reveal'))
-        revealGroup(result)
+        revealDrop(result)
         notifyUndo(
           choice.action === 'join'
             ? `已加入${RELATION_LABELS[kind]}`

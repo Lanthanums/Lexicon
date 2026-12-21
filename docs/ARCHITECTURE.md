@@ -203,7 +203,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 
 ### Preferences and dated content
 
-- Appearance and guide completion use separate browser keys. Controls and the desktop host use the selected preference. CSS and notifications use the resolved light or dark scheme. The preference adapter reads and publishes both.
+- Appearance and guide completion use separate browser keys. Controls and the desktop host use the selected preference. The preference adapter applies the light or dark scheme before the shell mounts. Only the code applying that scheme reads the system color query. Notifications use `getAppliedTheme` to follow the page even when a system change event is still pending.
 - Dated articles and completed definitions survive reloads. Only a definition with the same normalized entry spelling may accompany the article. A mismatch keeps the article and offers another lookup.
 - [`sections/useDailyWord.ts`](../src/sections/useDailyWord.ts) owns user requests and cancellation. Keep the selection and requests across tab switches. Resolve the displayed word and scan for an existing entry only when home is visible. Hiding the card cancels an unfinished add.
 - [`lib/dailySelection.ts`](../src/lib/dailySelection.ts) chooses a local fallback and combines meanings in `dailyDefinitions`. Keep the article and verified lookup together. Prefer its local ID, then an exact article spelling.

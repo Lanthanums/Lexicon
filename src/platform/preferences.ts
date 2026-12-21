@@ -26,16 +26,17 @@ export function getAppearance(): Appearance {
   return 'system'
 }
 
-export function getResolvedAppearance(selected = getAppearance()) {
-  if (selected !== 'system') return selected
-  return media.matches ? 'dark' : 'light'
+// A media query can already report the next scheme before its change event.
+// Render notifications with the scheme applied to the rest of the page.
+export function getAppliedTheme() {
+  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 }
 
 function applyAppearance() {
   const appearance = getAppearance()
-  const resolved = getResolvedAppearance(appearance)
-  document.documentElement.classList.toggle('dark', resolved === 'dark')
-  document.documentElement.style.colorScheme = resolved
+  const dark = appearance === 'system' ? media.matches : appearance === 'dark'
+  document.documentElement.classList.toggle('dark', dark)
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   void getDesktopBridge()?.setTheme(appearance).catch(() => { /* CSS remains usable. */ })
 }
 

@@ -362,6 +362,35 @@ await withBrowser(async (page, origin) => {
 console.log('Blocked optional preferences preserve system appearance and manual guide access.')
 
 await withBrowser(async (page, origin) => {
+  await page.addInitScript(() => {
+    // The system changes between applying the initial scheme and mounting the toaster.
+    // Deliver the media change event only after the toast is visible.
+    const match = window.matchMedia.bind(window)
+    window.matchMedia = query => {
+      const media = match(query)
+      if (query === '(prefers-color-scheme: dark)' && !window.publishScheme) {
+        let dark = false
+        Object.defineProperty(media, 'matches', { get: () => dark })
+        queueMicrotask(() => { dark = true })
+        window.publishScheme = () => media.dispatchEvent(new MediaQueryListEvent('change', { matches: dark }))
+      }
+      return media
+    }
+  })
+  await page.goto(origin)
+  const input = page.getByRole('textbox', { name: '录入英文单词', exact: true })
+  await input.fill(';;;')
+  await input.press('Enter')
+  const toasts = page.locator('[data-sonner-theme]')
+  await toasts.getByText('请输入英文单词', { exact: true }).waitFor()
+  assert.equal(await page.locator('html').evaluate(el => el.style.colorScheme), 'light')
+  assert.equal(await toasts.getAttribute('data-sonner-theme'), 'light')
+  await page.evaluate(() => window.publishScheme())
+  await page.locator('html.dark [data-sonner-theme=dark]').getByText('请输入英文单词', { exact: true }).waitFor()
+}, { pageOptions: { colorScheme: 'light' } })
+console.log('The toast follows the applied page theme even with a pending system change.')
+
+await withBrowser(async (page, origin) => {
   await page.goto(origin)
   await page.getByRole('button', { name: '设置与备份' }).click()
   const selected = page.getByRole('group', { name: '主题模式' }).locator('[aria-pressed=true]')

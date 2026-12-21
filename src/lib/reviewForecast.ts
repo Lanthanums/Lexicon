@@ -69,12 +69,9 @@ function labelFor(timestamp: number, today: number): string {
 const FORECAST_ASSUMPTION =
   '推演假设：按现有到期计划复习且全部答对，不新增词。没有复习计划的词保持原等级；曲线反映调度规则，不代表真实记忆保持率。'
 
-// Legacy imports accept fractional levels. Only the initial chart rounds them.
-// Keep the historical closed interval for subsequent simulated answers.
 function forecastBand(level: number) {
-  if (level >= MAX_MASTERY_LEVEL) return 'familiar'
-  if (level >= REVIEW_RANGE[0] && level <= REVIEW_RANGE[1]) return 'needsReview'
-  return 'unfamiliar'
+  const band = masteryBandOf(clampMasteryLevel(level))
+  return band === 'vague' || band === 'mastered' ? 'needsReview' : band
 }
 
 interface ScheduledWord {

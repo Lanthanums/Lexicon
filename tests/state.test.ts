@@ -182,3 +182,26 @@ test('consumers cannot widen the persisted mode and threshold rules at runtime',
   assert.throws(() => normalizeState({ ...legacy, settings: { synonymMode: 'auto-merge' } }))
   assert.throws(() => normalizeState({ ...legacy, settings: { threshold: .99 } }))
 })
+
+test('migration rounds only valid mastery and keeps schedules, counts and borrowed inputs intact', () => {
+  for (const level of [0, .49, .5, 1.2, 2.5, 3.5, 4.49, 4.5, 5]) {
+    const stat = { ...legacy.stats.a, level, dueAt: 987, memory: { stability: .1, difficulty: 5, lapses: 1 } }
+    const input = { ...legacy, stats: { a: stat } }
+    const raw = JSON.stringify(input)
+    for (const state of [normalizeState(input), decodeLibrary(raw).state]) {
+      assert.deepEqual(state.stats.a, { ...stat, level: Math.round(level) })
+    }
+    assert.equal(JSON.stringify(input), raw)
+  }
+  for (const level of [-.01, 5.01]) {
+    assert.throws(() => normalizeState({ ...legacy, stats: { a: { ...legacy.stats.a, level } } }), /学习记录/)
+  }
+})
+
+test('unknown file formats are never interpreted as a legacy vocabulary', () => {
+  for (const schemaVersion of [null, '1', -1, 0, 1.1, 2]) {
+    const value = { ...legacy, schemaVersion }
+    assert.throws(() => decodeLibrary(JSON.stringify(value)), /格式版本/)
+    assert.throws(() => normalizeState(value), /格式版本/)
+  }
+})

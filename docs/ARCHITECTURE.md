@@ -119,7 +119,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 ### Persisted schema and defaults
 
 - `emptyLibrary()` gives each profile, reset and guide its own tables and provider records. [`lib/state.ts`](../src/lib/state.ts) validates and migrates imported or restored JSON.
-- Use `decodeLibrary` on text and `normalizeState` on borrowed objects. Only private data may pass through in-place `repairRelations`.
+- Use `decodeLibrary` on text and `normalizeState` on borrowed objects. Only private data may pass through in-place `repairRelations`. `libraryDocument` owns the file format. Unversioned inputs and schema 1 pass through the same validation and whole-level mastery migration. Unknown formats are rejected.
 - `RELATION_KINDS` orders the drop zones and filters. `RELATION_LABELS` supplies their text. `SYNONYM_MODES` and `SHAPE_THRESHOLD` constrain both live settings and imports.
 
 ### Startup and lifetime

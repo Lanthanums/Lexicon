@@ -97,7 +97,7 @@ test('import recovery falls back to a disk backup when browser storage is full',
   assert.equal(staged.commit(), true)
   assert.equal(storage.getItem(recoveryKey), null)
   assert.equal(await snapshots.hasBeforeImport(), true)
-  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), emptyLibrary())
+  assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport())!), { ...emptyLibrary(), schemaVersion: 1 })
 })
 
 test('desktop import measures UTF-8 bytes and reserves space for its timestamp', () => {
@@ -105,7 +105,7 @@ test('desktop import measures UTF-8 bytes and reserves space for its timestamp',
   const limit = SNAPSHOT_LIMIT_MIB * 1024 * 1024
   const state = emptyLibrary()
   state.settings.synonymApiKey = ''
-  const base = Buffer.byteLength(JSON.stringify(state))
+  const base = Buffer.byteLength(JSON.stringify({ ...state, schemaVersion: 1 }))
   state.settings.synonymApiKey = '词'.repeat(Math.floor((limit - 64 - base) / 3))
   assert.equal(snapshots.importFits(state), true)
   state.settings.synonymApiKey += '词'
@@ -227,4 +227,17 @@ test('a blocked browser recovery slot can still use a desktop copy but cannot co
   await assert.rejects(blocked.loadBeforeImport(), /无法读取恢复副本/)
   data.set('disk-before-import', rawAt(10))
   assert.equal(await blocked.loadBeforeImport(), rawAt(10))
+})
+
+test('disk, mirror, and both pre-import copies use the same schema, with timestamps only on autosaves', async () => {
+  const { snapshots, storage, files } = fixture(null)
+  const library = emptyLibrary()
+  const document = { ...library, schemaVersion: 1 }
+  await snapshots.save(library, 123)
+  assert.deepEqual(JSON.parse(storage.getItem(key)!), { ...document, snapshotAt: 123 })
+  assert.equal(await files.loadSnapshot(), storage.getItem(key))
+  assert.ok((await snapshots.prepareBeforeImport(library)).commit())
+  assert.deepEqual(JSON.parse(storage.getItem(recoveryKey)!), document)
+  assert.equal(await files.loadBeforeImport(), storage.getItem(recoveryKey))
+  assert.deepEqual(decodeLibrary(storage.getItem(recoveryKey)!).state, library)
 })

@@ -1,4 +1,4 @@
-import { isMemoryPlan, MAX_MASTERY_LEVEL } from './memorySchedule'
+import { clampMasteryLevel, isMemoryPlan, MAX_MASTERY_LEVEL } from './memorySchedule'
 import { copyLibrary, emptyLibrary, isSynonymKey } from './libraryDefaults'
 import { isStoredProvider } from './dictionaryProviders'
 import { isWordNetSource } from './groupNames'
@@ -6,7 +6,7 @@ import { restoreValidatedRelations } from './relations'
 import { isShapeThreshold } from './similarity'
 import {
   hasDefinition, isRecord, RELATION_KINDS, SYNONYM_MODES,
-  type ArchivedRelation, type LibraryState, type Settings, type SynonymSet,
+  type ArchivedRelation, type LibrarySnapshot, type LibraryState, type Settings, type SynonymSet,
   type Word, type WordGroup, type WordStats,
 } from '../types'
 
@@ -99,7 +99,8 @@ function readStats(table: unknown, words: LibraryState['words']) {
     // Legacy snapshots can retain counters for words deleted long ago.
     if (!Object.hasOwn(words, id)) continue
     validateStats(stat)
-    stats[id] = stat
+    // Fractional legacy ratings were valid. Round after range checks, leaving the schedule untouched.
+    stats[id] = Number.isInteger(stat.level) ? stat : { ...stat, level: clampMasteryLevel(stat.level) }
   }
   return stats
 }
@@ -145,9 +146,19 @@ function readArchive(value: unknown): ArchivedRelation[] {
   return value
 }
 
+// The on-disk format evolves independently of the application version.
+// Unversioned backups predate the first explicit schema.
+const SCHEMA_VERSION = 1
+export function libraryDocument(state: LibrarySnapshot) {
+  return { ...state, schemaVersion: SCHEMA_VERSION }
+}
+
 /** Rows belong to the input. Only a private draft from repairRelations already has distinct members. */
 export function validateLibraryTables(value: unknown, source: TableSource = 'snapshot'): LibraryState {
   if (!isRecord(value) || !isRecord(value.words) || !isRecord(value.groups)) throw new Error('词库格式不正确')
+  if (value.schemaVersion !== undefined && value.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error('此词库的格式版本不受支持')
+  }
   const words: LibraryState['words'] = {}
   for (const [id, word] of Object.entries(value.words)) {
     validateWord(id, word)

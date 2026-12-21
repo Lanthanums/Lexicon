@@ -1,5 +1,6 @@
 import type { LibrarySnapshot, LibraryState } from '../types'
 import snapshotLimits from '../../shared/snapshot-limits.json'
+import { libraryDocument } from '../lib/state'
 import { emptyLibrary } from '../lib/libraryDefaults'
 import { restoreSnapshot } from './libraryWorkers'
 import { getDesktopBridge } from './desktop'
@@ -48,7 +49,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   }
 
   async function save(state: LibrarySnapshot, snapshotAt: number): Promise<'saved' | SaveFailure> {
-    const raw = JSON.stringify({ ...state, snapshotAt })
+    const raw = JSON.stringify({ ...libraryDocument(state), snapshotAt })
     let mirrored = false
     try {
       storage().setItem(STORAGE_KEY, raw)
@@ -66,13 +67,13 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
 
   function importFits(state: LibrarySnapshot) {
     // Leave space for the timestamp and its property name on disk.
-    return !desktop() || new Blob([JSON.stringify(state)]).size <= snapshotLimits.maxBytes - snapshotLimits.snapshotTimestampReserveBytes
+    return !desktop() || new Blob([JSON.stringify(libraryDocument(state))]).size <= snapshotLimits.maxBytes - snapshotLimits.snapshotTimestampReserveBytes
   }
 
   // Disk promotion may yield. Retain its rollback ticket and leave the browser
   // copy alone until the session can publish in the same turn as commit().
   async function prepareBeforeImport(state: LibrarySnapshot) {
-    const raw = JSON.stringify(state)
+    const raw = JSON.stringify(libraryDocument(state))
     const files = desktop()
     let savedToDisk = false
     if (files) {
@@ -116,7 +117,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
 // User downloads are portable, human-readable JSON without the automatic save timestamp.
 export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'archive') {
   const archive = selection === 'archive'
-  const data = archive ? state.relationArchive : state
+  const data = archive ? state.relationArchive : libraryDocument(state)
   if (!data) return
   const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(file)

@@ -108,16 +108,15 @@ test('one plan can project different clocks without rereading words or changing 
   assert.equal(reads, 1)
 })
 
-test('legacy fractional ratings are rounded only for the initial distribution', () => {
+test('fractional source values cannot send a correct answer back to unfamiliar', () => {
   const now = new Date(2025, 0, 1, 12).getTime()
   const stat = { correct: 2, wrong: 0, level: 3.5, dueAt: now }
   const plan = createReviewPlan({ a: {} }, { a: stat })
   assert.equal(plan.distribution.mastered, 1)
-  // The historical chart treats 4.5 as outside both [1,4] and [5,+infinity).
   const [first] = plan.forecast({ now }).days
-  assert.equal(first.familiar, 0)
+  assert.equal(first.familiar, 1)
   assert.equal(first.needsReview, 0)
-  assert.equal(first.unfamiliar, 1)
+  assert.equal(first.unfamiliar, 0)
 })
 
 test('each supported level belongs to exactly one displayed band and forecast category', () => {

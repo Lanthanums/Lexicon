@@ -205,3 +205,55 @@ await withBrowser(async (page, origin) => {
     p95ms:frames.sort((a,b)=>a-b)[Math.floor(frames.length*.95)].toFixed(1),
   })
 }, { pageOptions: { colorScheme: 'dark' } })
+
+await withBrowser(async (page, origin) => {
+  const library = { words: {}, groups: {}, stats: {} }
+  for (let i = 0; i < 12; i++) {
+    const id = 'g' + i
+    const wordIds = ['east' + i, 'west' + i]
+    library.groups[id] = { id, wordIds, manual: true, createdAt: i + 1 }
+    for (const text of wordIds) {
+      library.words[text] = { id: text, text, gloss: text, meanings: [], groupId: id, source: 'manual', addedAt: 1 }
+    }
+  }
+  await openSeededLibrary(page, origin, library)
+  await page.getByRole('button', { name: '综合抽查' }).click()
+  // Change the design tokens without editing the parent offset or the list height.
+  const row = 52, padding = 12
+  await page.addStyleTag({ content: `:root { --menu-row-height: ${row}px; --menu-padding: ${padding}px; }` })
+  const more = page.getByRole('button', { name: '更多操作' })
+  const parent = page.getByRole('menuitem', { name: '词库设置' })
+  const submenu = page.getByRole('menu', { name: '词库设置' })
+  const list = page.getByRole('listbox')
+  for (const [width, height] of [[1280, 950], [372, 650]]) {
+    await page.setViewportSize({ width, height })
+    await more.click()
+    await parent.click()
+    const child = await submenu.getByRole('menuitem').first().boundingBox()
+    assert.equal(child.height, row)
+    if (width === 1280) {
+      assert.equal(child.y, (await parent.boundingBox()).y)
+    } else {
+      const menu = await page.getByRole('menu', { name: '更多操作' }).boundingBox()
+      assert.equal((await submenu.boundingBox()).y, menu.y + menu.height)
+    }
+    await more.click()
+    await page.locator('#quiz-scope').click()
+    await list.locator('[data-slot=select-scroll-down-button]').waitFor()
+    // Measure layout independently of the opening transform.
+    const sizes = await list.evaluate(panel => ({
+      item: panel.querySelector('[role=option]').offsetHeight,
+      down: panel.querySelector('[data-slot=select-scroll-down-button]').offsetHeight,
+      viewport: panel.querySelector('[data-slot=select-viewport]').offsetHeight,
+      panel: panel.offsetHeight,
+    }))
+    assert.equal(sizes.down, row)
+    assert.equal(sizes.item, row)
+    assert.equal(sizes.viewport % row, 0)
+    assert.equal(sizes.panel, sizes.viewport + row + 2 * padding)
+    if (width === 1280) assert.equal(sizes.viewport, 7 * row)
+    else assert.ok(sizes.viewport >= row && sizes.viewport < 7 * row)
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+  }
+}, { pageOptions: { reducedMotion: 'reduce' } })

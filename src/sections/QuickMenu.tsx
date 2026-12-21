@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
 import { MoreH, ChevronLeft, Check, Sun, Settings, Database, HelpCircle } from '@/components/ui/icons'
 import { getAppearance, setAppearance, subscribeAppearance } from '@/platform/preferences'
 import { APPEARANCE_CHOICES, SETTINGS, type SettingsSection } from './navigation'
@@ -146,7 +146,7 @@ export default function QuickMenu({ onSettings, onGuide }: {
           <Icon />{label}{children && <ChevronLeft className="ml-auto" />}
         </button>)}
       {items[branch]?.children && <div ref={panel} className="menu-sheet submenu" role="menu"
-        aria-label={items[branch].label} style={{top:branch*44}}>
+        aria-label={items[branch].label} style={{ '--menu-branch': branch } as CSSProperties}>
         {items[branch].children.map(child =>
           <button key={child.label} role={'checked' in child ? 'menuitemradio' : 'menuitem'}
             aria-checked={'checked' in child ? child.checked : undefined} onClick={() => select(child.action)}>

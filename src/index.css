@@ -30,6 +30,8 @@
     --border: 0 0% 90%;
     --input: 0 0% 84%;
     --ring: var(--primary);
+    --menu-row-height: 44px;
+    --menu-padding: 8px;
     /* design-engineering motion tokens */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   }

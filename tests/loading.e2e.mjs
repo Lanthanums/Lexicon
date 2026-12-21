@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { withBrowser } from './browserFixture.mjs'
+import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
+import { readMirror } from './pageFixture.cjs'
 
 const mirror = JSON.stringify({
   words: { w: { id: 'w', text: 'calm', gloss: '平静', groupId: 'g', source: 'manual', addedAt: 1, meanings: [] } },
@@ -12,13 +13,7 @@ for (const chunk of ['App', 'openLibrary', 'librarySnapshots']) {
     page.setDefaultTimeout(5000)
     const path = `**/assets/${chunk}-*.js`
     await page.route(path, route => route.abort())
-    await page.addInitScript(raw => {
-      if (!sessionStorage.getItem('seeded')) {
-        localStorage.setItem('lexicon-state-v1', raw)
-        sessionStorage.setItem('seeded', '1')
-      }
-    }, mirror)
-    await page.goto(origin + '/?profile=1')
+    await openSeededLibrary(page, origin + '/?profile=1', mirror)
     await page.getByRole('heading', { name: '无法打开学习空间' }).waitFor()
     assert.equal(await page.getByRole('navigation').count(), 0)
     assert.equal(await page.evaluate(() => performance.getEntriesByName('startup:failed').length), 1)
@@ -99,8 +94,7 @@ console.log('Missing workspace modules leave navigation, drafts and unaffected f
 // A mounted page and its window listeners can outlive several library identities.
 // Observe the first published snapshot without keeping it alive in the test itself.
 async function checkReleasedLibrary(page, origin, article) {
-  await page.addInitScript(({ raw, article }) => {
-    localStorage.setItem('lexicon-state-v1', raw)
+  await page.addInitScript(article => {
     if (article) {
       const now = new Date()
       const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')
@@ -126,9 +120,9 @@ async function checkReleasedLibrary(page, origin, article) {
       }
       return freeze(value)
     }
-  }, { raw: mirror, article })
+  }, article)
   const button = name => page.getByRole('button', { name, exact: true })
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, mirror)
   await page.locator('.headword').filter({ hasText: article ? 'today' : 'calm' }).waitFor()
   assert.equal(await page.evaluate(() => window.decoded.deref() === window.initialRows[0].deref()), true)
   if (article) {
@@ -156,6 +150,11 @@ async function checkReleasedLibrary(page, origin, article) {
   } finally {
     await client.detach()
   }
+  await page.reload()
+  await page.getByRole('navigation').waitFor()
+  const restored = await readMirror(page, { flush: true })
+  assert.deepEqual(restored.words, {})
+  assert.equal(restored.settings.threshold, .71)
 }
 
 for (const article of [false, true]) {

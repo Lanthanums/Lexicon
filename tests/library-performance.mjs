@@ -1,17 +1,14 @@
 // Run after npm run build. Optionally point at an archived Vite build for comparison.
-import { withBrowser } from './browserFixture.mjs'
+import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => {
-    const words = {}, groups = {}
-    for(let i=0; i<10000; i++){
-      const id = 'word'+i
-      words[id] = {id,text:id,gloss:'用于测试的词义'.repeat(i%4+1),meanings:[],source:'manual',groupId:id,addedAt:i}
-      groups[id] = {id,wordIds:[id],manual:false,createdAt:i}
-    }
-    localStorage.setItem('lexicon-state-v1',JSON.stringify({words,groups,synonymSets:{},stats:{}}))
-  })
-  await page.goto(origin)
+  const words = {}, groups = {}
+  for(let i=0; i<10000; i++){
+    const id = 'word'+i
+    words[id] = {id,text:id,gloss:'用于测试的词义'.repeat(i%4+1),meanings:[],source:'manual',groupId:id,addedAt:i}
+    groups[id] = {id,wordIds:[id],manual:false,createdAt:i}
+  }
+  await openSeededLibrary(page, origin, { words, groups, synonymSets: {}, stats: {} })
   await page.locator('[data-guide=nav-manage]').click()
   await page.locator('article').first().waitFor()
   await page.getByText('10000 词',{exact:true}).waitFor()

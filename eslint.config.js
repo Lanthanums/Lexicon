@@ -121,6 +121,9 @@ export default defineConfig([
       'no-restricted-syntax': ['error', {
         selector: "CallExpression[callee.property.name='waitForFunction'] > [async=true]",
         message: 'Poll asynchronous results explicitly. A pending Promise can stop waitForFunction on the first attempt.',
+      }, {
+        selector: "CallExpression[callee.property.name='addInitScript'] CallExpression[callee.property.name='setItem'][arguments.0.value='lexicon-state-v1']",
+        message: 'Use openSeededLibrary for initial data. A permanent initializer overwrites saved edits on reload.',
       }],
     },
   },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { confirmTwice, editAndWaitForMirror, frontNotice, checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
-import { withBrowser } from './browserFixture.mjs'
+import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function checkRadioKeys(group, names) {
   await group.waitFor()
@@ -334,8 +334,7 @@ await withBrowser(async (page, origin) => {
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
 
   // Seed corruption in the new document so the previous document cannot flush over the fixture.
-  await page.addInitScript(() => localStorage.setItem('lexicon-state-v1', '{corrupt'))
-  await page.reload()
+  await openSeededLibrary(page, page.url(), '{corrupt')
   await page.getByText('未能读取词库，请在设置中检查备份。', { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(() => [
     localStorage.getItem('lexicon-state-v1'),

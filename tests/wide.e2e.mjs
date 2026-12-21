@@ -1,11 +1,11 @@
-import { withBrowser } from './browserFixture.mjs'
+import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { out } from './pageFixture.cjs'
 
 await mkdir(out, {recursive:true})
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(()=>{
+  const library = await page.evaluate(() => {
     const state = {words:{},groups:{},stats:{},activity:{},synonymSets:{}}
     const examples = [
       ['lucid','清晰的，易懂的；神志清醒的'],['lurid','鲜艳夺目的；骇人听闻的'],
@@ -33,13 +33,15 @@ await withBrowser(async (page, origin) => {
       d.setDate(d.getDate()-i)
       state.activity[d.toLocaleDateString('sv-SE')]={added:(i*7+3)%12,reviewed:(i*9+5)%21}
     }
+    return state
+  })
+  await page.addInitScript(() => {
     localStorage.setItem('lexicon-daily-'+new Date().toLocaleDateString('sv-SE'),JSON.stringify({
       wotd:{word:'serene',partOfSpeech:'adj.',definition:'Calm and peaceful.',example:'The lake was serene in the early morning.'},
       data:{text:'serene',phonetic:'/səˈriːn/',gloss:'宁静的',meanings:[{pos:'adj.',en:'Calm and peaceful.'}]},
     }))
-    localStorage.setItem('lexicon-state-v1',JSON.stringify(state))
   })
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, library)
   await page.locator('.activity [role=img]').waitFor()
   const home = await page.evaluate(()=>{
     const grid = document.querySelector('.today-grid')

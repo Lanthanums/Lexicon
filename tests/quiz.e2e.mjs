@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
-import { withBrowser } from './browserFixture.mjs'
+import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function checkInstruction(page, text) {
   const snapshot = await page.locator('.quiz-instruction').ariaSnapshot()
@@ -27,17 +27,14 @@ async function doubleEnter(field) {
 
 await withBrowser(async (page, origin) => {
   const spellings = ['adapt', 'adept', 'adopt', 'apple', 'baker']
-  await page.addInitScript(ids => {
-    const words = Object.fromEntries(ids.map((id, i) => [id, {
-      id, text: id, gloss: '词义' + (i + 1), meanings: [], groupId: id, source: 'manual', addedAt: i,
-    }]))
-    const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
-    const customSets = { test: { id: 'test', name: '自选范围', wordIds: ids.slice(0, 2), notes: '', createdAt: 4 } }
-    const synonymSets = { s: { id: 's', name: '近义范围', wordIds: ids, notes: '', createdAt: 3 } }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, customSets, synonymSets, stats: {} }))
-  }, spellings)
+  const words = Object.fromEntries(spellings.map((id, i) => [id, {
+    id, text: id, gloss: '词义' + (i + 1), meanings: [], groupId: id, source: 'manual', addedAt: i,
+  }]))
+  const groups = Object.fromEntries(spellings.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
+  const customSets = { test: { id: 'test', name: '自选范围', wordIds: spellings.slice(0, 2), notes: '', createdAt: 4 } }
+  const synonymSets = { s: { id: 's', name: '近义范围', wordIds: spellings, notes: '', createdAt: 3 } }
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, customSets, synonymSets, stats: {} })
   const button = name => page.getByRole('button', { name, exact: true })
   const quiz = button('综合抽查')
   const scope = page.locator('#quiz-scope')
@@ -156,11 +153,8 @@ await withBrowser(async (page, origin) => {
     words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '能够', source: 'manual', meanings: [], addedAt: 1 } },
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
   }
-  await page.addInitScript(state => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
-  }, fixture)
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, fixture)
   const button = name => page.getByRole('button', { name, exact: true })
   const quiz = button('综合抽查')
   await quiz.click()
@@ -248,11 +242,8 @@ await withBrowser(async (page, origin) => {
       apple: { id: 'apple', wordIds: ['apple'], manual: false, createdAt: 1 },
     },
   }
-  await page.addInitScript(state => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
-  }, fixture)
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, fixture)
   const button = name => page.getByRole('button', { name, exact: true })
   const quiz = button('综合抽查')
   const scope = page.locator('#quiz-scope')
@@ -311,18 +302,17 @@ console.log('A removed scope cannot expand the next draw. A replacement resets a
 
 await withBrowser(async (page, origin) => {
   await page.clock.install({ time: new Date('2025-01-31T23:58:40+08:00') })
+  const day = Date.parse('2025-01-31T00:00:00+08:00')
+  const words = { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } }
+  const groups = { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }
+  const stats = { a: { correct: 1, wrong: 0, level: 1, lastSeen: day, dueAt: day + 1439 * 60_000 } }
+  const history = { '2025-01-31': { added: 1, reviewed: 2 }, '2025-02-01': { added: 3, reviewed: 4 } }
   await page.addInitScript(() => {
-    const day = Date.parse('2025-01-31T00:00:00+08:00')
-    const words = { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } }
-    const groups = { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }
-    const stats = { a: { correct: 1, wrong: 0, level: 1, lastSeen: day, dueAt: day + 1439 * 60_000 } }
-    const activity = { '2025-01-31': { added: 1, reviewed: 2 }, '2025-02-01': { added: 3, reviewed: 4 } }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats, activity }))
     localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({ wotd: { word: 'january' } }))
     localStorage.setItem('lexicon-daily-2025-02-01', JSON.stringify({ wotd: { word: 'february' } }))
   })
   page.setDefaultTimeout(5000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, stats, activity: history })
   const metric = name => page.getByText(name, { exact: true }).locator('..').locator('dd')
   const activity = page.locator('.activity [role=img]')
   const forecast = page.locator('.review-charts .recharts-xAxis')
@@ -369,14 +359,11 @@ await withBrowser(async (page, origin) => {
 await withBrowser(async (page, origin) => {
   // Two distinct user requests can have the same timestamp.
   await page.clock.setFixedTime(new Date('2025-03-10T13:00:00Z'))
-  await page.addInitScript(() => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({
-      words: { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
-      groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
-    }))
-  })
   page.setDefaultTimeout(3500)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, {
+    words: { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
+    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+  })
   const button = name => page.getByRole('button', { name, exact: true })
   for (let i = 0; i < 2; i++) {
     await button('开始复习').click()
@@ -395,18 +382,14 @@ console.log('A repeated review starts at the same clock time and ordinary quiz n
 await withBrowser(async (page, origin) => {
   await page.clock.setFixedTime(new Date('2025-03-10T05:00:00Z'))
   page.setDefaultTimeout(5000)
-  await page.goto(origin)
   for (const [added, reviewed, expected] of [
     [0, 0, ['录入0 词']],
     [0, 9, ['复习9 次']],
     [112, 0, ['录入112 词']],
     [2101, 34, ['录入2101 词', '复习34 次']],
   ]) {
-    await page.evaluate(([added, reviewed]) => {
-      const activity = { '2025-03-10': { added, reviewed } }
-      localStorage.setItem('lexicon-state-v1', JSON.stringify({ words: {}, groups: {}, stats: {}, activity }))
-    }, [added, reviewed])
-    await page.reload()
+    const activity = { '2025-03-10': { added, reviewed } }
+    await openSeededLibrary(page, origin, { words: {}, groups: {}, stats: {}, activity })
     const chart = page.locator('.activity')
     const today = chart.locator('.recharts-xAxis').getByText('今天', { exact: true })
     await today.scrollIntoViewIfNeeded()

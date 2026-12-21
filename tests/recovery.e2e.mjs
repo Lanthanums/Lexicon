@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { frontNotice, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
-import { installPendingBackup, withBrowser } from './browserFixture.mjs'
+import { installPendingBackup, openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function downloadJson(page, button, expectedName) {
   const downloading = page.waitForEvent('download')
@@ -109,8 +109,7 @@ async function startDefinitionRetry(page, origin) {
     groups: { g: { id: 'g', wordIds: ['bank'], manual: false, createdAt: 1 } },
     stats: {},
   }
-  await page.addInitScript(state => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+  await page.addInitScript(() => {
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
       const raw = new URL(String(input), location.href)
@@ -129,9 +128,9 @@ async function startDefinitionRetry(page, origin) {
       if (url.hostname === 'en.wiktionary.org') return Promise.resolve(new Response(null, { status: 404 }))
       return native(input, init)
     }
-  }, fixture)
+  })
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, fixture)
   const button = name => page.getByRole('button', { name, exact: true })
   await button('录入与管理词汇').click()
   await button('重试 bank 的释义').click()
@@ -231,11 +230,7 @@ for (const invalidReply of [false, true]) await withBrowser(async (page, origin)
     },
     learning: { enabled: true, addCount: 49, traces: [] },
   }
-  await page.addInitScript(state => {
-    if (!sessionStorage.getItem('seeded')) {
-      localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
-      sessionStorage.setItem('seeded', '1')
-    }
+  await page.addInitScript(() => {
     const local = window.fetch.bind(window)
     window.fetch = (input, init) => String(input).includes('example.invalid')
       ? Promise.resolve(Response.json({ translation: '模拟词义' }))
@@ -255,9 +250,9 @@ for (const invalidReply of [false, true]) await withBrowser(async (page, origin)
         super.terminate()
       }
     }
-  }, fixture)
+  })
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, fixture)
   const button = name => page.getByRole('button', { name, exact: true })
   await button('录入与管理词汇').click()
   const input = page.getByRole('textbox', { name: '录入英文单词' })
@@ -352,8 +347,7 @@ await withBrowser(async (page, origin) => {
       }],
     },
   })
-  await page.addInitScript(state => localStorage.setItem('lexicon-state-v1', JSON.stringify(state)), snapshot(0.75))
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, snapshot(0.75))
   const notice = page.locator('.learning-notice')
   await notice.filter({ hasText: '0.75' }).waitFor()
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()
@@ -404,12 +398,9 @@ await withBrowser(async (page, origin) => {
     words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '原词库', source: 'manual', meanings: [], addedAt: 1 } },
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
   }
-  await page.addInitScript(initial => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(initial))
-  }, source)
   const beginImport = await installPendingBackup(page)
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, source)
   const button = name => page.getByRole('button', { name, exact: true })
   source.words.a.gloss = '另一份备份'
   const release = await beginImport(source)
@@ -456,8 +447,7 @@ await withBrowser(async (page, origin) => {
       dictProviders: [{ id: 'local-test', label: '测试', enabled: true, endpoint: 'https://example.invalid/{word}' }],
     },
   }
-  await page.addInitScript(state => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
+  await page.addInitScript(() => {
     window.attempts = 0
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
@@ -476,9 +466,9 @@ await withBrowser(async (page, origin) => {
       }
       return native(input, init)
     }
-  }, fixture)
+  })
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, fixture)
   const button = name => page.getByRole('button', { name, exact: true })
   const input = page.getByRole('textbox', { name: '录入英文单词' })
   await button('录入与管理词汇').click()
@@ -605,16 +595,13 @@ console.log('Only the latest daily shuffle can replace the displayed word or cac
 
 await withBrowser(async (page, origin) => {
   await page.clock.setFixedTime(new Date('2025-01-21T12:00:00+08:00'))
-  await page.addInitScript(() => {
-    const ids = ['first', 'second']
-    const words = Object.fromEntries(ids.map((id, index) => [id, {
-      id, text: 'bank', gloss: index ? '河岸' : '银行', groupId: id, meanings: [], source: 'manual', addedAt: index,
-    }]))
-    const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
-  })
+  const ids = ['first', 'second']
+  const words = Object.fromEntries(ids.map((id, index) => [id, {
+    id, text: 'bank', gloss: index ? '河岸' : '银行', groupId: id, meanings: [], source: 'manual', addedAt: index,
+  }]))
+  const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, stats: {} })
   await page.locator('.daily').getByText('河岸', { exact: true }).waitFor()
   await page.getByRole('button', { name: '在词库中查看' }).click()
   const highlighted = page.locator('[data-management-word][data-located]')
@@ -624,23 +611,22 @@ await withBrowser(async (page, origin) => {
 console.log('A daily word from a legacy library locates the displayed record when spellings coincide.')
 
 for (const exact of [false, true]) await withBrowser(async (page, origin) => {
-  await page.addInitScript(hasExact => {
-    const words = {}, groups = {}
-    const spellings = hasExact ? ['ＣＡＮ’Ｔ', "can't"] : ['ＣＡＮ’Ｔ']
-    for (const [index, text] of spellings.entries()) {
-      const id = 'word' + index
-      words[id] = { id, text, meanings: [], source: 'manual', addedAt: index, gloss: '旧释义', groupId: id }
-      groups[id] = { id, manual: false, wordIds: [id], createdAt: index }
-    }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
+  const words = {}, groups = {}
+  const spellings = exact ? ['ＣＡＮ’Ｔ', "can't"] : ['ＣＡＮ’Ｔ']
+  for (const [index, text] of spellings.entries()) {
+    const id = 'word' + index
+    words[id] = { id, text, meanings: [], source: 'manual', addedAt: index, gloss: '旧释义', groupId: id }
+    groups[id] = { id, manual: false, wordIds: [id], createdAt: index }
+  }
+  await page.addInitScript(() => {
     const key = 'lexicon-daily-' + new Date().toLocaleDateString('sv-SE')
     localStorage.setItem(key, JSON.stringify({
       wotd: { word: "can't", definition: 'cannot' },
       data: { text: "can't", gloss: '不能', meanings: [] },
     }))
-  }, exact)
+  })
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, stats: {} })
   const daily = page.locator('.daily')
   await daily.getByText('cannot', { exact: true }).waitFor()
   assert.equal(await daily.getByRole('button', { name: '加入词库' }).count(), 0)
@@ -651,11 +637,8 @@ for (const exact of [false, true]) await withBrowser(async (page, origin) => {
 console.log('An external daily entry prefers exact spelling and locates legacy variants before offering an add.')
 
 await withBrowser(async (page, origin) => {
+  const provider = { id: 'custom-daily', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
   await page.addInitScript(() => {
-    const provider = { id: 'custom-daily', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({
-      words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] },
-    }))
     const key = 'lexicon-daily-' + new Date().toLocaleDateString('sv-SE')
     localStorage.setItem(key, JSON.stringify({
       wotd: { word: 'stout', definition: 'strong' },
@@ -671,7 +654,7 @@ await withBrowser(async (page, origin) => {
     }
   })
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] } })
   const daily = page.locator('.daily')
   await daily.getByText('strong', { exact: true }).waitFor()
   const add = daily.getByRole('button', { name: '加入词库' })
@@ -706,11 +689,8 @@ await withBrowser(async (page, origin) => {
 console.log('A daily gloss that only repeats the word requires confirmation of a manual definition.')
 
 for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
+  const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
   await page.addInitScript(step => {
-    const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({
-      words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] },
-    }))
     const native = window.fetch.bind(window)
     window.lookups = 0
     window.fetch = (input, init) => {
@@ -732,7 +712,7 @@ for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin
     }
   }, stage)
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words: {}, groups: {}, stats: {}, settings: { dictProviders: [provider] } })
   await page.waitForFunction(() => window.finish)
   const button = name => page.getByRole('button', { name, exact: true })
   await button('设置与备份').click()
@@ -754,10 +734,6 @@ console.log('Removing a provider stops both deferred and in-flight daily diction
 
 await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({
-      words: { a: { id: 'a', text: 'adapt', gloss: '适应', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
-      groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
-    }))
     window.workers = { opened: 0, closed: 0, mode: 'decode' }
     window.Worker = class {
       constructor() {
@@ -777,7 +753,10 @@ await withBrowser(async (page, origin) => {
     }
   })
   page.setDefaultTimeout(5000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, {
+    words: { a: { id: 'a', text: 'adapt', gloss: '适应', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
+    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+  })
   const settings = page.getByRole('button', { name: '设置与备份', exact: true })
   await settings.waitFor()
   // A failed snapshot worker must have restored the real fixture via the local decoder.
@@ -808,16 +787,6 @@ console.log('Cancelled and failed workers release resources. Only a complete par
 await withBrowser(async (page, origin) => {
   await page.clock.install({ time: new Date('2025-01-31T12:00:00+08:00') })
   await page.addInitScript(() => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({
-      words: { a: { id: 'a', text: 'able', gloss: '能够', groupId: 'g', source: 'manual', addedAt: 1,
-        meanings: [
-          { pos: 'adj.', zh: '能，够。', en: 'able' },
-          { pos: 'other', zh: '能 够', en: 'also able' },
-          { pos: 'adj.', zh: '有才能的', en: 'skilful' },
-          { pos: '', en: 'competent' },
-        ] } },
-      groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
-    }))
     localStorage.setItem('lexicon-daily-2025-01-31', JSON.stringify({
       wotd: { word: 'january', definition: 'first month', partOfSpeech: 'noun', example: 'In January.' },
       data: { text: 'january', gloss: '一月', meanings: [
@@ -839,7 +808,16 @@ await withBrowser(async (page, origin) => {
     }
   })
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, {
+    words: { a: { id: 'a', text: 'able', gloss: '能够', groupId: 'g', source: 'manual', addedAt: 1,
+      meanings: [
+        { pos: 'adj.', zh: '能，够。', en: 'able' },
+        { pos: 'other', zh: '能 够', en: 'also able' },
+        { pos: 'adj.', zh: '有才能的', en: 'skilful' },
+        { pos: '', en: 'competent' },
+      ] } },
+    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+  })
   const advance = async date => {
     await page.clock.setSystemTime(new Date(date + 'T12:00:00+08:00'))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -862,8 +840,7 @@ await withBrowser(async (page, origin) => {
 console.log('A delayed daily request shows the current local fallback and never replaces a later day.')
 
 async function openAfterReadFailure(page, origin, mirror) {
-  await page.addInitScript(copy => {
-    if (copy !== undefined) localStorage.setItem('lexicon-state-v1', copy)
+  await page.addInitScript(() => {
     window.writes = []
     window.lexicon = {
       setTheme: async () => {},
@@ -871,9 +848,10 @@ async function openAfterReadFailure(page, origin, mirror) {
       saveSnapshot: async raw => { window.writes.push(JSON.parse(raw)) },
       hasBeforeImport: async () => false,
     }
-  }, mirror)
+  })
   page.setDefaultTimeout(5000)
-  await page.goto(origin)
+  if (mirror === undefined) await page.goto(origin)
+  else await openSeededLibrary(page, origin, mirror)
   const warning = mirror ? /未能读取桌面备份/ : '未能读取词库，请在设置中检查备份。'
   await page.getByText(warning, { exact: true }).waitFor()
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()

@@ -236,6 +236,19 @@ test('browser and desktop waitForFunction checks must evaluate synchronous condi
   }
 })
 
+test('browser scenarios cannot leave an automatic library overwrite on every reload', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const sample = [
+    "await page.addInitScript(() => localStorage.setItem('lexicon-state-v1', data))",
+    "page.addInitScript(function () { window.localStorage.setItem('lexicon-state-v1', raw) })",
+    "await page.addInitScript(() => localStorage.setItem('lexicon-daily-today', raw))",
+    'await openSeededLibrary(page, origin, data)',
+  ].join('\n')
+  const [report] = await lint.lintText(sample, { filePath: 'tests/quiz.e2e.mjs' })
+  const blocked = report.messages.filter(message => message.ruleId === 'no-restricted-syntax')
+  assert.deepEqual(blocked.map(message => message.line), [1, 2])
+})
+
 test('new features and adapters must go through the platform owners for effects', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   const attempts = [

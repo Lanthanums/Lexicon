@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { confirmTwice, frontNotice, checkComposition, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
-import { installPendingBackup, withBrowser } from './browserFixture.mjs'
+import { installPendingBackup, openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 await withBrowser(async (page, origin) => {
   page.setDefaultTimeout(5000)
@@ -40,24 +40,21 @@ async function removeFirstMeaning(page, dialog) {
 }
 
 async function openMemberEditor(page, origin, size = 3, { word, group } = {}) {
-  await page.addInitScript(({ size, word, group }) => {
-    const ids = ['adapt', 'adept', 'adopt']
-    while (ids.length < size) ids.push('term' + ids.length)
-    const words = Object.fromEntries([...ids, 'adage'].map((id, index) => [id, {
-      id, text: id, gloss: index > 3 && index % 2 ? '长释义'.repeat(40) : '例词',
-      meanings: [{ pos: 'v.', en: 'example' }], source: 'manual',
-      groupId: id === 'adage' ? 'other' : 'g', addedAt: 1,
-    }]))
-    const groups = {
-      g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 },
-      other: { id: 'other', wordIds: ['adage'], manual: false, createdAt: 1 },
-    }
-    Object.assign(words.adapt, word)
-    Object.assign(groups.g, group)
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, stats: {} }))
-  }, { size, word, group })
+  const ids = ['adapt', 'adept', 'adopt']
+  while (ids.length < size) ids.push('term' + ids.length)
+  const words = Object.fromEntries([...ids, 'adage'].map((id, index) => [id, {
+    id, text: id, gloss: index > 3 && index % 2 ? '长释义'.repeat(40) : '例词',
+    meanings: [{ pos: 'v.', en: 'example' }], source: 'manual',
+    groupId: id === 'adage' ? 'other' : 'g', addedAt: 1,
+  }]))
+  const groups = {
+    g: { id: 'g', wordIds: ids, manual: true, createdAt: 1 },
+    other: { id: 'other', wordIds: ['adage'], manual: false, createdAt: 1 },
+  }
+  Object.assign(words.adapt, word)
+  Object.assign(groups.g, group)
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, stats: {} })
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
   await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
   return page.getByRole('dialog')
@@ -434,16 +431,13 @@ await withBrowser(async (page, origin) => {
 console.log('Touch cancellation, touch release and keyboard ordering passed. A conflicting delete undo recovers the word independently without rejoining the open group draft.')
 
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => {
-    const word = {
-      id: 'bank', groupId: 'g', text: 'bank', gloss: '银行', source: 'manual', addedAt: 1,
-      meanings: [{ pos: 'n.', en: 'financial institution' }, { pos: 'n.', en: 'river bank' }],
-    }
-    const group = { id: 'g', wordIds: ['bank'], manual: true, createdAt: 1 }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words: { bank: word }, groups: { g: group }, stats: {} }))
-  })
+  const word = {
+    id: 'bank', groupId: 'g', text: 'bank', gloss: '银行', source: 'manual', addedAt: 1,
+    meanings: [{ pos: 'n.', en: 'financial institution' }, { pos: 'n.', en: 'river bank' }],
+  }
+  const group = { id: 'g', wordIds: ['bank'], manual: true, createdAt: 1 }
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words: { bank: word }, groups: { g: group }, stats: {} })
   await page.getByRole('button', { name: '录入与管理词汇' }).click()
   const edit = page.locator('[data-card-id=bank]').getByRole('button', { name: /^编辑 / })
   await edit.click()
@@ -593,12 +587,9 @@ async function verifyDragCancellation(duringBackup) {
         apple: { id: 'apple', wordIds: ['apple'], manual: false, createdAt: 1 },
       },
     }
-    await page.addInitScript(state => {
-      localStorage.setItem('lexicon-state-v1', JSON.stringify(state))
-    }, fixture)
     const beginImport = duringBackup ? await installPendingBackup(page) : null
     page.setDefaultTimeout(6000)
-    await page.goto(origin)
+    await openSeededLibrary(page, origin, fixture)
     const button = name => page.getByRole('button', { name, exact: true })
     const manage = button('录入与管理词汇')
     const release = beginImport && await beginImport(fixture)
@@ -647,11 +638,8 @@ await withBrowser(async (page, origin) => {
     }
     return { words, groups, stats: {} }
   }
-  await page.addInitScript(fixture => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(fixture))
-  }, library(61))
   page.setDefaultTimeout(5000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, library(61))
   const button = name => page.getByRole('button', { name, exact: true })
   const dialog = page.getByRole('dialog', { name: '搜索词库' })
   const results = dialog.locator('[data-search-result]')
@@ -700,20 +688,17 @@ await withBrowser(async (page, origin) => {
 console.log('A saved search uses a valid page as the matching set shrinks and grows.')
 
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => {
-    const words = {}, groups = {}
-    for (let i = 0; i < 63; i++) {
-      const id = 'w' + i
-      const groupId = i < 2 ? 'pair' : id
-      words[id] = { id, text: 'word' + i, gloss: '例词', meanings: [], groupId, source: 'manual', addedAt: i }
-      groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: i }
-      groups[groupId].wordIds.push(id)
-    }
-    const synonymSets = { pair: { id: 'pair', wordIds: ['w0', 'w1'], notes: '', name: '同义例词', createdAt: 0 } }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, synonymSets, stats: {} }))
-  })
+  const words = {}, groups = {}
+  for (let i = 0; i < 63; i++) {
+    const id = 'w' + i
+    const groupId = i < 2 ? 'pair' : id
+    words[id] = { id, text: 'word' + i, gloss: '例词', meanings: [], groupId, source: 'manual', addedAt: i }
+    groups[groupId] ??= { id: groupId, wordIds: [], manual: false, createdAt: i }
+    groups[groupId].wordIds.push(id)
+  }
+  const synonymSets = { pair: { id: 'pair', wordIds: ['w0', 'w1'], notes: '', name: '同义例词', createdAt: 0 } }
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, synonymSets, stats: {} })
   const button = name => page.getByRole('button', { name, exact: true })
   await button('录入与管理词汇').click()
   const filters = page.getByRole('group', { name: '筛选词库' })
@@ -773,20 +758,17 @@ await withBrowser(async (page, origin) => {
 })
 
 await withBrowser(async (page, origin) => {
-  await page.addInitScript(() => {
-    const words = {}, groups = {}, synonymSets = {}
-    for (let i = 0; i < 122; i++) {
-      const id = 'w' + i
-      words[id] = { id, text: 'word' + i, gloss: '词义' + i, meanings: [], groupId: id, source: 'manual', addedAt: i }
-      groups[id] = { id, wordIds: [id], manual: false, createdAt: i }
-      if (i > 1 && i % 2 === 1) {
-        synonymSets[id] = { id, wordIds: ['w' + (i - 1), id], notes: '', name: '词组' + i, createdAt: i }
-      }
+  const words = {}, groups = {}, synonymSets = {}
+  for (let i = 0; i < 122; i++) {
+    const id = 'w' + i
+    words[id] = { id, text: 'word' + i, gloss: '词义' + i, meanings: [], groupId: id, source: 'manual', addedAt: i }
+    groups[id] = { id, wordIds: [id], manual: false, createdAt: i }
+    if (i > 1 && i % 2 === 1) {
+      synonymSets[id] = { id, wordIds: ['w' + (i - 1), id], notes: '', name: '词组' + i, createdAt: i }
     }
-    localStorage.setItem('lexicon-state-v1', JSON.stringify({ words, groups, synonymSets, stats: {} }))
-  })
+  }
   page.setDefaultTimeout(6000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, { words, groups, synonymSets, stats: {} })
   const button = name => page.getByRole('button', { name, exact: true })
   const filters = page.getByRole('group', { name: '筛选词库' })
   const choose = name => filters.getByRole('button', { name, exact: true }).click()
@@ -824,11 +806,8 @@ await withBrowser(async (page, origin) => {
     words: { a: { id: 'a', text, gloss: '释义', groupId: 'g', source: 'manual', meanings: [], addedAt: 1 } },
     groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
   })
-  await page.addInitScript(fixture => {
-    localStorage.setItem('lexicon-state-v1', JSON.stringify(fixture))
-  }, library('previous'))
   page.setDefaultTimeout(5000)
-  await page.goto(origin)
+  await openSeededLibrary(page, origin, library('previous'))
   const button = name => page.getByRole('button', { name, exact: true })
   await button('录入与管理词汇').click()
   await button('搜索词库').click()

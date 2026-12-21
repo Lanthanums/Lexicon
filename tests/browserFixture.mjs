@@ -40,6 +40,18 @@ export async function withBrowser(run, { pageOptions, outDir = 'dist', firstRun 
   }
 }
 
+/** Inject one library before startup. Reloads must read the application's own saves. */
+export async function openSeededLibrary(page, url, library) {
+  const raw = typeof library === 'string' ? library : JSON.stringify(library)
+  const write = value => localStorage.setItem('lexicon-state-v1', value)
+  const seed = await page.addInitScript(write, raw)
+  try {
+    await page.goto(url)
+  } finally {
+    await seed.dispose()
+  }
+}
+
 /** Pause the desktop backup handshake so a test can interact before the replacement commits. */
 export async function installPendingBackup(page) {
   await page.addInitScript(() => {

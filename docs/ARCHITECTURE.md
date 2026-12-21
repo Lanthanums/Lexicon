@@ -129,7 +129,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 ### Startup and lifetime
 
 - Load the shell, session factory and snapshot in parallel.
-- Only [`platform/libraryWorkers.ts`](../src/platform/libraryWorkers.ts) can accept prevalidated tables through `isDecodedSnapshot` in `state.ts`. It checks the timestamp, table shapes, normalized settings and learning records without scanning word or group rows again. A completed unreadable result is explicit. Incomplete or invalid replies, failures and timeouts send both original inputs to the same local decoder.
+- Only [`platform/libraryWorkers.ts`](../src/platform/libraryWorkers.ts) can accept prevalidated tables through `isDecodedSnapshot` in `state.ts`. It checks both counters, the alternative when present, table shapes, normalized settings and learning records without scanning word or group rows again. A completed unreadable result is explicit. Incomplete or invalid replies, failures and timeouts send both original inputs to the same local decoder.
 - Startup hands the private decoded graph to `createLibrarySession({ owned: state }, …)` before mounting. Borrowed inputs such as practice data are copied.
 - The mounted root holds the session and its optional subscription. Only save metadata travels to the save watcher.
 - Keep long-lived handlers free of old snapshots. Test failed loads, reloads and release on replacement with [`node tests/loading.e2e.mjs`](../tests/loading.e2e.mjs).
@@ -163,8 +163,8 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 
 ### Automatic saves
 
-- Browser mirror `lexicon-state-v1` and desktop `backups/latest.json`. The newest valid `snapshotAt` wins and the mirror wins ties.
-- Autosave advances that value up to `Number.MAX_SAFE_INTEGER`. At the limit, the same tie rule applies.
+- Browser mirror `lexicon-state-v1` and desktop `backups/latest.json` share the same bytes. Compare positive `snapshotRevision` counters when both are present. A legacy copy uses `snapshotAt`, with a revisioned copy winning an equal timestamp. Equal revisions or tied legacy times with different decoded contents require explicit selection in the read-only preview. Preserve both originals first.
+- Autosave advances each counter from its own high-water mark up to `Number.MAX_SAFE_INTEGER`. Only the timestamp also observes the system clock. Both counters stay local to autosave. The import limit measures a UTF-8 save with the largest possible metadata.
 - Only an absent mirror and absent file mean a fresh profile. [`ReadOnlyLibrary`](../src/sections/ReadOnlyLibrary.tsx) runs before any session or subscription on failed reads or damaged copies. Access errors require a retry. After explicit confirmation, compare the originals again and verify their retained copies before releasing a writable bootstrap. The desktop retains disk bytes and mirror text in exclusive `backups/protected-*` files. Browser-only preservation verifies a separate local key and keeps earlier originals.
 - Exit retries unsaved versions.
 - Desktop writes coalesce per profile. Reloading waits for earlier saves of the main snapshot to settle before reading it. A failed final write can still leave a version unsaved.

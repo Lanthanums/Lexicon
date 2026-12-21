@@ -1,4 +1,3 @@
 {
-  "maxBytes": 33554432,
-  "snapshotTimestampReserveBytes": 64
+  "maxBytes": 33554432
 }

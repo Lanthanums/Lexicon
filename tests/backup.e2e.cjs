@@ -140,7 +140,8 @@ run(async () => {
   const latest = path.join(profile, 'backups', 'latest.json')
   const { state: newer, raw: mirror } = await waitForSnapshot(page, 'mirror', s => s.learning.enabled === !originalSetting)
   await waitForSnapshot(page, 'disk', (_, raw) => raw === mirror)
-  newer.snapshotAt += 1000
+  newer.snapshotAt -= 1000
+  newer.snapshotRevision++
   newer.words.old.gloss = '较新的磁盘副本'
   const protectedDisk = JSON.stringify(newer)
   await fs.writeFile(latest, protectedDisk, 'utf8')
@@ -166,7 +167,8 @@ run(async () => {
 
   // Reverse the fault. A newer browser copy must also survive an inaccessible first read.
   await waitForSnapshot(page, 'disk', (_, raw) => raw === disk)
-  local.snapshotAt += 1000
+  local.snapshotAt -= 1000
+  local.snapshotRevision++
   local.words.old.gloss = '较新的浏览器副本'
   const protectedMirror = JSON.stringify(local)
   await page.evaluate(raw => {
@@ -254,4 +256,41 @@ run(async () => {
   const preserved = (await fs.readdir(path.dirname(head))).find(name => name.startsWith('before-import-preserved-'))
   assert.equal(await fs.readFile(path.join(path.dirname(head), preserved), 'utf8'), currentHead)
   report.checks.push('An inconclusive interruption can be deferred and revisited without losing either copy')
+
+  const current = await readMirror(page, { flush: true })
+  const {raw: a} = await waitForSnapshot(page, 'disk', s => s.snapshotRevision === current.snapshotRevision)
+  assert.equal(await readRawMirror(page), a)
+  const same = structuredClone(current)
+  same.snapshotAt += 60000
+  same.words.old.gloss = '时间更晚但版本相同'
+  const b = JSON.stringify(same)
+  await fs.writeFile(latest, b)
+  await page.reload()
+  const button = name => page.getByRole('button', { name, exact:true })
+  await page.getByText(/两份词库的保存版本相同/).waitFor()
+  assert.equal(await button('保留原件并继续编辑').count(), 0)
+  await button('查看浏览器副本').click()
+  await page.getByRole('listitem').getByText(current.words.old.gloss, {exact:true}).waitFor()
+  await button('查看桌面副本').click()
+  await page.getByRole('listitem').getByText(same.words.old.gloss, {exact:true}).waitFor()
+  await button('保留原件并继续编辑').click()
+  await page.getByRole('alertdialog', {name:'使用桌面副本？'}).waitFor()
+  await button('取消').click()
+  assert.equal(await readRawMirror(page, {flush:true}), a)
+  assert.equal(await fs.readFile(latest, 'utf8'), b)
+  await button('保留原件并继续编辑').click()
+  await button('确认保留并继续').click()
+  await page.getByRole('navigation').waitFor()
+  const { state: result, raw: resolved } = await waitForSnapshot(page, 'disk', s => s.snapshotRevision > same.snapshotRevision)
+  assert.ok(result.snapshotAt > same.snapshotAt)
+  assert.equal(result.words.old.gloss, same.words.old.gloss)
+  assert.equal(await readRawMirror(page), resolved)
+  const originals = (await fs.readdir(backups)).filter(name => name.startsWith('protected-') && !saved.includes(name))
+  assert.equal(originals.length, 2)
+  for (const name of originals) assert.equal(await fs.readFile(path.join(backups, name), 'utf8'), name.endsWith('-desktop.json') ? b : a)
+  await closeDesktop()
+  ;({ page } = await launchDesktop())
+  await page.getByRole('navigation').waitFor()
+  await waitForSnapshot(page, 'disk', state => state.snapshotRevision > result.snapshotRevision && state.words.old.gloss === same.words.old.gloss)
+  report.checks.push('A time difference never settles a same-revision conflict. Both originals survive selection and restart')
 })

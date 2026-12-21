@@ -174,7 +174,7 @@ run(async () => {
   await page.locator('header').waitFor()
   assert.equal(await guide().count(), 0)
  })
- assert.deepEqual(reloaded,{...populated,snapshotAt:reloaded.snapshotAt})
+ assert.deepEqual(reloaded,{...populated,snapshotAt:reloaded.snapshotAt,snapshotRevision:populated.snapshotRevision+1})
  await page.locator('[data-guide=nav-manage]').click()
  const input=page.getByRole('textbox',{name:'录入英文单词'})
  await input.fill('draft')

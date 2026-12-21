@@ -35,8 +35,8 @@ export async function restoreSnapshot(mirror: string | null | undefined, disk: s
       )
       if (reply === 'unreadable') return undefined
       if (isDecodedSnapshot(reply)) {
-        const { state, snapshotAt, damaged } = reply
-        return damaged ? { state, snapshotAt, damaged } : { state, snapshotAt }
+        const { state, snapshotAt, snapshotRevision, damaged, alternative } = reply
+        return { state, snapshotAt, snapshotRevision, damaged, alternative }
       }
     } catch { /* A browser may block workers. Use the same decoder on the main thread. */ }
   }

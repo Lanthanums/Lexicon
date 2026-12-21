@@ -35,10 +35,12 @@ function fixture(mirror: string | null, disk: string | null = null) {
   return { data, storage, files, snapshots: createLibrarySnapshots(() => storage, () => files) }
 }
 
-test('snapshot selection prefers the newest valid copy and the browser on ties', async () => {
+test('legacy timestamp ties provide a browser preview while distinct contents remain protected', async () => {
   const mirror = rawAt(10, .6)
   assert.equal((await fixture(mirror, rawAt(11, .8)).snapshots.load()).state.settings.threshold, .8)
-  assert.equal((await fixture(mirror, rawAt(10, .8)).snapshots.load()).state.settings.threshold, .6)
+  const tie = await fixture(mirror, rawAt(10, .8)).snapshots.load()
+  assert.equal(tie.state.settings.threshold, .6)
+  assert.equal(tie.readIssue, 'conflict')
   assert.equal((await fixture(mirror, '{bad json').snapshots.load()).state.settings.threshold, .6)
   assert.equal((await fixture('{bad json', rawAt(5, .8)).snapshots.load()).snapshotAt, 5)
   for (const at of [undefined, 0, -1, 1.1, '10', Number.MAX_SAFE_INTEGER + 1]) {
@@ -65,14 +67,14 @@ test('a failed browser storage read can recover from disk', async () => {
   const loaded = await snapshots.load()
   assert.equal(loaded.snapshotAt, 20)
   assert.equal(loaded.readIssue, 'browser-unavailable')
-  assert.equal(await snapshots.save(emptyLibrary(), 21), 'saved')
+  assert.equal(await snapshots.save(emptyLibrary(), 21, 1), 'saved')
   assert.equal((await snapshots.load()).snapshotAt, 21)
 })
 
 test('a failed desktop snapshot write leaves a valid browser mirror for restart', async () => {
   const { storage, files, snapshots } = fixture(null)
   files.saveSnapshot = async () => { throw Error('disk unavailable') }
-  assert.equal(await snapshots.save(emptyLibrary(), 30), 'backup-failed')
+  assert.equal(await snapshots.save(emptyLibrary(), 30, 1), 'backup-failed')
   assert.equal(decodeLibrary(storage.getItem(key)!).snapshotAt, 30)
   assert.equal((await snapshots.load()).snapshotAt, 30)
 })
@@ -100,13 +102,15 @@ test('import recovery falls back to a disk backup when browser storage is full',
   assert.deepEqual(JSON.parse((await snapshots.loadBeforeImport()).disk!), { ...emptyLibrary(), schemaVersion: 1 })
 })
 
-test('desktop import measures UTF-8 bytes and reserves space for its timestamp', () => {
+test('desktop import measures UTF-8 bytes including both maximum counters', () => {
   const { snapshots } = fixture(null)
   const limit = SNAPSHOT_LIMIT_MIB * 1024 * 1024
   const state = emptyLibrary()
   state.settings.synonymApiKey = ''
-  const base = Buffer.byteLength(JSON.stringify({ ...state, schemaVersion: 1 }))
-  state.settings.synonymApiKey = '词'.repeat(Math.floor((limit - 64 - base) / 3))
+  const base = Buffer.byteLength(JSON.stringify({
+    ...state, schemaVersion: 1, snapshotAt: Number.MAX_SAFE_INTEGER, snapshotRevision: Number.MAX_SAFE_INTEGER,
+  }))
+  state.settings.synonymApiKey = '词'.repeat(Math.floor((limit - base) / 3))
   assert.equal(snapshots.importFits(state), true)
   state.settings.synonymApiKey += '词'
   assert.equal(snapshots.importFits(state), false)
@@ -149,6 +153,8 @@ test('incomplete decoder messages use the original copies without quarantining a
   const malformed = [
     undefined, null, [], {}, JSON.parse(disk), { state: {}, snapshotAt: 12 },
     { ...decoded, snapshotAt: NaN }, { ...decoded, snapshotAt: -1 },
+    { ...decoded, snapshotRevision: -1 }, { ...decoded, snapshotRevision: Number.MAX_SAFE_INTEGER + 1 },
+    { ...decoded, alternative: {} }, { ...decoded, alternative: decoded.state, damaged: 'mirror' },
     ...Object.keys(decoded.state).map(key => ({ ...decoded, state: { ...decoded.state, [key]: undefined } })),
     ...[{ settings: {} }, { learning: {} }, { relationArchive: {} }].map(patch =>
       ({ ...decoded, state: { ...decoded.state, ...patch } })),
@@ -231,12 +237,12 @@ test('a blocked browser recovery slot can still use a desktop copy but cannot co
   assert.deepEqual(await blocked.loadBeforeImport(), { mirror: undefined, disk: rawAt(10) })
 })
 
-test('disk, mirror, and both pre-import copies use the same schema, with timestamps only on autosaves', async () => {
+test('disk, mirror, and both pre-import copies use the same schema, with counters only on autosaves', async () => {
   const { snapshots, storage, files } = fixture(null)
   const library = emptyLibrary()
   const document = { ...library, schemaVersion: 1 }
-  await snapshots.save(library, 123)
-  assert.deepEqual(JSON.parse(storage.getItem(key)!), { ...document, snapshotAt: 123 })
+  await snapshots.save(library, 123, 25)
+  assert.deepEqual(JSON.parse(storage.getItem(key)!), { ...document, snapshotAt: 123, snapshotRevision: 25 })
   assert.equal(await files.loadSnapshot(), storage.getItem(key))
   assert.ok((await snapshots.prepareBeforeImport(library)).commit())
   assert.deepEqual(JSON.parse(storage.getItem(recoveryKey)!), document)
@@ -283,4 +289,50 @@ test('read-only recovery keeps historical raw mirrors and never unlocks without 
   await blocked.preserve()
   assert.equal(data.get(unreadableKey), 'previous-corrupt')
   assert.equal([...data].filter(([k, value]) => k.startsWith(unreadableKey) && value === 'new-corrupt').length, 1)
+})
+
+test('revision order survives backward clocks, legacy writers and equal-version conflicts', async () => {
+  const timed = (at: number, revision: number, threshold: number) =>
+    JSON.stringify({ ...JSON.parse(rawAt(at, threshold)), snapshotRevision: revision })
+  const newer = timed(10, 7, .83)
+  const older = timed(900, 6, .62)
+  for (const [left, right] of [[newer, older], [older, newer]]) {
+    const selected = await fixture(left, right).snapshots.load()
+    assert.equal(selected.state.settings.threshold, .83)
+    assert.equal(selected.snapshotAt, 900, 'keep the timestamp high-water mark for older clients')
+    assert.equal(selected.snapshotRevision, 7)
+    assert.equal(selected.readIssue, undefined)
+  }
+  const laterLegacy = await fixture(newer, rawAt(11, .71)).snapshots.load()
+  assert.equal(laterLegacy.state.settings.threshold, .71)
+  assert.equal(laterLegacy.snapshotRevision, 7)
+  assert.equal((await fixture(rawAt(10, .71), newer).snapshots.load()).state.settings.threshold, .83)
+  assert.equal((await fixture(timed(20, 7, .83), newer).snapshots.load()).readIssue, undefined)
+  assert.equal((await fixture(rawAt(20, .67), rawAt(20, .84)).snapshots.load()).readIssue, 'conflict')
+})
+
+test('same revision and different content never authorizes an automatic or implicit selection', async () => {
+  const doc = (at: number, threshold: number) =>
+    JSON.stringify({ ...JSON.parse(rawAt(at, threshold)), snapshotRevision: 9 })
+  for (const source of ['mirror', 'disk'] as const) {
+    const mirror = doc(1, .72)
+    const disk = doc(700, .81)
+    const { storage, files } = fixture(mirror, disk)
+    const kept: unknown[] = []
+    const snapshots = createLibrarySnapshots(() => storage, () => ({
+      ...files, preserveSnapshots: async (pair: unknown) => { kept.push(pair) },
+    }))
+    const choice = await snapshots.load()
+    assert.equal(choice.readIssue, 'conflict')
+    assert.ok(choice.readIssue && choice.preserve)
+    assert.equal(choice.state.settings.threshold, .72)
+    assert.equal(choice.alternative?.settings.threshold, .81)
+    await assert.rejects(choice.preserve())
+    assert.deepEqual(kept, [])
+    const ready = await choice.preserve(source)
+    assert.equal(ready.state.settings.threshold, source === 'disk' ? .81 : .72)
+    assert.equal(ready.snapshotAt, 700)
+    assert.equal(ready.snapshotRevision, 9)
+    assert.deepEqual(kept, [{ mirror, disk }])
+  }
 })

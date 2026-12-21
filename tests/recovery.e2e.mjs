@@ -101,6 +101,7 @@ await withBrowser(async (page, origin) => {
   const imported = await importAndWaitForMirror(page, 'archive.json', source, { includeServices:true })
   const backup = { ...imported }
   delete backup.snapshotAt
+  delete backup.snapshotRevision
   const json = await downloadJson(page, '导出备份', /^lexicon-private-\d{4}-\d{2}-\d{2}\.json$/, true)
   const portable = await downloadJson(page, '导出备份', /^lexicon-backup-\d{4}-\d{2}-\d{2}\.json$/)
   assert.deepEqual(JSON.parse(portable), {...backup, settings: { threshold:backup.settings.threshold }})
@@ -1032,6 +1033,7 @@ await withBrowser(async (page, origin) => {
   const after = await readMirror(page)
   assert.equal(after.learning.enabled, !before.learning.enabled)
   assert.ok(after.snapshotAt > before.snapshotAt)
+  assert.equal(after.snapshotRevision, before.snapshotRevision + 1)
   await checkMirrorUnchanged(page, after)
   await toggle.click()
   // Force one more save between the matched revision and its transfer back to the test.
@@ -1110,6 +1112,7 @@ await withBrowser(async (page, origin) => {
   const saved = await editAndWaitForMirror(page, () => toggle.click())
   assert.equal(saved.learning.enabled, false)
   assert.equal(saved.snapshotAt, mirror.snapshotAt)
+  assert.ok(saved.snapshotRevision > 0)
   await page.reload()
   await settings.click()
   assert.equal(await toggle.isChecked(), false)

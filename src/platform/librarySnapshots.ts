@@ -19,14 +19,16 @@ type SnapshotFiles = Pick<NonNullable<ReturnType<typeof getDesktopBridge>>,
 export interface LibraryBootstrap {
   state: LibraryState
   snapshotAt: number
+  snapshotRevision: number
   interruptedImport?: InterruptedImport
   readIssue?: never
 }
 
 export interface ProtectedLibrary extends Omit<LibraryBootstrap, 'readIssue' | 'state'> {
   state: LibrarySnapshot
-  readIssue: 'unreadable' | 'desktop-unavailable' | 'browser-unavailable' | 'desktop-invalid' | 'browser-invalid'
-  preserve?: () => Promise<LibraryBootstrap>
+  readIssue: 'unreadable' | 'desktop-unavailable' | 'browser-unavailable' | 'desktop-invalid' | 'browser-invalid' | 'conflict'
+  alternative?: LibrarySnapshot
+  preserve?: (choice?: 'mirror' | 'disk') => Promise<LibraryBootstrap>
   exportOriginal?: () => void
 }
 
@@ -36,7 +38,12 @@ function readIssue(mirror: string | null | undefined, disk: string | null | unde
   if (!chosen) return 'unreadable'
   if (disk === undefined) return 'desktop-unavailable'
   if (mirror === undefined) return 'browser-unavailable'
+  if (chosen.alternative) return 'conflict'
   if (chosen.damaged) return chosen.damaged === 'disk' ? 'desktop-invalid' : 'browser-invalid'
+}
+
+function serializeSnapshot(state: LibrarySnapshot, snapshotAt: number, snapshotRevision: number) {
+  return JSON.stringify({ ...libraryDocument(state), snapshotAt, snapshotRevision })
 }
 
 export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: () => SnapshotFiles | undefined) {
@@ -65,6 +72,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     const chosen = await restoreSnapshot(mirror, disk ?? null)
     const ready: LibraryBootstrap = {
       state: chosen?.state ?? emptyLibrary(), snapshotAt: chosen?.snapshotAt ?? 0,
+      snapshotRevision: chosen?.snapshotRevision ?? 0,
     }
     if (interruption) ready.interruptedImport = interruption
     const issue = readIssue(mirror, disk, chosen)
@@ -72,7 +80,9 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
 
     // No provider or save subscription exists until the originals have been
     // verified. A denied read requires a retry before we can promise a backup.
-    const preserve = mirror === undefined || disk === undefined ? undefined : async () => {
+    const alternative = chosen?.alternative
+    const preserve: ProtectedLibrary['preserve'] = mirror === undefined || disk === undefined ? undefined : async choice => {
+      if (alternative && choice !== 'disk' && choice !== 'mirror') throw new Error('请先选择词库')
       if (readBrowser(STORAGE_KEY) !== mirror) throw new Error('浏览器原件已改变')
       if (files) {
         if (!files.preserveSnapshots) throw new Error('桌面版本无法保留原件')
@@ -81,10 +91,10 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
         preserveBrowser(mirror)
       }
       if (readBrowser(STORAGE_KEY) !== mirror) throw new Error('浏览器原件已改变')
-      return ready
+      return choice === 'disk' && alternative ? { ...ready, state: alternative } : ready
     }
     const exportOriginal = mirror == null ? undefined : () => downloadJson(mirror, 'lexicon-private-original.json')
-    return { ...ready, readIssue: issue, preserve, exportOriginal }
+    return { ...ready, readIssue: issue, alternative, preserve, exportOriginal }
   }
 
   function preserveBrowser(mirror: string) {
@@ -96,8 +106,8 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
     if (readBrowser(key) !== mirror) throw new Error('原件校验失败')
   }
 
-  async function save(state: LibrarySnapshot, snapshotAt: number): Promise<'saved' | SaveFailure> {
-    const raw = JSON.stringify({ ...libraryDocument(state), snapshotAt })
+  async function save(state: LibrarySnapshot, snapshotAt: number, snapshotRevision: number): Promise<'saved' | SaveFailure> {
+    const raw = serializeSnapshot(state, snapshotAt, snapshotRevision)
     let mirrored = false
     try {
       storage().setItem(STORAGE_KEY, raw)
@@ -114,8 +124,8 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   }
 
   function importFits(state: LibrarySnapshot) {
-    // Leave space for the timestamp and its property name on disk.
-    return !desktop() || new Blob([JSON.stringify(libraryDocument(state))]).size <= snapshotLimits.maxBytes - snapshotLimits.snapshotTimestampReserveBytes
+    // Measure the largest possible metadata with the same serializer as autosave.
+    return !desktop() || new Blob([serializeSnapshot(state, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)]).size <= snapshotLimits.maxBytes
   }
 
   // Disk promotion may yield. Retain its rollback ticket and leave the browser
@@ -162,7 +172,7 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   return { load, save, importFits, prepareBeforeImport, hasBeforeImport, loadBeforeImport }
 }
 
-// User downloads are portable, human-readable JSON without the automatic save timestamp.
+// Downloads omit both autosave counters.
 export function downloadBackup(state: LibrarySnapshot, selection: 'portable' | 'private' | 'archive') {
   const archive = selection === 'archive'
   const data = archive ? state.relationArchive : libraryDocument(state, selection)
@@ -194,12 +204,13 @@ export const libraryRecovery = Object.freeze({ importFits, prepareBeforeImport, 
 
 /** One subscription per personal workspace, including both browser exit events. */
 export function watchLibrarySaves(
-  bootstrap: Pick<LibraryBootstrap, 'snapshotAt'>,
+  bootstrap: Pick<LibraryBootstrap, 'snapshotAt' | 'snapshotRevision'>,
   { getCurrentState: current }: { getCurrentState(): LibrarySnapshot },
   subscribe: (changed: () => void) => () => void,
   report: (failure: SaveFailure) => void,
 ) {
   let latestAt = bootstrap.snapshotAt
+  let revision = bootstrap.snapshotRevision
   let last: LibrarySnapshot | undefined
   let timer: number
   let stopped = false
@@ -208,9 +219,10 @@ export function watchLibrarySaves(
     const snapshot = current()
     if (last === snapshot) return
     last = snapshot
-    // The decoder treats unsafe integers as undated. At the limit preserve the existing tie rule.
+    // Keep old readers monotonic even if the system clock moves backwards.
     latestAt = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), latestAt + 1))
-    const result = await save(snapshot, latestAt)
+    revision = Math.min(Number.MAX_SAFE_INTEGER, revision + 1)
+    const result = await save(snapshot, latestAt, revision)
     if (stopped || last !== snapshot || result === 'saved') return
     // Retry at the next save opportunity. Repeated failures never schedule their own timer.
     last = undefined

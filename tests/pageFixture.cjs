@@ -77,15 +77,14 @@ async function editAndWaitForMirror(page, edit) {
   const baseline = await readMirror(page, { flush: true })
   assert.ok(baseline?.snapshotAt > 0, 'A mounted workspace must have a saved baseline')
   await edit()
-  // At the largest readable timestamp a content change is the only observable advance.
-  const { snapshotAt } = baseline
-  const atLimit = snapshotAt === Number.MAX_SAFE_INTEGER ? JSON.stringify(baseline) : undefined
-  const saved = await page.waitForFunction(({ key, snapshotAt, atLimit }) => {
+  const { snapshotRevision = 0 } = baseline
+  const atLimit = snapshotRevision === Number.MAX_SAFE_INTEGER ? JSON.stringify(baseline) : undefined
+  const saved = await page.waitForFunction(({ key, snapshotRevision, atLimit }) => {
     const next = JSON.parse(localStorage.getItem(key))
     if (!next) return false
-    if (atLimit) return next.snapshotAt === snapshotAt && JSON.stringify(next) !== atLimit && next
-    return next.snapshotAt > snapshotAt && next
-  }, { key: mirrorKey, snapshotAt, atLimit })
+    if (atLimit) return next.snapshotRevision === snapshotRevision && JSON.stringify(next) !== atLimit && next
+    return next.snapshotRevision > snapshotRevision && next
+  }, { key: mirrorKey, snapshotRevision, atLimit })
   // Read the exact publication that passed the check, even if a second save has already landed.
   try { return await saved.jsonValue() } finally { await saved.dispose() }
 }

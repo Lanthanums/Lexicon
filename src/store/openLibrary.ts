@@ -37,17 +37,17 @@ const feedback = {
 }
 
 // Assemble the session once, before the root mounts. Retain only the read
-// status and timestamp needed by the save subscription after startup.
+// status and counters needed by the save subscription after startup.
 export function openLibrary(input: LibraryBootstrap | { practice: LibraryState }) {
   if ('practice' in input) {
     return { session: createLibrarySession(input.practice, feedback), watch: undefined }
   }
   if (input.readIssue) throw new Error('请先保留原件')
-  const { state, snapshotAt, interruptedImport } = input
+  const { state, snapshotAt, snapshotRevision, interruptedImport } = input
   const session = createLibrarySession({ owned: state }, feedback, libraryRecovery)
   function watch() {
     if (interruptedImport) toast.info(interruptionWarnings[interruptedImport], { id: 'interrupted', duration: 15000 })
-    return watchLibrarySaves({ snapshotAt }, session.actions, session.subscribe, reportSaveFailure)
+    return watchLibrarySaves({ snapshotAt, snapshotRevision }, session.actions, session.subscribe, reportSaveFailure)
   }
   return { session, watch }
 }

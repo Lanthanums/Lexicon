@@ -193,7 +193,7 @@ export function normalizeState(value: unknown): LibraryState {
   return restoreValidatedRelations(copyLibrary(validateLibraryTables(value)))
 }
 
-function snapshotTime(value: unknown) {
+function snapshotNumber(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
 }
 
@@ -202,7 +202,7 @@ export function decodeLibrary(raw: string, importing?: {
   local: LibrarySnapshot['settings']
   includeServices?: boolean
 }) {
-  const data = JSON.parse(raw) as { snapshotAt?: unknown; settings?: unknown }
+  const data = JSON.parse(raw) as { snapshotAt?: unknown; snapshotRevision?: unknown; settings?: unknown }
   // JSON.parse already gave us exclusive ownership of the rows, including large definitions.
   const state = restoreValidatedRelations(validateLibraryTables(data))
   if (importing) {
@@ -213,18 +213,24 @@ export function decodeLibrary(raw: string, importing?: {
       state.settings = { ...local, threshold: state.settings.threshold }
     }
   }
-  return { state, snapshotAt: snapshotTime(data.snapshotAt) }
+  return { state, snapshotAt: snapshotNumber(data.snapshotAt), snapshotRevision: snapshotNumber(data.snapshotRevision) }
 }
 
 // Only for messages from our decoder. Its private tables are already validated.
 // A completed result must have the settings and learning fields filled in, even
 // when those fields were absent from a historical backup.
-type SnapshotSelection = ReturnType<typeof decodeLibrary> & { damaged?: 'mirror' | 'disk' }
+type DecodedSnapshot = ReturnType<typeof decodeLibrary>
+type SnapshotSelection = DecodedSnapshot & { damaged?: 'mirror' | 'disk'; alternative?: LibraryState }
 
 export function isDecodedSnapshot(value: unknown): value is SnapshotSelection {
-  if (!isRecord(value) || snapshotTime(value.snapshotAt) !== value.snapshotAt) return false
+  if (!isRecord(value) || snapshotNumber(value.snapshotAt) !== value.snapshotAt ||
+      snapshotNumber(value.snapshotRevision) !== value.snapshotRevision) return false
   if (value.damaged !== undefined && value.damaged !== 'mirror' && value.damaged !== 'disk') return false
-  const { state } = value
+  if (value.alternative !== undefined && (value.damaged || !decodedTables(value.alternative))) return false
+  return decodedTables(value.state)
+}
+
+function decodedTables(state: unknown) {
   if (!isRecord(state)) return false
   const { settings, learning, relationArchive } = state
   const defaults = emptyLibrary()
@@ -246,14 +252,34 @@ function tryDecode(raw: string | null | undefined) {
   try { return decodeLibrary(raw) } catch { return undefined }
 }
 
-// Prefer the first valid copy on ties. The storage adapter supplies its mirror first.
+function different(first: DecodedSnapshot, second: DecodedSnapshot) {
+  return first !== second && JSON.stringify(first.state) !== JSON.stringify(second.state)
+}
+
+// Only older clients rely on the clock. With two revisioned copies an equal
+// counter cannot be broken by time, even when the wall clocks disagree.
+function compareSnapshots(first: DecodedSnapshot, second: DecodedSnapshot) {
+  const revision = first.snapshotRevision - second.snapshotRevision
+  if (first.snapshotRevision && second.snapshotRevision) return revision
+  return first.snapshotAt - second.snapshotAt || revision
+}
+
 export function chooseSnapshot(first: string | null | undefined, second: string | null): SnapshotSelection | undefined {
   const primary = tryDecode(first)
   if (first === second) return primary
   const candidate = tryDecode(second)
   if (candidate && !primary && first != null) return { ...candidate, damaged: 'mirror' }
   if (primary && !candidate && second !== null) return { ...primary, damaged: 'disk' }
-  return candidate && (!primary || candidate.snapshotAt > primary.snapshotAt) ? candidate : primary
+  if (!primary || !candidate) return primary ?? candidate
+  const order = compareSnapshots(primary, candidate)
+  const selected: SnapshotSelection = {
+    state: order < 0 ? candidate.state : primary.state,
+    // The next write must advance both counters, including after a legacy write.
+    snapshotAt: Math.max(primary.snapshotAt, candidate.snapshotAt),
+    snapshotRevision: Math.max(primary.snapshotRevision, candidate.snapshotRevision),
+  }
+  if (order === 0 && different(primary, candidate)) selected.alternative = candidate.state
+  return selected
 }
 
 export interface RecoveryCopies {
@@ -266,7 +292,7 @@ export interface RecoveryCopies {
 export function decodeRecovery({ mirror, disk }: RecoveryCopies) {
   const first = tryDecode(mirror)
   const second = mirror === disk ? first : tryDecode(disk)
-  if (first && second && first !== second && JSON.stringify(first.state) !== JSON.stringify(second.state)) {
+  if (first && second && different(first, second)) {
     return { mirror: first.state, disk: second.state }
   }
   if (first || second) return first ?? second!

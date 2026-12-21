@@ -1,6 +1,6 @@
 import { SETTINGS, type SettingsSection } from './navigation'
 import { learningProgress } from '@/lib/learn'
-import { inspectClusters, matchesPreview, type ClusterPreview } from '@/lib/libraryEdits'
+import { matchesPreview, type ClusterSource } from '@/lib/libraryEdits'
 import Appearance from '@/sections/Appearance'
 import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/version'
 import SynonymSettings from '@/sections/SynonymSettings'
@@ -174,10 +174,12 @@ function LibrarySettings() {
 
   const hasWords = useMemo(() => Object.keys(state.words).length > 0, [state.words])
 
-  const [calculation, setCalculation] = useState<ClusterPreview | null>(null)
+  // A failed calculation retains only its inputs, so a stale failure cannot replace a newer preview.
+  type Calculation = ClusterSource | Awaited<ReturnType<typeof previewClusters>>
+  const [calculation, setCalculation] = useState<Calculation>(null)
   const current = matchesPreview(calculation, state, shown) ? calculation : null
-  const preview = useMemo(() => current && inspectClusters(current), [current])
-  const ready = preview && shown === t ? current : null
+  const preview = current && 'clusters' in current ? current : null
+  const ready = shown === t ? preview : null
 
   useEffect(() => {
     if (!hasWords) return
@@ -185,7 +187,7 @@ function LibrarySettings() {
     const input = { words: state.words, groups: state.groups, threshold: shown }
     const timer = window.setTimeout(() => {
       void previewClusters(input, controller.signal).then(
-        clusters => { if (!controller.signal.aborted) setCalculation({ ...input, clusters }) },
+        preview => { if (!controller.signal.aborted) setCalculation(preview ?? input) },
         () => { if (!controller.signal.aborted) setCalculation(input) },
       )
     }, 150)

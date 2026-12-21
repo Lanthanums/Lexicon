@@ -141,7 +141,7 @@ test('preview guards use the worker inputs, preserve curated metadata and allow 
   })
   const current = { ...before, stats: { a: { level: 1, correct: 1, wrong: 0 } } }
   assert.equal(matchesPreview(preview, current), true)
-  assert.deepEqual(inspectClusters(preview), { multi: 1, grouped: 2 })
+  assert.deepEqual(inspectClusters(preview, preview.clusters), { ...preview, multi: 1, grouped: 2 })
   assert.equal(matchesPreview(preview, current, threshold + .01), false)
   assert.throws(() => applyClusters(current, { ...preview, words: { ...words } }), /变化/)
   assert.throws(() => applyClusters(current, { ...preview, groups: { ...groups } }), /变化/)
@@ -157,12 +157,15 @@ test('reclustering rejects partial, duplicate or mixed memberships before repair
   const state = repairRelations(fixture())
   state.groups.g.notes = 'manual'
   const preview = { words: state.words, groups: state.groups, threshold: state.settings.threshold }
+  for (const malformed of [null, undefined, true, 'abc', {}, [null], [{ id: 'a' }], [[42]]]) {
+    assert.equal(inspectClusters(preview, malformed), null)
+  }
   for (const clusters of [
     [], [['a', 'b']], [['c'], ['b'], ['a']], [['a', 'b', 'c']],
     [['a', 'c'], ['b']], [['c', 'b'], ['a']], [['a', 'b'], ['c', 'c']],
     [['a', 'b'], ['c'], ['c']], [['a', 'b'], ['c'], ['ghost']], [['a', 'b'], ['c'], []],
   ]) {
-    assert.equal(inspectClusters({ ...preview, clusters }), null)
+    assert.equal(inspectClusters(preview, clusters), null)
     assert.throws(() => applyClusters(state, { ...preview, clusters }), /分组预览/, JSON.stringify(clusters))
   }
   assert.deepEqual(state.groups.g.wordIds, ['a', 'b'])

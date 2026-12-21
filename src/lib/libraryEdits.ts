@@ -170,18 +170,21 @@ export function replaceDefinition(state: Pick<LibraryState, 'words'>, original: 
   word.meanings = structuredClone(result.meanings)
 }
 
-export interface ClusterPreview {
+export interface ClusterSource {
   words: LibrarySnapshot['words']
   groups: LibrarySnapshot['groups']
   threshold: number
-  clusters?: string[][]
+}
+
+export interface ClusterPreview extends ClusterSource {
+  clusters: string[][]
 }
 
 function isLocked(group: LibrarySnapshot['groups'][string]) {
   return group.manual && group.wordIds.length > 1
 }
 
-export function reclusterRequest({ words, groups, threshold }: ClusterPreview): ReclusterRequest {
+export function reclusterRequest({ words, groups, threshold }: ClusterSource): ReclusterRequest {
   return {
     words: Object.values(words).map(({ id, text, phonetic }) => ({ id, text, phonetic })),
     threshold,
@@ -192,7 +195,7 @@ export function reclusterRequest({ words, groups, threshold }: ClusterPreview): 
 }
 
 export function matchesPreview(
-  preview: ClusterPreview | null,
+  preview: ClusterSource | null,
   state: LibrarySnapshot,
   threshold = state.settings.threshold,
 ) {
@@ -200,15 +203,17 @@ export function matchesPreview(
 }
 
 // A complete membership can retain its ID and notes even if the result lists it in a different order.
-function retainedGroup({ words, groups }: Pick<ClusterPreview, 'words' | 'groups'>, ids: string[]) {
+function retainedGroup({ words, groups }: Pick<ClusterSource, 'words' | 'groups'>, ids: string[]) {
   const group = groups[words[ids[0]].groupId]
   return group.wordIds.length === ids.length && ids.every(id => words[id].groupId === group.id)
     ? group : undefined
 }
 
 /** A worker must return a partition. Never let ordinary draft repair fill a gap in its result. */
-export function inspectClusters(preview: ClusterPreview) {
-  const { words, groups, clusters } = preview
+export function inspectClusters(
+  source: ClusterSource, clusters: unknown,
+): (ClusterPreview & { multi: number; grouped: number }) | null {
+  const { words, groups, threshold } = source
   if (!Array.isArray(clusters)) return null
   const remaining = new Set(Object.keys(words))
   let multi = 0
@@ -216,13 +221,13 @@ export function inspectClusters(preview: ClusterPreview) {
   for (const ids of clusters) {
     if (!Array.isArray(ids) || !ids.length) return null
     for (const id of ids) if (!remaining.delete(id)) return null
-    if (!retainedGroup(preview, ids) && ids.some(id => isLocked(groups[words[id].groupId]))) return null
+    if (!retainedGroup(source, ids) && ids.some(id => isLocked(groups[words[id].groupId]))) return null
     if (ids.length > 1) {
       multi++
       grouped += ids.length
     }
   }
-  return remaining.size ? null : { multi, grouped }
+  return remaining.size ? null : { words, groups, threshold, clusters, multi, grouped }
 }
 
 /** Check object identity before cloning. A review-only stats update is safe. */
@@ -231,7 +236,7 @@ export function applyClusters(current: LibrarySnapshot, preview: ClusterPreview)
   if (!clusters || !matchesPreview(preview, current)) {
     throw new Error('计算期间词库或阈值发生变化，请重新分组')
   }
-  if (!inspectClusters(preview)) throw new Error('分组预览无效，请重新计算')
+  if (!inspectClusters(preview, clusters)) throw new Error('分组预览无效，请重新计算')
   return editLibrary(current, (draft) => {
     const groups: Record<string, WordGroup> = {}
     for (const cluster of clusters) {

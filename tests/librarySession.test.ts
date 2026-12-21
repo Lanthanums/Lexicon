@@ -267,12 +267,17 @@ test('changing a preview after inspection cannot publish a partial regrouping', 
   const before = actions.getCurrentState()
   const { words, groups, settings } = before
   const clusters = [['a']]
+  assert.throws(() => {
+    // @ts-expect-error A request without the worker result is never a committable preview.
+    actions.recluster({ words, groups, threshold: settings.threshold })
+  }, /重新分组/)
   const preview = { words, groups, threshold: settings.threshold, clusters }
   const listener = mock.fn()
   subscribe(listener)
-  assert.deepEqual(inspectClusters(preview), { multi: 0, grouped: 0 })
+  const inspected = inspectClusters(preview, clusters)
+  assert.deepEqual(inspected, { ...preview, multi: 0, grouped: 0 })
   clusters.pop()
-  assert.throws(() => actions.recluster(preview), /分组预览/)
+  assert.throws(() => actions.recluster(inspected), /分组预览/)
   assert.equal(actions.getCurrentState(), before)
   assert.equal(listener.mock.callCount(), 0)
 })

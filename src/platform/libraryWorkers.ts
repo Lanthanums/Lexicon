@@ -1,26 +1,24 @@
 import { readThresholdSuggestion, type ThresholdRequest } from '../lib/learn'
-import { reclusterRequest, type ClusterPreview } from '../lib/libraryEdits'
+import { inspectClusters, reclusterRequest, type ClusterSource } from '../lib/libraryEdits'
 import { emptyLibrary } from '../lib/libraryDefaults'
 import { chooseSnapshot, snapshotTime, type decodeLibrary } from '../lib/state'
 import { isRecord } from '../types'
 
 /** One request per worker. A rejected post, a failed decode and cancellation all release it. */
-async function request<T>(open: () => Worker, input: unknown, signal?: AbortSignal): Promise<T> {
-  signal?.throwIfAborted()
+async function request(open: () => Worker, input: unknown, signal: AbortSignal): Promise<unknown> {
+  signal.throwIfAborted()
   const worker = open()
   let cancel: (() => void) | undefined
   try {
-    return await new Promise<T>((resolve, reject) => {
-      if (signal) {
-        cancel = () => reject(signal.reason)
-        signal.addEventListener('abort', cancel, { once: true })
-      }
+    return await new Promise<unknown>((resolve, reject) => {
+      cancel = () => reject(signal.reason)
+      signal.addEventListener('abort', cancel, { once: true })
       worker.onmessage = event => resolve(event.data)
       worker.onerror = worker.onmessageerror = reject
       worker.postMessage(input)
     })
   } finally {
-    if (cancel) signal?.removeEventListener('abort', cancel)
+    if (cancel) signal.removeEventListener('abort', cancel)
     worker.terminate()
   }
 }
@@ -45,7 +43,7 @@ function isDecodedSnapshot(value: unknown): value is ReturnType<typeof decodeLib
 export async function restoreSnapshot(mirror: string | null | undefined, disk: string | null) {
   if (typeof Worker !== 'undefined' && (mirror || disk)) {
     try {
-      const reply = await request<unknown>(
+      const reply = await request(
         () => new Worker(new URL('./snapshot.worker.ts', import.meta.url), { type: 'module' }),
         [mirror, mirror === disk ? null : disk] satisfies Parameters<typeof chooseSnapshot>,
         AbortSignal.timeout(STARTUP_DECODE_TIMEOUT_MS),
@@ -58,15 +56,16 @@ export async function restoreSnapshot(mirror: string | null | undefined, disk: s
 }
 
 export function learnThreshold(input: ThresholdRequest, signal: AbortSignal) {
-  return request<unknown>(
+  return request(
     () => new Worker(new URL('./threshold.worker.ts', import.meta.url), { type: 'module' }),
     input, signal,
   ).then(readThresholdSuggestion)
 }
 
-export function previewClusters(preview: ClusterPreview, signal: AbortSignal) {
-  return request<string[][]>(
+export async function previewClusters(source: ClusterSource, signal: AbortSignal) {
+  const clusters = await request(
     () => new Worker(new URL('./recluster.worker.ts', import.meta.url), { type: 'module' }),
-    reclusterRequest(preview), signal,
+    reclusterRequest(source), signal,
   )
+  return inspectClusters(source, clusters)
 }

@@ -561,7 +561,17 @@ await withBrowser(async (page, origin) => {
   }]))
   const groups = Object.fromEntries(ids.map(id => [id, { id, wordIds: [id], manual: false, createdAt: 1 }]))
   await button('设置与备份').click()
+  // Settings can prepare a regrouping preview. Only a visible home sorts the words for today's pick.
+  await page.evaluate(ids => {
+    const compare = String.prototype.localeCompare
+    window.dailyComparisons = 0
+    String.prototype.localeCompare = function (other, ...options) {
+      if (ids.includes(String(this)) && ids.includes(other)) window.dailyComparisons++
+      return compare.call(this, other, ...options)
+    }
+  }, ids)
   await importAndWaitForMirror(page, 'two.json', { words, groups, stats: {} })
+  assert.equal(await page.evaluate(() => window.dailyComparisons), 0)
   await button('今日学习').click()
   const heading = page.locator('.headword')
   const first = await heading.innerText()
@@ -647,6 +657,11 @@ await withBrowser(async (page, origin) => {
     const native = window.fetch.bind(window)
     window.fetch = (input, init) => {
       const url = new URL(String(input), location.href)
+      if (url.pathname === '/wordnet/s.json') {
+        return new Promise(resolve => {
+          window.finishShard = () => resolve(Response.json({ lookup: {}, senses: {} }))
+        })
+      }
       if (url.pathname === '/fwd' && url.searchParams.get('url') === 'https://example.invalid/stout') {
         return Promise.resolve(Response.json({ translation: '强壮的' }))
       }
@@ -660,6 +675,16 @@ await withBrowser(async (page, origin) => {
   const add = daily.getByRole('button', { name: '加入词库' })
   assert.equal(await add.count(), 0)
   await daily.getByRole('button', { name: '重新查义' }).click()
+  // Hiding the card releases its pending batch. Late local evidence cannot commit it.
+  await add.click()
+  await page.waitForFunction(() => window.finishShard)
+  await page.getByRole('button', { name: '设置与备份' }).click()
+  await page.evaluate(async () => {
+    window.finishShard()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  assert.deepEqual((await readMirror(page, { flush: true })).words, {})
+  await page.getByRole('button', { name: '今日学习', exact: true }).click()
   const saved = await editAndWaitForMirror(page, () => add.click())
   assert.deepEqual(Object.values(saved.words).map(word => [word.text, word.gloss]), [['stout', '强壮的']])
   await daily.getByRole('button', { name: '在词库中查看' }).waitFor()

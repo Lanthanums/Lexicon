@@ -99,7 +99,7 @@ async function openTrackedLibrary(page, origin, article) {
       const now = new Date()
       const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')
       localStorage.setItem('lexicon-daily-' + day, JSON.stringify({
-        wotd: { word: 'today', definition: '今天' },
+        wotd: { word: 'today', definition: '今天的释义'.repeat(160) },
         data: { text: 'today', gloss: '今天', meanings: [] },
       }))
     }
@@ -174,6 +174,9 @@ await withBrowser(async (page, origin) => {
   // Keep the same dictionary, daily article and library identity throughout these edits.
   await openTrackedLibrary(page, origin, true)
   const button = name => page.getByRole('button', { name, exact: true })
+  await button('展开全部').click()
+  const draft = page.getByRole('textbox', { name: '录入英文单词' })
+  await draft.fill('draft')
   // Leave the quiz mounted without starting a round or retaining questions.
   await button('综合抽查').click()
   await button('开始抽查').waitFor()
@@ -191,6 +194,9 @@ await withBrowser(async (page, origin) => {
   await button('瀑布流视图').click()
   await button('今日学习').click()
   await page.locator('.headword').filter({ hasText: 'today' }).waitFor()
+  assert.equal(await draft.inputValue(), 'draft')
+  await button('收起').click()
+  await button('展开全部').waitFor()
   await assertInitialLibraryReleased(page)
 })
 console.log('Mounted quiz setup, article measurement, drag and retry listeners release earlier edits in the same library.')

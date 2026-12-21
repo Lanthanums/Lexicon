@@ -6,7 +6,7 @@ import { createDailyWordSource } from '@/platform/dailyWord'
 type DailyChoice = DailyWordResult | { owner: AbortSignal; id?: string }
 type Selection = { day: string; intent: 'initial' | 'retry' | 'shuffle' }
 
-export function useDailyWord(day: string) {
+export function useDailyWord(day: string, active: boolean) {
   const { state: { words }, getCurrentState, librarySignal, lookupWord } = useLibrary()
   const localChoice = () => ({ owner: librarySignal, id: selectDailyWord(words, day)?.id })
   const [selection, setSelection] = useState<Selection>({ day, intent: 'initial' })
@@ -16,12 +16,13 @@ export function useDailyWord(day: string) {
     setChoice(localChoice())
   }
 
-  const article = 'wotd' in choice ? choice : undefined
+  // Keep requests and the selected ID across tabs. Only resolve the displayed word on return.
+  const article = active && 'wotd' in choice ? choice : undefined
   const libWord = useMemo(() => {
-    if ('wotd' in choice) return
+    if (!active || 'wotd' in choice) return
     const selected = choice.owner === librarySignal && choice.id && words[choice.id]
     return selected || selectDailyWord(words, selection.day)
-  }, [choice, words, librarySignal, selection.day])
+  }, [active, choice, words, librarySignal, selection.day])
   const word = article?.wotd.word.toLowerCase() ?? libWord?.text ?? ''
 
   // A library switch cancels unfinished work. Only a day change or user action initiates a new request.

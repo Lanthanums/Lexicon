@@ -56,8 +56,7 @@ function useHistoryReady() {
 
 type Daily = ReturnType<typeof useDailyWord>
 
-// Quiz answers publish new statistics while Today's article stays mounted.
-// Only the displayed definition can change these lines.
+// Expanding or measuring the card leaves the displayed definitions unchanged.
 const DailySenses = memo(function DailySenses({ libWord, article }: Pick<Daily, 'libWord' | 'article'>) {
   const { lead, pos, other } = dailyDefinitions(libWord, article)
   const example = article?.wotd.example
@@ -92,12 +91,10 @@ function observeClipping(node: HTMLElement, update: (clipped: boolean) => void) 
 function DailyCard({
   daily,
   words,
-  active,
   locate,
 }: {
   daily: Daily
   words: readonly WordSnapshot[]
-  active: boolean
   locate: (id: string) => void
 }) {
   const { libWord: local, article } = daily
@@ -105,10 +102,10 @@ function DailyCard({
   // Keep the local ID or exact legacy spelling. Only an Add candidate needs
   // the same normalized duplicate check as manual entry.
   const saved = useMemo(() => {
-    if (local) return local
+    if (!article) return local
     const exact = words.find((word) => word.text === daily.word)
     return exact ?? (data && findEntryWord(words, data.text))
-  }, [local, words, daily.word, data])
+  }, [article, local, words, daily.word, data])
   const phonetic = data?.phonetic ?? local?.phonetic
   const [expandedWord, expand] = useState('')
   const expanded = !!daily.word && expandedWord === daily.word
@@ -172,7 +169,6 @@ function DailyCard({
         (data ? (
           <UnifiedEntry
             onLocateWord={locate}
-            visible={active}
             definition={data}
             renderTrigger={(add, busy) => (
               <Button variant="outline" className="mt-6" onClick={add} disabled={busy}>
@@ -203,9 +199,9 @@ export default function Welcome({
   const locate = (id: string) => onLocateWord({ id, owner: librarySignal })
   const time = useLearningTime()
   const today = dayKey(new Date(time))
-  const daily = useDailyWord(today)
-  const words = useMemo(() => Object.values(state.words), [state.words])
+  const daily = useDailyWord(today, active)
   // Home stays mounted for drafts. Avoid scanning the library while the user is working on another tab.
+  const words = useMemo(() => active ? Object.values(state.words) : [], [active, state.words])
   const calendar = useMemo(
     () => (active ? studyMonth(today, state.activity, historyReady ? state.stats : undefined) : undefined),
     [active, historyReady, today, state.activity, state.stats],
@@ -217,7 +213,7 @@ export default function Welcome({
   const historyLoading = <HistoryPlaceholder />
   return (
     <div className="today-grid" data-empty={!daily.word || undefined}>
-      <DailyCard daily={daily} words={words} active={active} locate={locate} />
+      <DailyCard daily={daily} words={words} locate={locate} />
 
       {calendar && (
         <section aria-label="学习日历" className="calendar">

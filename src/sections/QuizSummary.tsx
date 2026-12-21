@@ -38,27 +38,36 @@ export default function QuizSummary({ results, retryCount, notice, onRetry, onCo
   return (
     <div className="space-y-6">
       <div className="py-6 text-center">
-        <p className="text-sm text-muted-foreground">本轮成绩</p>
-        <p className="font-word mt-2 text-5xl tracking-tight">
-          {correct}
-          <span className="text-2xl text-muted-foreground">/{answered}</span>
-        </p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          正确率 {percent}%{` · ${gradeNote(results)}`}
-        </p>
-        {skipped > 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            另有 {skipped} 题因词库内容变动跳过，不计分。
-          </p>
-        ) : null}
+        {answered === 0 ? (
+          <>
+            <h2 className="text-2xl font-semibold">本轮未计分</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              词库内容已变动，本轮 {skipped} 道题均已跳过，未影响学习记录。
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">本轮成绩</p>
+            <p className="font-word mt-2 text-5xl tracking-tight">
+              {correct}
+              <span className="text-2xl text-muted-foreground">/{answered}</span>
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              正确率 {percent}%{` · ${gradeNote(results)}`}
+            </p>
+            {skipped > 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                另有 {skipped} 题因词库内容变动跳过，不计分。
+              </p>
+            )}
+          </>
+        )}
         <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
-          <Button
-            className="pressable"
-            onClick={onRetry}
-            disabled={retryCount === 0}
-          >
-            错题重练（{retryCount}）
-          </Button>
+          {(answered > 0 || retryCount > 0) && (
+            <Button className="pressable" onClick={onRetry} disabled={retryCount === 0}>
+              错题重练（{retryCount}）
+            </Button>
+          )}
           <Button className="pressable" onClick={onContinue}>
             再来一轮
           </Button>
@@ -75,7 +84,7 @@ export default function QuizSummary({ results, retryCount, notice, onRetry, onCo
           </p>
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          再来一轮沿用当前模式、题量与范围；错题保留在「错题重练」中。
+          再来一轮沿用当前模式、题量与范围。{retryCount > 0 && '以前的错题仍可重练。'}
         </p>
       </div>
 

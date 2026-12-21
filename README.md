@@ -4,7 +4,7 @@
 
 [简体中文](README_zh.md) · [Downloads](https://github.com/Lanthanums/Lexicon/releases) · [Release guide](docs/RELEASE_NOTES.md)
 
-The current version is **v4.1** (`4.1.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
+The current version is **v5.0** (`5.0.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
 
 ## Your word space
 

@@ -8,12 +8,12 @@ const path = require('node:path'), fs = require('node:fs/promises'), assert = re
 
 const legacy = { words: { old: { id: 'old', text: 'accept', gloss: '接受', phonetic: '/əkˈsept/', meanings: [{ pos: 'v.', en: 'to receive willingly', zh: '接受' }], source: 'manual', groupId: 'g', addedAt: 1 } }, groups: { g: { id: 'g', wordIds: ['old'], manual: false, createdAt: 1 } }, stats: { old: { correct: 4, wrong: 2, level: 2 } } }
 
-async function resaveUnchangedWord(page) {
-  const button = name => page.getByRole('button', { name, exact: true })
-  await button('录入与管理词汇').click()
-  await button('编辑 accept').click()
-  await button('保存词条').click()
-  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+async function previewWithoutEdits(page) {
+  await page.getByRole('heading', { name:'词库已进入只读模式' }).waitFor()
+  assert.equal(await page.getByRole('navigation').count(), 0)
+  await page.getByRole('textbox', { name:'搜索只读词库' }).fill('accept')
+  await page.getByText('accept', {exact:true}).waitFor()
+  assert.equal(await page.getByRole('button', { name:'编辑 accept' }).count(), 0)
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
 }
 
@@ -154,15 +154,15 @@ run(async () => {
     }
   }, latest)
   await page.reload()
-  await page.getByText('未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。', { exact: true }).waitFor()
-  await resaveUnchangedWord(page)
+  await page.getByText(/未能读取桌面备份/).waitFor()
+  await previewWithoutEdits(page)
   assert.equal(await readRawMirror(page), mirror)
   assert.equal(await fs.readFile(latest, 'utf8'), protectedDisk)
   await closeDesktop()
   ;({ page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
   const { state: local, raw: disk } = await waitForSnapshot(page, 'mirror', s => s.words.old.gloss === '较新的磁盘副本')
-  report.checks.push('A locked desktop snapshot survives an unchanged edit and wins on restart')
+  report.checks.push('A locked desktop snapshot survives read-only inspection and wins on restart')
 
   // Reverse the fault. A newer browser copy must also survive an inaccessible first read.
   await waitForSnapshot(page, 'disk', (_, raw) => raw === disk)
@@ -184,15 +184,37 @@ run(async () => {
     }
   })
   await page.reload()
-  await page.getByText('未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。', { exact: true }).waitFor()
-  await resaveUnchangedWord(page)
+  await page.getByText(/未能读取浏览器副本/).waitFor()
+  await previewWithoutEdits(page)
   assert.equal(await readRawMirror(page), protectedMirror)
   assert.equal(await fs.readFile(latest, 'utf8'), disk)
   await closeDesktop()
   ;({ page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
   await waitForSnapshot(page, 'disk', state => state.words.old.gloss === '较新的浏览器副本')
-  report.checks.push('A blocked browser mirror survives an unchanged edit and wins on restart')
+  report.checks.push('A blocked browser mirror survives read-only inspection and wins on restart')
+
+
+  const {raw: complete} = await waitForSnapshot(page, 'disk', s => s.words.old.gloss === '较新的浏览器副本')
+  await waitForSnapshot(page, 'mirror', (_, raw) => raw === complete)
+  const damaged = Buffer.from([0, 255, 14, 10])
+  await fs.writeFile(latest, damaged)
+  await page.reload()
+  await page.getByText(/桌面备份未通过校验/).waitFor()
+  await previewWithoutEdits(page)
+  assert.deepEqual(await fs.readFile(latest), damaged)
+  await page.getByRole('button', {name:'保留原件并继续编辑'}).click()
+  await page.getByRole('button', {name:'确认保留并继续'}).click()
+  await page.getByRole('navigation').waitFor()
+  const { raw: rewritten } = await waitForSnapshot(page, 'disk', s => s.words.old.gloss === '较新的浏览器副本',
+    { damagedOriginal: damaged.toString('utf8') })
+  assert.equal(await readRawMirror(page), rewritten)
+  const backups = path.dirname(latest)
+  const saved = await fs.readdir(backups)
+  const stored = suffix => path.join(backups, saved.find(name => name.startsWith('protected-') && name.endsWith(suffix)))
+  assert.deepEqual(await fs.readFile(stored('-desktop.json')), damaged)
+  assert.equal(await fs.readFile(stored('-browser.json'), 'utf8'), complete)
+  report.checks.push('Explicit continuation verifies the exact browser text and binary disk originals before saving')
 
   // Exit after desktop promotion, before the renderer updates the recovery mirror.
   const marker = path.join(profile, 'backups', 'before-import-pending.json')

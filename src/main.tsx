@@ -7,6 +7,7 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { initializeAppearance } from '@/platform/preferences'
 
 import { startup } from '@/platform/startup'
+import type { LibraryBootstrap, ProtectedLibrary } from '@/platform/librarySnapshots'
 
 startup('modules')
 const disposeAppearance = initializeAppearance()
@@ -20,13 +21,20 @@ async function restoreLibrary() {
   return bootstrap
 }
 
+async function reviewOriginals(library: ProtectedLibrary) {
+  const { default: ReadOnlyLibrary } = await import('@/sections/ReadOnlyLibrary')
+  return new Promise<LibraryBootstrap>(resolve => {
+    root.render(<StrictMode><ReadOnlyLibrary library={library} onContinue={resolve} /></StrictMode>)
+  })
+}
+
 async function boot() {
   // Fetch the shell and session code while reading the profile. Do not wait
   // for animation frames, which Windows may withhold until the compositor is ready.
   const ready = Promise.all([import('./App'), import('@/store/openLibrary'), restoreLibrary()])
   startup('shell')
   const [{ default: App }, { openLibrary }, bootstrap] = await ready
-  const library = openLibrary(bootstrap)
+  const library = openLibrary(bootstrap.readIssue ? await reviewOriginals(bootstrap) : bootstrap)
   startup('app')
   return (
     <StrictMode>

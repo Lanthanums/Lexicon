@@ -52,7 +52,7 @@ test('failed recovery retains the unreadable mirror and distinguishes an empty p
   const recovery = await corrupt.snapshots.load()
   assert.equal(recovery.readIssue, 'unreadable')
   assert.equal(corrupt.data.get(key), 'bad mirror')
-  assert.equal(corrupt.data.get(unreadableKey), 'bad mirror')
+  assert.equal(corrupt.data.has(unreadableKey), false, 'reading does not change history')
 
   assert.equal((await fixture(null).snapshots.load()).readIssue, undefined)
   assert.equal((await fixture('', null).snapshots.load()).readIssue, 'unreadable')
@@ -214,6 +214,8 @@ test('an inaccessible copy never authorizes a startup overwrite, even when the o
     const boot = await snapshots.load()
     assert.equal(boot.readIssue, mirror && mirror !== 'invalid' ? 'desktop-unavailable' : 'unreadable')
     assert.equal(boot.snapshotAt, mirror && mirror !== 'invalid' ? 12 : 0)
+    assert.ok(boot.readIssue)
+    assert.equal(boot.preserve, undefined)
     assert.equal(data.get(key), mirror ?? undefined)
   }
   const { files } = fixture(null)
@@ -240,4 +242,45 @@ test('disk, mirror, and both pre-import copies use the same schema, with timesta
   assert.deepEqual(JSON.parse(storage.getItem(recoveryKey)!), document)
   assert.equal(await files.loadBeforeImport(), storage.getItem(recoveryKey))
   assert.deepEqual(decodeLibrary(storage.getItem(recoveryKey)!).state, library)
+})
+
+test('damaged inputs never enter a writable library without retaining both originals', async () => {
+  for (const [mirror, disk, issue] of [
+    ['{invalid', rawAt(1), 'browser-invalid'],
+    [rawAt(1), '{invalid', 'desktop-invalid'],
+    ['{invalid', '{invalid disk', 'unreadable'],
+  ]) {
+    const { storage, files } = fixture(mirror, disk)
+    const saved: unknown[] = []
+    const snapshots = createLibrarySnapshots(() => storage, () => ({
+      ...files, preserveSnapshots: async (pair: unknown) => { saved.push(pair) },
+    }))
+    const result = await snapshots.load()
+    assert.equal(result.readIssue, issue)
+    assert.ok(result.readIssue && result.preserve)
+    assert.deepEqual(saved, [])
+    const opened = await result.preserve()
+    assert.deepEqual(saved, [{ mirror, disk }])
+    assert.equal(opened.readIssue, undefined)
+    assert.equal(storage.getItem(key), mirror)
+    assert.equal(await files.loadSnapshot(), disk)
+    storage.setItem(key, 'changed after preview')
+    await assert.rejects(result.preserve())
+    assert.deepEqual(saved, [{ mirror, disk }])
+  }
+})
+
+test('read-only recovery keeps historical raw mirrors and never unlocks without verified storage', async () => {
+  const { data, storage } = fixture('new-corrupt')
+  data.set(unreadableKey, 'previous-corrupt')
+  const blocked = await createLibrarySnapshots(() => storage, () => undefined).load()
+  assert.ok(blocked.readIssue && blocked.preserve)
+  assert.equal(data.get(unreadableKey), 'previous-corrupt')
+  const set = storage.setItem
+  storage.setItem = () => {}
+  await assert.rejects(blocked.preserve())
+  storage.setItem = set
+  await blocked.preserve()
+  assert.equal(data.get(unreadableKey), 'previous-corrupt')
+  assert.equal([...data].filter(([k, value]) => k.startsWith(unreadableKey) && value === 'new-corrupt').length, 1)
 })

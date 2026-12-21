@@ -923,7 +923,10 @@ async function openAfterReadFailure(page, origin, mirror) {
     window.writes = []
     window.lexicon = {
       setTheme: async () => {},
-      loadSnapshot: async () => { throw Error('Synthetic read failure') },
+      loadSnapshot: async () => {
+        if (!sessionStorage.getItem('allow-read')) throw Error('Synthetic read failure')
+        return null
+      },
       saveSnapshot: async raw => { window.writes.push(JSON.parse(raw)) },
       hasBeforeImport: async () => false,
     }
@@ -931,26 +934,26 @@ async function openAfterReadFailure(page, origin, mirror) {
   page.setDefaultTimeout(5000)
   if (mirror === undefined) await page.goto(origin)
   else await openSeededLibrary(page, origin, mirror)
-  const warning = mirror ? /未能读取桌面备份/ : '未能读取词库，请在设置中检查备份。'
-  await page.getByText(warning, { exact: true }).waitFor()
-  await page.getByRole('button', { name: '设置与备份', exact: true }).click()
+  await page.getByRole('heading', { name:'词库已进入只读模式' }).waitFor()
+  assert.equal(await page.getByRole('navigation').count(), 0)
+  assert.equal(await page.getByRole('button', {name:/保留原件并/}).count(), 0)
 }
 
 await withBrowser(async (page, origin) => {
   await openAfterReadFailure(page, origin)
-  const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
-  await toggle.waitFor()
   assert.deepEqual(await page.evaluate(() => {
     window.dispatchEvent(new Event('pagehide'))
+    sessionStorage.setItem('allow-read', '1')
     return [localStorage.getItem('lexicon-state-v1'), window.writes.length]
   }), [null, 0])
-  // The write guard must not suppress a subsequent, explicit user edit.
+  await page.getByRole('button', { name:'重新读取' }).click()
+  await page.getByRole('button', { name:'设置与备份' }).click()
+  const toggle = page.getByRole('switch', { name:'自动分组建议开关' })
   const initial = await toggle.isChecked()
   await toggle.click()
-  await page.waitForFunction(() => window.writes.length > 0)
-  assert.deepEqual(await page.evaluate(() => window.writes.map(state => state.learning.enabled)), [!initial])
+  await page.waitForFunction(value => window.writes.at(-1)?.learning.enabled === value, !initial)
 })
-console.log('A failed desktop read does not write a fresh library until the user edits it.')
+console.log('A failed read offers no writable workspace. Retry after access returns allows normal saving.')
 
 await withBrowser(async (page, origin) => {
   const mirror = JSON.stringify({
@@ -959,42 +962,59 @@ await withBrowser(async (page, origin) => {
     settings: { synonymMode: 'verified', synonymApiKey: 'synthetic' }, snapshotAt: 10,
   })
   await openAfterReadFailure(page, origin, mirror)
-  const button = name => page.getByRole('button', { name, exact: true })
-  const flush = () => page.evaluate(raw => {
+  const search = page.getByRole('textbox', {name:'搜索只读词库'})
+  await search.fill('missing')
+  await page.getByText('没有匹配的词条').waitFor()
+  await search.fill('银')
+  await page.getByText('bank', {exact:true}).waitFor()
+  assert.equal(await page.getByRole('button', { name:'编辑 bank' }).count(), 0)
+  const exported = JSON.parse(await downloadJson(page, '导出普通备份', /^lexicon-backup-/))
+  assert.equal(exported.words.bank.gloss, '银行')
+  assert.equal(exported.settings.synonymApiKey, undefined)
+  await page.getByRole('button', {name:'另存浏览器原件'}).click()
+  await page.getByText(/明文密钥/).waitFor()
+  assert.equal(await downloadJson(page, '确认另存原件', /^lexicon-private-original/), mirror)
+  assert.deepEqual(await page.evaluate(raw => {
+    window.dispatchEvent(new Event('beforeunload'))
     window.dispatchEvent(new Event('pagehide'))
     return [window.writes.length, localStorage.getItem('lexicon-state-v1') === raw]
-  }, mirror)
-  await button('保存密钥').click()
-  await page.getByText('近义词 API 设置已保存', { exact: true }).waitFor()
-  assert.deepEqual(await flush(), [0, true])
-  await button('录入与管理词汇').click()
-  for (const revert of [false, true]) {
-    await button('编辑 bank').click()
-    if (revert) {
-      const gloss = page.getByLabel('编辑 bank 的中文释义', { exact: true })
-      await gloss.fill('河岸')
-      await gloss.fill('银行')
-    }
-    await button('保存词条').click()
-    await page.getByRole('dialog').waitFor({ state: 'hidden' })
-    assert.deepEqual(await flush(), [0, true])
-  }
-  await button('设置与备份').click()
-  await page.locator('#synonym-api-key').fill('synthetic-change')
-  await button('保存密钥').click()
-  assert.deepEqual(await flush(), [1, false])
+  }, mirror), [0, true])
 })
-console.log('Resaving unchanged settings and word drafts after a failed read preserves both copies until an actual change.')
+console.log('Read-only search, portable export, private raw export and both exit events preserve the failed-read copies.')
 
 await withBrowser(async (page, origin) => {
-  await openAfterReadFailure(page, origin)
-  const button = name => page.getByRole('button', { name, exact: true })
-  await button('清空全部数据').click()
-  await button('全部清空').click()
-  await page.waitForFunction(() => window.writes.length === 1)
-  assert.deepEqual(await page.evaluate(() => window.writes[0].words), {})
+  const broken = '{corrupt'
+  await openSeededLibrary(page, origin, broken)
+  const button = name => page.getByRole('button', { name, exact:true })
+  const confirm = async () => {
+    await button('保留原件并打开空词库').click()
+    await button('确认保留并继续').click()
+  }
+  await button('保留原件并打开空词库').click()
+  await button('取消').click()
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'lexicon-unreadable-original') {
+        Storage.prototype.setItem = set
+        throw Error('Synthetic quota failure')
+      }
+      return set.call(this, key, value)
+    }
+  })
+  await confirm()
+  await page.getByRole('alert').filter({hasText:/未能完整保存/}).waitFor()
+  assert.equal(await page.getByRole('navigation').count(), 0)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), broken)
+  await confirm()
+  await page.getByRole('navigation').waitFor()
+  const { state } = await waitForSnapshot(page, 'mirror', s => s.snapshotAt > 0, { damagedOriginal: broken })
+  assert.deepEqual(state.words, {})
+  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-unreadable-original')), broken)
+  await page.reload()
+  await page.getByRole('navigation').waitFor()
 })
-console.log('An explicit reset replaces even an empty unreadable fallback.')
+console.log('Cancellation and quota failure cannot unlock editing. Verified preservation permits an explicit new library.')
 
 await withBrowser(async (page, origin) => {
   const start = new Date('2025-04-25T09:00:00Z')

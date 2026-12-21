@@ -17,7 +17,9 @@ Arrows show calls or messages. For the exact import graph run `npm run check:arc
 ```mermaid
 flowchart TD
   boot["main.tsx and App"] --> load["platform/librarySnapshots"]
-  boot --> opener["store/openLibrary"]
+  boot -->|on failed read or validation| preview["ReadOnlyLibrary"]
+  preview -->|verify and retain originals| load
+  boot -->|writable input only| opener["store/openLibrary"]
   boot --> shell["Home and navigation"]
   boot --> provider["LibraryProvider"]
   shell --> screens["Welcome, Management, Quiz, Settings, GuidedTour"]
@@ -129,7 +131,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 - Load the shell, session factory and snapshot in parallel.
 - Only [`platform/libraryWorkers.ts`](../src/platform/libraryWorkers.ts) can accept prevalidated tables through `isDecodedSnapshot` in `state.ts`. It checks the timestamp, table shapes, normalized settings and learning records without scanning word or group rows again. A completed unreadable result is explicit. Incomplete or invalid replies, failures and timeouts send both original inputs to the same local decoder.
 - Startup hands the private decoded graph to `createLibrarySession({ owned: state }, …)` before mounting. Borrowed inputs such as practice data are copied.
-- The mounted root holds the session and its optional subscription. Only the timestamp and read status travel to the save watcher.
+- The mounted root holds the session and its optional subscription. Only save metadata travels to the save watcher.
 - Keep long-lived handlers free of old snapshots. Test failed loads, reloads and release on replacement with [`node tests/loading.e2e.mjs`](../tests/loading.e2e.mjs).
 
 ### Live library
@@ -163,7 +165,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 
 - Browser mirror `lexicon-state-v1` and desktop `backups/latest.json`. The newest valid `snapshotAt` wins and the mirror wins ties.
 - Autosave advances that value up to `Number.MAX_SAFE_INTEGER`. At the limit, the same tie rule applies.
-- A missing file is a fresh start only if there is no mirror. After a read failure, `watchLibrarySaves` protects both copies until the serialized contents change or the user explicitly replaces the library. Resubmitting identical preferences preserves the current snapshot. An unchanged editor draft may publish a copy but cannot unlock fallback writes.
+- Only an absent mirror and absent file mean a fresh profile. [`ReadOnlyLibrary`](../src/sections/ReadOnlyLibrary.tsx) runs before any session or subscription on failed reads or damaged copies. Access errors require a retry. After explicit confirmation, compare the originals again and verify their retained copies before releasing a writable bootstrap. The desktop retains disk bytes and mirror text in exclusive `backups/protected-*` files. Browser-only preservation verifies a separate local key and keeps earlier originals.
 - Exit retries unsaved versions.
 - Desktop writes coalesce per profile. Reloading waits for earlier saves of the main snapshot to settle before reading it. A failed final write can still leave a version unsaved.
 

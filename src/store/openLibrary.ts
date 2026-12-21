@@ -3,11 +3,6 @@ import { libraryRecovery, watchLibrarySaves, type LibraryBootstrap, type SaveFai
 import type { LibraryState } from '@/types'
 import { createLibrarySession } from './librarySession'
 
-const fallbackWarnings = {
-  'desktop-unavailable': '未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。',
-  'browser-unavailable': '未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。',
-}
-
 const interruptionWarnings = {
   kept: '上次导入曾中断，已保留新的导入前副本。',
   restored: '上次导入未完成，已恢复原来的导入前副本。',
@@ -47,14 +42,12 @@ export function openLibrary(input: LibraryBootstrap | { practice: LibraryState }
   if ('practice' in input) {
     return { session: createLibrarySession(input.practice, feedback), watch: undefined }
   }
-  const { state, snapshotAt, readIssue, interruptedImport } = input
+  if (input.readIssue) throw new Error('请先保留原件')
+  const { state, snapshotAt, interruptedImport } = input
   const session = createLibrarySession({ owned: state }, feedback, libraryRecovery)
   function watch() {
     if (interruptedImport) toast.info(interruptionWarnings[interruptedImport], { id: 'interrupted', duration: 15000 })
-    const notice = { id: 'load-error', duration: 15000 }
-    if (readIssue === 'unreadable') toast.error('未能读取词库，请在设置中检查备份。', notice)
-    else if (readIssue) toast.warning(fallbackWarnings[readIssue], notice)
-    return watchLibrarySaves({ snapshotAt, readIssue }, session.actions, session.subscribe, reportSaveFailure)
+    return watchLibrarySaves({ snapshotAt }, session.actions, session.subscribe, reportSaveFailure)
   }
   return { session, watch }
 }

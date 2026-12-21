@@ -93,6 +93,7 @@ test('the sandboxed bridge exposes the declared methods through registered, guar
   }))
   assert.deepEqual(exposed.get('finishBeforeImport'), { channel: 'snapshot:finish-before-import', arity: 1 })
   assert.deepEqual(exposed.get('resumeBeforeImport'), { channel: 'snapshot:resume-before-import', arity: 1 })
+  assert.deepEqual(exposed.get('preserveSnapshots'), { channel: 'snapshot:preserve', arity: 1 })
   assert.equal(exposed.size, signature.size)
   assert.equal(methods.properties.length, signature.size)
   for (const [method, [channel, arity]] of Object.entries(releaseMethods)) {

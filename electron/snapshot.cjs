@@ -1,4 +1,5 @@
 const path = require('node:path')
+const { randomUUID } = require('node:crypto')
 const { createRecovery } = require('./recovery.cjs')
 const { maxBytes: snapshotMaxBytes } = require('../shared/snapshot-limits.json')
 const fs = require('node:fs/promises')
@@ -114,8 +115,30 @@ function createSnapshotStore(profile) {
     return result
   }
 
+  // Only the host chooses filenames. Preserve disk bytes even if UTF-8 decoding was lossy.
+  async function preserveSnapshots({ mirror, disk }) {
+    await latestWrite
+    if (mirror !== null && (typeof mirror !== 'string' || Buffer.byteLength(mirror) > snapshotMaxBytes)) {
+      throw new Error('浏览器原件格式错误')
+    }
+    const original = await readOptional(latest)
+    if ((original?.toString('utf8') ?? null) !== disk) throw new Error('桌面原件已改变')
+    const base = path.join(directory, 'protected-' + Date.now() + '-' + randomUUID())
+    await fs.mkdir(directory, { recursive: true })
+    async function retain(name, bytes) {
+      const file = base + '-' + name + '.json'
+      await fs.writeFile(file, bytes, { flag: 'wx', flush: true })
+      if (!bytes.equals(await fs.readFile(file))) throw new Error('原件校验失败')
+    }
+    if (original) await retain('desktop', original)
+    if (mirror !== null && !original?.equals(Buffer.from(mirror))) await retain('browser', Buffer.from(mirror))
+    const checked = await readOptional(latest)
+    if (checked === null ? original !== null : !original?.equals(checked)) throw new Error('桌面原件已改变')
+  }
+
   return {
     ...recovery,
+    preserveSnapshots,
     save,
     settled: () => Promise.all([latestWrite, recovery.settled()]),
     // A renderer reload can overtake its own exit save, especially when the mirror is full.

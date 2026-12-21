@@ -25,7 +25,7 @@ async function request(open: () => Worker, input: unknown, signal: AbortSignal):
 // to local decoding, even if it never signals an error.
 const STARTUP_DECODE_TIMEOUT_MS = 30_000
 
-export async function restoreSnapshot(mirror: string | null | undefined, disk: string | null) {
+export async function restoreSnapshot(mirror: string | null | undefined, disk: string | null): Promise<ReturnType<typeof chooseSnapshot>> {
   if (typeof Worker !== 'undefined' && (mirror || disk)) {
     try {
       const reply = await request(
@@ -34,7 +34,10 @@ export async function restoreSnapshot(mirror: string | null | undefined, disk: s
         AbortSignal.timeout(STARTUP_DECODE_TIMEOUT_MS),
       )
       if (reply === 'unreadable') return undefined
-      if (isDecodedSnapshot(reply)) return { state: reply.state, snapshotAt: reply.snapshotAt }
+      if (isDecodedSnapshot(reply)) {
+        const { state, snapshotAt, damaged } = reply
+        return damaged ? { state, snapshotAt, damaged } : { state, snapshotAt }
+      }
     } catch { /* A browser may block workers. Use the same decoder on the main thread. */ }
   }
   return chooseSnapshot(mirror, disk)

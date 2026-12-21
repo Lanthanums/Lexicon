@@ -219,8 +219,11 @@ export function decodeLibrary(raw: string, importing?: {
 // Only for messages from our decoder. Its private tables are already validated.
 // A completed result must have the settings and learning fields filled in, even
 // when those fields were absent from a historical backup.
-export function isDecodedSnapshot(value: unknown): value is ReturnType<typeof decodeLibrary> {
+type SnapshotSelection = ReturnType<typeof decodeLibrary> & { damaged?: 'mirror' | 'disk' }
+
+export function isDecodedSnapshot(value: unknown): value is SnapshotSelection {
   if (!isRecord(value) || snapshotTime(value.snapshotAt) !== value.snapshotAt) return false
+  if (value.damaged !== undefined && value.damaged !== 'mirror' && value.damaged !== 'disk') return false
   const { state } = value
   if (!isRecord(state)) return false
   const { settings, learning, relationArchive } = state
@@ -244,10 +247,12 @@ function tryDecode(raw: string | null | undefined) {
 }
 
 // Prefer the first valid copy on ties. The storage adapter supplies its mirror first.
-export function chooseSnapshot(first: string | null | undefined, second: string | null) {
+export function chooseSnapshot(first: string | null | undefined, second: string | null): SnapshotSelection | undefined {
   const primary = tryDecode(first)
   if (first === second) return primary
   const candidate = tryDecode(second)
+  if (candidate && !primary && first != null) return { ...candidate, damaged: 'mirror' }
+  if (primary && !candidate && second !== null) return { ...primary, damaged: 'disk' }
   return candidate && (!primary || candidate.snapshotAt > primary.snapshotAt) ? candidate : primary
 }
 

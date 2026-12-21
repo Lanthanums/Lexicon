@@ -3,8 +3,8 @@
 | Directory or file | Purpose |
 | --- | --- |
 | `src/` | React application, shared controls, vocabulary state and learning rules. `sections/Management.tsx` and `ManagementEditor.tsx` provide the current management interface. |
-| `electron/` | Sandboxed desktop window, preload bridge, local snapshot persistence and dictionary transport. |
-| `shared/` | Data contracts consumed by both desktop and renderer code. |
+| `electron/` | Sandboxed desktop window, preload bridge, local snapshots and pre-import recovery. |
+| `shared/` | Shared JSON for desktop and renderer code. Node-only dictionary forwarding for Vite and Electron. |
 | `public/wordnet/` | Public offline lexical index, pinned-source manifest and original dataset licences. |
 | `assets/` | Desktop application icon. `public/favicon.ico` serves the browser build. |
 | `scripts/` | Architecture checker, icon and WordNet generators, pinned upstream hashes and production licence collector. |

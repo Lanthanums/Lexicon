@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('lexicon', {
     recoveryTicket = undefined
     return ipcRenderer.invoke('snapshot:finish-before-import', { ticket, keep })
   },
+  preserveSnapshots: originals => ipcRenderer.invoke('snapshot:preserve', originals),
   saveSnapshot: raw => ipcRenderer.invoke('snapshot:save', raw),
   hasBeforeImport: () => ipcRenderer.invoke('snapshot:has-before-import'),
   resumeBeforeImport: mirror => ipcRenderer.invoke('snapshot:resume-before-import', mirror),

@@ -96,14 +96,14 @@ async function checkMirrorUnchanged(page, expected) {
 }
 
 /** Startup, workers and IPC may publish intermediate versions. Test the state and bytes from one read. */
-async function waitForSnapshot(page, source, ready, { timeout = 30_000, expected = 'the expected revision' } = {}) {
+async function waitForSnapshot(page, source, ready, { timeout = 30_000, expected = 'the expected revision', damagedOriginal } = {}) {
   assert.ok(source === 'mirror' || source === 'disk', 'Unknown snapshot source: ' + source)
   const deadline = performance.now() + timeout
   do {
     const raw = source === 'disk'
       ? await page.evaluate(() => globalThis.lexicon.loadSnapshot())
       : await readRawMirror(page)
-    if (raw) {
+    if (raw && raw !== damagedOriginal) {
       const state = JSON.parse(raw)
       if (await ready(state, raw)) return { state, raw }
     }

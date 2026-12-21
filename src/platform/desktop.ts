@@ -8,6 +8,7 @@ interface DesktopWindow extends Window {
     saveBeforeImport(raw: string): Promise<void | false>
     resumeBeforeImport?(mirror?: string | null): Promise<InterruptedImport | 'inspect' | null>
     finishBeforeImport?(keep: boolean): Promise<void>
+    preserveSnapshots?(originals: { mirror: string | null; disk: string | null }): Promise<void>
     saveSnapshot(raw: string): Promise<void>
     hasBeforeImport(): Promise<boolean>
     loadBeforeImport(): Promise<string | null>

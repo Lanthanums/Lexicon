@@ -26,6 +26,13 @@ test('snapshot polling awaits each predicate and returns the matching bytes with
   }
 })
 
+test('snapshot waits may skip the known damaged original but never another malformed publication', async () => {
+  const versions = ['{original', '{different']
+  const page = { evaluate: async () => versions.shift() }
+  await assert.rejects(waitForSnapshot(page, 'mirror', () => true, { damagedOriginal: '{original' }), SyntaxError)
+  assert.equal(versions.length, 0)
+})
+
 test('independent desktop suites own distinct profiles and reuse only their own on restart', async t => {
   const first = desktopFixture('fixture')
   const second = desktopFixture('fixture')

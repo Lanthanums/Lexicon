@@ -300,3 +300,27 @@ test('an uncertain interrupted import requires a decision and protects every can
     }
   }
 })
+
+test('protecting a preview copies the on-disk bytes and rejects a changed head before any write', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'lexicon-preserve-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const folder = path.join(dir, 'backups')
+  await mkdir(folder)
+  const head = path.join(folder, 'latest.json')
+  const bytes = Buffer.from([0, 12, 255, 9])
+  await writeFile(head, bytes)
+  const store = createSnapshotStore(dir)
+  const pair = { mirror: JSON.stringify(emptyLibrary()), disk: await store.load() }
+  await assert.rejects(store.preserveSnapshots({ ...pair, disk: null }))
+  await assert.rejects(store.preserveSnapshots({ ...pair, mirror: {} }))
+  assert.deepEqual(await readdir(folder), ['latest.json'])
+  await store.preserveSnapshots(pair)
+  assert.deepEqual(await readFile(head), bytes)
+  const files = await readdir(folder)
+  assert.equal(files.length, 3)
+  assert.deepEqual(await readFile(path.join(folder, files.find(name => name.endsWith('-desktop.json'))!)), bytes)
+  assert.equal(await readFile(path.join(folder, files.find(name => name.endsWith('-browser.json'))!), 'utf8'), pair.mirror)
+  await writeFile(head, 'unrelated')
+  await assert.rejects(store.preserveSnapshots(pair))
+  assert.deepEqual(await readdir(folder), files)
+})

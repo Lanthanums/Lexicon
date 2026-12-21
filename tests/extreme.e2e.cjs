@@ -182,8 +182,9 @@ run(async () => {
   await closeDesktop()
   const corrupt = '{"words":{},"groups":[]}'
   await fs.writeFile(path.join(profile, 'backups', 'latest.json'), corrupt)
-  await launch()
-  await page.getByText('未能读取词库，请在设置中检查备份。', { exact: true }).waitFor()
+  page = (await launchDesktop()).page
+  await page.getByRole('heading', { name:'词库已进入只读模式' }).waitFor()
+  assert.equal(await page.getByRole('navigation').count(), 0)
   await closeDesktop()
   assert.equal(await fs.readFile(path.join(profile, 'backups', 'latest.json'), 'utf8'), corrupt)
   report.checks.push('A damaged disk snapshot remains untouched on startup and exit')

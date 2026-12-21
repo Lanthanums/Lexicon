@@ -330,11 +330,12 @@ await withBrowser(async (page, origin) => {
 
   // Seed corruption in the new document so the previous document cannot flush over the fixture.
   await openSeededLibrary(page, page.url(), '{corrupt')
-  await page.getByText('未能读取词库，请在设置中检查备份。', { exact: true }).waitFor()
+  await page.getByRole('heading', { name:'词库已进入只读模式' }).waitFor()
+  assert.equal(await page.getByRole('navigation').count(), 0)
   assert.deepEqual(await page.evaluate(() => [
     localStorage.getItem('lexicon-state-v1'),
     localStorage.getItem('lexicon-unreadable-original'),
-  ]), ['{corrupt', '{corrupt'])
+  ]), ['{corrupt', null])
 })
 console.log('Browser-only startup, navigation motion, retained search, legacy JSON import, group editing, toast undo, search pagination, theme persistence and unreadable mirror recovery passed.')
 

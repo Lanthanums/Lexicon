@@ -55,6 +55,7 @@ if (gotLock) app.whenReady().then(() => {
   ipcMain.handle('snapshot:finish-before-import', (e, request) => { trusted(e); return snapshots.finishBeforeImport(request) })
   ipcMain.handle('snapshot:has-before-import', e => { trusted(e); return snapshots.hasBeforeImport() })
   ipcMain.handle('snapshot:load-before-import', e => { trusted(e); return snapshots.loadBeforeImport() })
+  ipcMain.handle('snapshot:preserve', (e, originals) => { trusted(e); return snapshots.preserveSnapshots(originals) })
   ipcMain.handle('snapshot:save', (e, raw) => { trusted(e); return snapshots.save(raw) })
   ipcMain.handle('snapshot:load', e => { trusted(e); return snapshots.load() })
   ipcMain.handle('data:open', e => { trusted(e); return shell.openPath(app.getPath('userData')) })

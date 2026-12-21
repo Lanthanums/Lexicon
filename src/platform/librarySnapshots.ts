@@ -14,14 +14,29 @@ export type SaveFailure = 'backup-failed' | 'storage-failed'
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<ReturnType<typeof getDesktopBridge>>,
-  'loadSnapshot' | 'saveSnapshot' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport' | 'resumeBeforeImport'>
+  'loadSnapshot' | 'saveSnapshot' | 'preserveSnapshots' | 'saveBeforeImport' | 'finishBeforeImport' | 'hasBeforeImport' | 'loadBeforeImport' | 'resumeBeforeImport'>
 
 export interface LibraryBootstrap {
   state: LibraryState
   snapshotAt: number
   interruptedImport?: InterruptedImport
-  /** Do not write an untouched fallback over a copy we could not inspect. */
-  readIssue?: 'unreadable' | 'desktop-unavailable' | 'browser-unavailable'
+  readIssue?: never
+}
+
+export interface ProtectedLibrary extends Omit<LibraryBootstrap, 'readIssue' | 'state'> {
+  state: LibrarySnapshot
+  readIssue: 'unreadable' | 'desktop-unavailable' | 'browser-unavailable' | 'desktop-invalid' | 'browser-invalid'
+  preserve?: () => Promise<LibraryBootstrap>
+  exportOriginal?: () => void
+}
+
+function readIssue(mirror: string | null | undefined, disk: string | null | undefined,
+  chosen: Awaited<ReturnType<typeof restoreSnapshot>>): ProtectedLibrary['readIssue'] | undefined {
+  if (mirror === null && disk === null) return
+  if (!chosen) return 'unreadable'
+  if (disk === undefined) return 'desktop-unavailable'
+  if (mirror === undefined) return 'browser-unavailable'
+  if (chosen.damaged) return chosen.damaged === 'disk' ? 'desktop-invalid' : 'browser-invalid'
 }
 
 export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: () => SnapshotFiles | undefined) {
@@ -39,31 +54,46 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
   }
 
   let recoveryBlocked = false
-  async function load(onRead?: () => void): Promise<LibraryBootstrap> {
-    const interruptedImport = await resumeImport(desktop()).catch(() => 'blocked' as const)
-    recoveryBlocked = interruptedImport === 'pending' || interruptedImport === 'blocked'
-    const bootstrap = await readLibrary(onRead)
-    if (interruptedImport) bootstrap.interruptedImport = interruptedImport
-    return bootstrap
-  }
-
-  async function readLibrary(onRead?: () => void): Promise<LibraryBootstrap> {
-    const pending = desktop()?.loadSnapshot().catch(() => undefined) ?? null
+  async function load(onRead?: () => void): Promise<LibraryBootstrap | ProtectedLibrary> {
+    const files = desktop()
+    const interruption = await resumeImport(files).catch(() => 'blocked' as const)
+    recoveryBlocked = interruption === 'pending' || interruption === 'blocked'
+    const pending = files?.loadSnapshot().catch(() => undefined) ?? null
     const mirror = readBrowser(STORAGE_KEY)
     const disk = await pending
     onRead?.()
     const chosen = await restoreSnapshot(mirror, disk ?? null)
-    if (chosen) {
-      if (disk === undefined) return { ...chosen, readIssue: 'desktop-unavailable' }
-      if (mirror === undefined) return { ...chosen, readIssue: 'browser-unavailable' }
-      return chosen
+    const ready: LibraryBootstrap = {
+      state: chosen?.state ?? emptyLibrary(), snapshotAt: chosen?.snapshotAt ?? 0,
     }
+    if (interruption) ready.interruptedImport = interruption
+    const issue = readIssue(mirror, disk, chosen)
+    if (!issue) return ready
 
-    if (mirror) {
-      try { storage().setItem(UNREADABLE_KEY, mirror) } catch { /* keep the original in place */ }
+    // No provider or save subscription exists until the originals have been
+    // verified. A denied read requires a retry before we can promise a backup.
+    const preserve = mirror === undefined || disk === undefined ? undefined : async () => {
+      if (readBrowser(STORAGE_KEY) !== mirror) throw new Error('浏览器原件已改变')
+      if (files) {
+        if (!files.preserveSnapshots) throw new Error('桌面版本无法保留原件')
+        await files.preserveSnapshots({ mirror, disk })
+      } else if (mirror !== null) {
+        preserveBrowser(mirror)
+      }
+      if (readBrowser(STORAGE_KEY) !== mirror) throw new Error('浏览器原件已改变')
+      return ready
     }
-    const fresh = mirror === null && disk === null
-    return { state: emptyLibrary(), snapshotAt: 0, readIssue: fresh ? undefined : 'unreadable' }
+    const exportOriginal = mirror == null ? undefined : () => downloadJson(mirror, 'lexicon-private-original.json')
+    return { ...ready, readIssue: issue, preserve, exportOriginal }
+  }
+
+  function preserveBrowser(mirror: string) {
+    const old = readBrowser(UNREADABLE_KEY)
+    if (old === undefined) throw new Error('无法检查旧原件')
+    if (old === mirror) return
+    const key = old === null ? UNREADABLE_KEY : UNREADABLE_KEY + '-' + crypto.randomUUID()
+    storage().setItem(key, mirror)
+    if (readBrowser(key) !== mirror) throw new Error('原件校验失败')
   }
 
   async function save(state: LibrarySnapshot, snapshotAt: number): Promise<'saved' | SaveFailure> {
@@ -137,13 +167,17 @@ export function downloadBackup(state: LibrarySnapshot, selection: 'portable' | '
   const archive = selection === 'archive'
   const data = archive ? state.relationArchive : libraryDocument(state, selection)
   if (!data) return
-  const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(file)
+  const prefix = selection === 'private' ? 'lexicon-private' : 'lexicon-backup'
+  const name = archive ? 'lexicon-relation-archive.json' : prefix + '-' + new Date().toISOString().slice(0, 10) + '.json'
+  downloadJson(JSON.stringify(data, null, 2), name)
+}
+
+function downloadJson(raw: string, name: string) {
+  const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
   try {
     const link = document.createElement('a')
     link.href = url
-    const prefix = selection === 'private' ? 'lexicon-private' : 'lexicon-backup'
-    link.download = archive ? 'lexicon-relation-archive.json' : `${prefix}-${new Date().toISOString().slice(0, 10)}.json`
+    link.download = name
     link.click()
   } finally {
     URL.revokeObjectURL(url)
@@ -160,17 +194,13 @@ export const libraryRecovery = Object.freeze({ importFits, prepareBeforeImport, 
 
 /** One subscription per personal workspace, including both browser exit events. */
 export function watchLibrarySaves(
-  bootstrap: Pick<LibraryBootstrap, 'snapshotAt' | 'readIssue'>,
-  { getCurrentState: current, librarySignal: initialLibrary }: {
-    getCurrentState(): LibrarySnapshot
-    readonly librarySignal: AbortSignal
-  },
+  bootstrap: Pick<LibraryBootstrap, 'snapshotAt'>,
+  { getCurrentState: current }: { getCurrentState(): LibrarySnapshot },
   subscribe: (changed: () => void) => () => void,
   report: (failure: SaveFailure) => void,
 ) {
   let latestAt = bootstrap.snapshotAt
-  let fallback = bootstrap.readIssue ? current() : undefined
-  let last = fallback
+  let last: LibrarySnapshot | undefined
   let timer: number
   let stopped = false
 
@@ -178,12 +208,6 @@ export function watchLibrarySaves(
     const snapshot = current()
     if (last === snapshot) return
     last = snapshot
-    // Saving a draft can publish an identical copy. Compare only while recovering
-    // from a read failure. Import, restore and reset explicitly replace the library.
-    if (fallback) {
-      if (!initialLibrary.aborted && JSON.stringify(snapshot) === JSON.stringify(fallback)) return
-      fallback = undefined
-    }
     // The decoder treats unsafe integers as undated. At the limit preserve the existing tie rule.
     latestAt = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), latestAt + 1))
     const result = await save(snapshot, latestAt)

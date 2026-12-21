@@ -961,7 +961,17 @@ await withBrowser(async (page, origin) => {
   assert.ok(after.snapshotAt > before.snapshotAt)
   await checkMirrorUnchanged(page, after)
   await toggle.click()
-  const result = await editAndWaitForMirror(page, async () => {
+  // Force one more save between the matched revision and its transfer back to the test.
+  const racingPage = {
+    evaluate: page.evaluate.bind(page),
+    async waitForFunction(...args) {
+      const matched = await page.waitForFunction(...args)
+      await toggle.click()
+      await page.clock.fastForward(1000)
+      return matched
+    },
+  }
+  const result = await editAndWaitForMirror(racingPage, async () => {
     const baseline = await readMirror(page)
     assert.equal(baseline.learning.enabled, before.learning.enabled, 'the earlier toggle must have settled')
     assert.ok(baseline.snapshotAt > after.snapshotAt)
@@ -969,8 +979,11 @@ await withBrowser(async (page, origin) => {
     await page.clock.fastForward(1000)
   })
   assert.equal(result.learning.enabled, after.learning.enabled)
+  const latest = await readMirror(page)
+  assert.equal(latest.learning.enabled, before.learning.enabled)
+  assert.ok(latest.snapshotAt > result.snapshotAt)
 })
-console.log('Exit flush exposes queued edits and prevents an earlier write from satisfying a later edit.')
+console.log('Exit flush exposes queued edits. The matching save survives both earlier and later writes.')
 
 await withBrowser(async (page, origin) => {
   await page.clock.setFixedTime(new Date('2025-05-10T11:00:00Z'))
@@ -1021,8 +1034,7 @@ await withBrowser(async (page, origin) => {
   const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
   await settings.click()
   assert.equal(await toggle.isChecked(), true)
-  await toggle.click()
-  const saved = await readMirror(page, { flush: true })
+  const saved = await editAndWaitForMirror(page, () => toggle.click())
   assert.equal(saved.learning.enabled, false)
   assert.equal(saved.snapshotAt, mirror.snapshotAt)
   await page.reload()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { confirmTwice, editAndWaitForMirror, frontNotice, checkComposition, checkOffline, checkStartup, importAndWaitForMirror } from './pageFixture.cjs'
+import { confirmTwice, editAndWaitForMirror, frontNotice, checkComposition, checkOffline, checkStartup, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function checkRadioKeys(group, names) {
@@ -32,7 +32,6 @@ async function checkProviderLabels(form, expected) {
 
 async function checkDictionaryPreferences(page) {
   const provider = name => page.locator('.provider-row').filter({ hasText: name })
-  const persisted = async () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders)
   const form = page.getByRole('dialog')
   const addBaidu = page.getByRole('button', { name: '+ 百度翻译', exact: true })
   await addBaidu.click()
@@ -67,9 +66,8 @@ async function checkDictionaryPreferences(page) {
   await provider('百度翻译').getByRole('button', { name: /设为首选/ }).click()
   await provider('百度翻译').getByRole('button', { name: '修改密钥' }).click()
   await form.getByLabel('密钥', { exact: true }).fill(' updated ')
-  await form.getByRole('button', { name: '保存并启用' }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders[0].apiKey === 'updated')
-  assert.deepEqual(await persisted(), [{ ...second, apiKey: 'updated' }, first, last])
+  const updated = await editAndWaitForMirror(page, () => form.getByRole('button', { name: '保存并启用' }).click())
+  assert.deepEqual(updated.settings.dictProviders, [{ ...second, apiKey: 'updated' }, first, last])
 }
 
 await withBrowser(async (page, origin) => {
@@ -78,18 +76,16 @@ await withBrowser(async (page, origin) => {
   const custom = label => ({ id: 'custom-old', enabled: true, label, endpoint: 'https://example.invalid/' + label + '/{word}' })
   const preset = label => ({ id: 'baidu', enabled: false, label, appId: 'app-' + label, apiKey: 'demo-' + label })
   const dictProviders = [custom('first'), custom('second'), preset('alpha'), preset('beta')]
-  const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders)
   const row = name => page.locator('.provider-row').filter({ hasText: name })
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()
-  await importAndWaitForMirror(page, 'duplicates.json', { words: {}, groups: {}, stats: {}, settings: { dictProviders } })
-  assert.deepEqual(await read(), dictProviders)
+  const imported = await importAndWaitForMirror(page, 'duplicates.json', { words: {}, groups: {}, stats: {}, settings: { dictProviders } })
+  assert.deepEqual(imported.settings.dictProviders, dictProviders)
   const dialog = page.getByRole('dialog')
   await row('beta').getByRole('button', { name: '修改密钥' }).click()
   assert.equal(await dialog.getByLabel('APP ID', { exact: true }).inputValue(), 'app-beta')
   await dialog.getByLabel('密钥', { exact: true }).fill('new-demo')
-  await dialog.getByRole('button', { name: '保存并启用' }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.dictProviders[3].apiKey === 'new-demo')
-  const configured = await read()
+  const saved = await editAndWaitForMirror(page, () => dialog.getByRole('button', { name: '保存并启用' }).click())
+  const configured = saved.settings.dictProviders
   assert.ok(await row('second').getByRole('button', { name: /设为首选/ }).isEnabled())
   const prefer = name => row(name).getByRole('button', { name: /设为首选/ })
   const promoted = await editAndWaitForMirror(page, () => confirmTwice(prefer('second')))
@@ -103,7 +99,7 @@ await withBrowser(async (page, origin) => {
   await page.reload()
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()
   await row('second').waitFor()
-  assert.deepEqual(await read(), remaining)
+  assert.deepEqual((await readMirror(page)).settings.dictProviders, remaining)
 })
 console.log('Duplicate service IDs retain independent credentials, selection and removal across reloads.')
 
@@ -277,10 +273,9 @@ await withBrowser(async (page, origin) => {
   }
   await dialog.getByPlaceholder('组名', { exact: true }).fill('新组')
   await notes.fill('测试笔记')
-  await create.click()
+  const saved = await editAndWaitForMirror(page, () => create.click())
   await dialog.waitFor({ state: 'detached' })
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.adapt.groupId !== 'source')
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')))
+  assert.notEqual(saved.words.adapt.groupId, 'source')
   const group = saved.groups[saved.words.adapt.groupId]
   assert.deepEqual(group.wordIds, ['apple','adapt'])
   assert.deepEqual(saved.groups.source.wordIds, ['adept','adopt'])
@@ -295,8 +290,8 @@ await withBrowser(async (page, origin) => {
     return [getComputedStyle(n).gap, getComputedStyle(n).fontSize, icon.offsetWidth, icon.offsetHeight,
       getComputedStyle(n.querySelector('[data-action]')).backgroundColor]
   }), ['12px','14px',24,24,'rgb(163, 201, 194)'])
-  await undo.click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.adapt.groupId === 'source')
+  const restored = await editAndWaitForMirror(page, () => undo.click())
+  assert.equal(restored.words.adapt.groupId, 'source')
 
   // A notice must not block search pagination or close its dialog when dismissed.
   await page.setViewportSize({width:780,height:620})

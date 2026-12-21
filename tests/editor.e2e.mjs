@@ -248,9 +248,9 @@ await withBrowser(async (page, origin) => {
   await row.getByRole('button', { name: '管理「adapt」的成员操作' }).click()
   const menu = page.locator('.member-menu')
   await menu.getByRole('button', { name: /^移出本组/ }).click()
-  await menu.getByRole('button', { name: '移出本组', exact: true }).click()
+  const detached = await editAndWaitForMirror(page, () => menu.getByRole('button', { name: '移出本组', exact: true }).click())
   await row.waitFor({ state: 'detached' })
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).groups.g.wordIds.length === 2)
+  assert.deepEqual(detached.groups.g.wordIds, ['adept', 'adopt'])
   const save = dialog.getByRole('button', { name: '保存修改', exact: true })
   await save.click()
   await page.getByText('中文释义不能为空', { exact: true }).waitFor()
@@ -417,14 +417,12 @@ await withBrowser(async (page, origin) => {
   await memberOperation(page, dialog, 'adept', '移出本组')
   // Wait for the second message, so the preceding toast cannot slip behind it mid-hover.
   await frontNotice(page).filter({ hasText: '移出「adept」' }).hover()
-  await page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' })
-    .getByRole('button', { name: '撤销' }).click()
+  const recovered = await editAndWaitForMirror(page, () =>
+    page.locator('[data-sonner-toast]').filter({ hasText: '已删除「adapt」' }).getByRole('button', { name: '撤销' }).click())
   await page.getByText('已恢复为独立单词', { exact: true }).waitFor()
-  await page.waitForFunction(() => {
-    const state = JSON.parse(localStorage.getItem('lexicon-state-v1'))
-    const word = state.words.adapt
-    return word && word.groupId !== 'g' && state.groups[word.groupId]?.wordIds.length === 1
-  })
+  const { groupId } = recovered.words.adapt
+  assert.notEqual(groupId, 'g')
+  assert.deepEqual(recovered.groups[groupId].wordIds, ['adapt'])
   assert.deepEqual(await rows(), ['adopt'])
   assert.ok(await dialog.getByRole('button', { name: '保存词条' }).isEnabled())
 })
@@ -452,24 +450,23 @@ await withBrowser(async (page, origin) => {
   await removed.getByRole('button', { name: '撤销' }).click()
   const expected = ['financial institution', 'edge of a river', 'a row']
   assert.deepEqual(await english.evaluateAll(fields => fields.map(field => field.value)), expected)
-  await dialog.getByRole('button', { name: '保存词条' }).click()
+  const save = dialog.getByRole('button', { name: '保存词条' })
+  const first = await editAndWaitForMirror(page, () => save.click())
   await dialog.waitFor({ state: 'detached' })
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings.length === 3)
-  const meanings = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings)
+  const meanings = first.words.bank.meanings
   assert.deepEqual(meanings.map(meaning => meaning.en), expected)
 
   // Save has its own, durable undo. The previous draft actions must go away with that editor.
   await edit.click()
   await removeFirstMeaning(page, dialog)
   await removed.waitFor()
-  await dialog.getByRole('button', { name: '保存词条' }).click()
+  const reduced = await editAndWaitForMirror(page, () => save.click())
+  assert.deepEqual(reduced.words.bank.meanings, meanings.slice(1))
   await dialog.waitFor({ state: 'detached' })
   await removed.waitFor({ state: 'detached', timeout: 2500 })
   const saved = frontNotice(page).filter({ hasText: '词条已保存' })
-  await saved.getByRole('button', { name: '撤销' }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings.length === 3)
-  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.bank.meanings)
-  assert.deepEqual(restored, meanings)
+  const restored = await editAndWaitForMirror(page, () => saved.getByRole('button', { name: '撤销' }).click())
+  assert.deepEqual(restored.words.bank.meanings, meanings)
 
   // Replacing the whole library removes both edit and locate actions, leaving unrelated notices alone.
   const entry = page.getByRole('textbox', { name: '录入英文单词', exact: true })

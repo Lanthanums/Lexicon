@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, importAndWaitForMirror } from './pageFixture.cjs'
+import { checkComposition, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function checkInstruction(page, text) {
@@ -71,13 +71,12 @@ await withBrowser(async (page, origin) => {
   await button('错题重练（1）').click()
   assert.deepEqual(await boxes.evaluateAll(nodes => nodes.map(node => node.value)), Array(5).fill(''))
   for (let i = 0; i < 5; i++) await boxes.nth(i).fill(spellings[4 - i])
-  await button('提交答案').click()
+  const { stats } = await editAndWaitForMirror(page, () => button('提交答案').click())
   await button('查看本轮结果').click()
   assert.ok(await button('错题重练（0）').isDisabled())
   await button('再来一轮').click()
   await page.getByText(/下一轮没有可抽的近义组/).waitFor()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).stats.adapt?.correct === 2)
-  const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).stats)
+  assert.equal(stats.adapt.correct, 2)
   assert.equal(stats.baker.wrong, 1)
   assert.equal(stats.baker.correct, 1)
   await button('返回').click()
@@ -103,17 +102,15 @@ await withBrowser(async (page, origin) => {
   await options.first().waitFor()
   assert.ok(await options.first().isEnabled())
   // An immediate click on the right option must not replace or credit the wrong keypress.
-  await options.evaluateAll((buttons, { firstAnswer, wrong }) => {
+  const answer = await editAndWaitForMirror(page, () => options.evaluateAll((buttons, { firstAnswer, wrong }) => {
     buttons[wrong].dispatchEvent(new KeyboardEvent('keydown', {
       key: String(wrong + 1), bubbles: true, cancelable: true,
     }))
     buttons[firstAnswer].click()
-  }, { firstAnswer, wrong })
+  }, { firstAnswer, wrong }))
   await page.locator('.quiz-feedback-note').waitFor()
   const id = await promptedWord()
-  await page.waitForFunction(({ id, before }) =>
-    JSON.parse(localStorage.getItem('lexicon-state-v1')).stats[id].wrong > before, { id, before: stats[id].wrong })
-  const graded = await page.evaluate(id => JSON.parse(localStorage.getItem('lexicon-state-v1')).stats[id], id)
+  const graded = answer.stats[id]
   assert.equal(graded.wrong, stats[id].wrong + 1)
   assert.equal(graded.correct, stats[id].correct)
   await advanceFeedback(page, '下一题（Enter）')
@@ -168,12 +165,12 @@ await withBrowser(async (page, origin) => {
   await quiz.click()
   assert.equal(await input.inputValue(), 'able')
   await button('设置与备份').click()
-  await importAndWaitForMirror(page, 'same-word.json', singleWord)
+  const reset = await importAndWaitForMirror(page, 'same-word.json', singleWord)
   await quiz.click()
   await button('开始抽查').waitFor()
   assert.equal(await input.count(), 0)
-  const stats = () => page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).stats)
-  assert.deepEqual(await stats(), {})
+  assert.deepEqual(reset.stats, {})
+  await checkMirrorUnchanged(page, reset)
   await button('今日学习').click()
   await button('开始复习').click()
   await button('提示：首字母').click()
@@ -183,24 +180,25 @@ await withBrowser(async (page, origin) => {
   await button('错题重练（1）').waitFor()
   await page.getByText('正确率 100% · 含提示后完成', { exact: true }).waitFor()
   await page.getByText('答对', { exact: true }).waitFor()
-  assert.deepEqual(await stats(), {})
+  await checkMirrorUnchanged(page, reset)
   await button('错题重练（1）').click()
   for (const label of ['首字母', '音标', '完整单词']) await button('提示：' + label).click()
   await input.fill('able')
-  await input.press('Enter')
+  const revealed = await editAndWaitForMirror(page, () => input.press('Enter'))
   await button('错题重练（1）').waitFor()
-  assert.equal((await stats()).a.wrong, 1)
+  assert.equal(revealed.stats.a.wrong, 1)
   await button('错题重练（1）').click()
   await input.fill('bad')
-  await doubleEnter(input)
+  const wrong = await editAndWaitForMirror(page, () => doubleEnter(input))
+  assert.equal(wrong.stats.a.wrong, 2)
   await advanceFeedback(page, '查看本轮结果')
   await page.getByText('答错', { exact: true }).waitFor()
   await button('错题重练（1）').click()
   await input.fill('able')
-  await input.press('Enter')
+  const retry = await editAndWaitForMirror(page, () => input.press('Enter'))
   await button('错题重练（0）').waitFor()
-  assert.equal((await stats()).a.correct, 1)
-  assert.equal((await stats()).a.wrong, 2)
+  assert.equal(retry.stats.a.correct, 1)
+  assert.equal(retry.stats.a.wrong, 2)
 
   await button('再来一轮').click()
   await page.getByText(/下一轮没有可抽的单词/).waitFor()
@@ -227,7 +225,7 @@ await withBrowser(async (page, origin) => {
   await page.getByText(/^正确率 0%/).waitFor()
   await page.getByText('已跳过', { exact: true }).waitFor()
   assert.ok(await button('错题重练（0）').isDisabled())
-  assert.equal((await stats()).a.wrong, 2)
+  assert.deepEqual((await readMirror(page, { flush: true })).stats, retry.stats)
 })
 console.log('Library replacement, spelling hints, wrong answers, automatic advance and retry credit passed.')
 

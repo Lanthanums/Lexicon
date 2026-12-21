@@ -98,6 +98,25 @@ test('view and order remain compatible for toolbar changes and locating a group'
   assert.deepEqual(managementOrder('cards', 'unknown'), cards)
 })
 
+test('a list can skip singleton backing groups and defer isolated cards until the first card read', () => {
+  const input = structuredClone(state)
+  let titles = 0, memberships = 0
+  const word = input.words.c
+  const text = word.text
+  Object.defineProperty(word, 'text', { get() { titles++; return text } })
+  Object.defineProperty(input.groups.single.wordIds, 0, { get() { memberships++; return 'c' } })
+
+  const view = deriveManagementView(input)
+  assert.deepEqual(managementWords(view, 'newest').map(w => w.id), ['c', 'b', 'a'])
+  assert.equal(memberships, 0)
+  assert.equal(titles, 0)
+  const cards = view.cards
+  assert.deepEqual(cards.map(card => card.id), ['shape', 'syn', 'c'])
+  assert.equal(cards[2].name, text)
+  assert.equal(view.cards, cards)
+  assert.equal(titles, 1)
+})
+
 test('list order uses the membership index without sorting or walking unrelated cards', () => {
   const view = deriveManagementView(state)
   const indexed = { ...view, get cards(): never { throw new Error('unexpected card traversal') } }

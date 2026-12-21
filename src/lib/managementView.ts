@@ -58,7 +58,7 @@ export interface ManagementCard {
 export interface ManagementView {
   words: readonly WordSnapshot[]
   relations: Readonly<Record<string, readonly GroupLink[]>>
-  cards: ManagementCard[]
+  readonly cards: ManagementCard[]
   previewDrop: ReturnType<typeof createDropPreview>
 }
 
@@ -72,6 +72,8 @@ export function deriveManagementView(state: RelationData): ManagementView {
   const cards: ManagementCard[] = []
   for (const kind of RELATION_KINDS) {
     for (const group of Object.values(relationTable(state, kind))) {
+      // A singleton cannot supply two live words, regardless of its historical kind.
+      if (group.wordIds.length < 2) continue
       const words = memberWords(state.words, group.wordIds)
       if (words.length < 2) continue
       // The first link is the default editor target. Every member shares the same title and identity.
@@ -84,11 +86,23 @@ export function deriveManagementView(state: RelationData): ManagementView {
       })
     }
   }
-  for (const word of allWords) {
-    if (relations[word.id].length) continue
-    cards.push({ id: word.id, kind: 'isolated', name: word.text, heading: '', words: [word], latestAddedAt: word.addedAt })
+  // Lists and searches already have one row per word. Only the card view
+  // and the rare locale tie in list sorting need isolated cards.
+  let complete = false
+  return {
+    words: allWords,
+    relations,
+    get cards() {
+      if (complete) return cards
+      for (const word of allWords) {
+        if (relations[word.id].length) continue
+        cards.push({ id: word.id, kind: 'isolated', name: word.text, heading: '', words: [word], latestAddedAt: word.addedAt })
+      }
+      complete = true
+      return cards
+    },
+    previewDrop: createDropPreview(state, relations),
   }
-  return { words: allWords, relations, cards, previewDrop: createDropPreview(state, relations) }
 }
 
 /** A user toggle can narrow the view. A drop or detach may only reveal more cards. */

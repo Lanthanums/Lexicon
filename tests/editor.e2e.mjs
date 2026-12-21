@@ -224,7 +224,13 @@ await withBrowser(async (page, origin) => {
   await alert.waitFor()
   assert.equal(await pointerEvents(active), 'none')
   assert.equal(await pointerEvents(alert), 'auto')
-  await alert.getByRole('button', { name: '继续编辑' }).click()
+  const viewport = { x: 0, y: 0, ...page.viewportSize() }
+  for (const slot of ['dialog-overlay', 'alert-dialog-overlay']) {
+    assert.deepEqual(await page.locator(`[data-slot="${slot}"]`).boundingBox(), viewport)
+  }
+  const resume = alert.getByRole('button', { name: '继续编辑' })
+  assert.ok(await resume.evaluate(node => node === document.activeElement))
+  await resume.click()
   await alert.waitFor({ state: 'detached' })
   assert.equal(await pointerEvents(active), 'auto')
   await name.fill('继续编辑的组名')

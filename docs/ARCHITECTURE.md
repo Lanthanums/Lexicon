@@ -326,7 +326,8 @@ A missing chain and an empty chain have different meanings. Preserve misses, net
 ### Design and navigation
 
 - [`index.css`](../src/index.css) owns tokens and common layout. [`workspace.css`](../src/workspace.css) covers the workspace and responsive controls. Scoped styles live with the editor and guide.
-- `components/ui` owns Radix controls, icon framing, hints and notices. Put the accessible name and formatted value on the slider thumb.
+- `components/ui` owns Radix controls, icon framing, hints and notices. Reuse the non-rendering Radix roots directly. Keep `data-slot` on rendered elements. Put the accessible name and formatted value on the slider thumb.
+- `dialog-frame` and `dialog-backdrop` in `index.css` supply the base layout. Keep regular and alert dialog focus, dismissal and sizing rules with their respective controls.
 - [`QuickMenu.tsx`](../src/sections/QuickMenu.tsx) belongs to the navigation shell. [`Appearance.tsx`](../src/sections/Appearance.tsx) exposes the appearance preference. Use [`useReducedMotion.ts`](../src/hooks/useReducedMotion.ts) for motion preferences and [`lazySection.ts`](../src/components/ui/lazySection.ts) for feature loading failures.
 - [`GuidedTour.tsx`](../src/sections/GuidedTour.tsx) selects lessons. [`GuideBook.tsx`](../src/sections/GuideBook.tsx) draws the book on the introduction and completion pages, [`GuideTerms.tsx`](../src/sections/GuideTerms.tsx) formats lesson text and [`GuideGesture.tsx`](../src/sections/GuideGesture.tsx) illustrates gestures.
 - Keep shared overlays and notices in [`surfaces.css`](../src/components/ui/surfaces.css) and [`notifications.css`](../src/components/ui/notifications.css). Use [`guided-tour.css`](../src/sections/guided-tour.css) and [`management-editor.css`](../src/sections/management-editor.css) for feature styles.

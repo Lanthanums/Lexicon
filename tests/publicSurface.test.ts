@@ -3,6 +3,24 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { Root as DialogRoot } from '@radix-ui/react-dialog'
+import { Root as AlertDialogRoot } from '@radix-ui/react-alert-dialog'
+import { Root as PopoverRoot } from '@radix-ui/react-popover'
+import { Root as DropdownMenuRoot } from '@radix-ui/react-dropdown-menu'
+import { Root as SelectRoot } from '@radix-ui/react-select'
+import { Dialog } from '../src/components/ui/dialog'
+import { AlertDialog } from '../src/components/ui/alert-dialog'
+import { Popover } from '../src/components/ui/popover'
+import { DropdownMenu } from '../src/components/ui/dropdown-menu'
+import { Select } from '../src/components/ui/select'
+
+test('Radix roots without a DOM element remain direct exports of the shared controls', () => {
+  assert.equal(Dialog, DialogRoot)
+  assert.equal(AlertDialog, AlertDialogRoot)
+  assert.equal(Popover, PopoverRoot)
+  assert.equal(DropdownMenu, DropdownMenuRoot)
+  assert.equal(Select, SelectRoot)
+})
 
 test('renderer exports have a caller or a named contract test', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))

@@ -91,6 +91,11 @@
 }
 
 @layer components {
+  .dialog-backdrop { @apply fixed inset-0 z-50 bg-black/50; }
+  .dialog-frame {
+    @apply fixed left-1/2 top-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6;
+  }
+
   .settings-layout { @apply mx-auto flex max-w-[840px] flex-col gap-14; }
   .settings-card { @apply min-w-0; }
   .settings-title { @apply flex items-center gap-3; }

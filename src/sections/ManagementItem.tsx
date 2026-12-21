@@ -10,29 +10,46 @@ import { RelationTag } from './RelationTag'
 import type { useManagementDrag } from './useManagementDrag'
 import type { useManagementPage } from './useManagementPage'
 
-type LocateWord = (id: string, group: GroupRef) => void
+type ListWord = {
+  word: WordSnapshot
+  links: ManagementView['relations'][string]
+  locateWord: (id: string, group: GroupRef) => void
+}
+
 type ItemProps = {
   gestures: ReturnType<typeof useManagementDrag>
   locationProps?: ReturnType<typeof useManagementPage>['locationProps']
   toolbar?: RefObject<HTMLDivElement | null>
   children?: ReactNode
-} & (
-  | { card: ManagementCard }
-  | { word: WordSnapshot; links: ManagementView['relations'][string]; locateWord: LocateWord }
-)
+} & ({ card: ManagementCard } | ListWord)
 
-// Drag feedback changes on every zone crossing. Definitions and mastery only
-// depend on the displayed word, its level and any links shown in list view.
+// A new navigation action must reach the buttons without rerendering the gloss.
+// During a drag, neither the buttons nor the summary depends on the hovered zone.
+const GroupLinks = memo(function GroupLinks({ word, links, locateWord }: ListWord) {
+  return (
+    <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+      {links.map((group) => (
+        <button
+          key={groupKey(group)}
+          type="button"
+          onClick={() => locateWord(word.id, group)}
+          className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline"
+        >
+          {group.name}
+        </button>
+      ))}
+    </div>
+  )
+})
+
 const WordSummary = memo(function WordSummary({
   word,
   level,
   links,
-  locateWord,
 }: {
   word: WordSnapshot
   level: number
-  links?: ManagementView['relations'][string]
-  locateWord?: LocateWord
+  links?: ListWord['links']
 }) {
   return (
     <>
@@ -57,20 +74,6 @@ const WordSummary = memo(function WordSummary({
         <MasteryControl value={level} />
       </div>
       <CollapsibleGloss text={word.gloss} className="mt-2" />
-      {links && links.length > 0 && locateWord && (
-        <div className="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-          {links.map((group) => (
-            <button
-              key={groupKey(group)}
-              type="button"
-              onClick={() => locateWord(word.id, group)}
-              className="min-w-0 break-words text-left text-xs text-muted-foreground hover:text-primary hover:underline"
-            >
-              {group.name}
-            </button>
-          ))}
-        </div>
-      )}
     </>
   )
 })
@@ -111,8 +114,10 @@ export default function ManagementItem(props: ItemProps) {
           word={word}
           level={state.stats[word.id]?.level ?? 0}
           links={'links' in props ? props.links : undefined}
-          locateWord={'locateWord' in props ? props.locateWord : undefined}
         />
+        {'links' in props && props.links.length > 0 && (
+          <GroupLinks word={word} links={props.links} locateWord={props.locateWord} />
+        )}
       </div>
     )
   }

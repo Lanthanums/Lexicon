@@ -772,14 +772,19 @@ await withBrowser(async (page, origin) => {
     }
   }
   page.setDefaultTimeout(6000)
-  // Watch a third row while previewing a drop. No library change or timing threshold is needed.
+  // Unrelated interactions must leave the third row alone. Measure actual reads without a timing threshold.
   await page.addInitScript(() => {
     const freeze = Object.freeze
     Object.freeze = value => {
-      if (value?.id === 'w119' && value.text === 'word119') {
+      if (value?.id === 'w119' && value.text === 'word119' && window.glossReads === undefined) {
         const gloss = value.gloss
         window.glossReads = 0
         Object.defineProperty(value, 'gloss', { get() { window.glossReads++; return gloss } })
+      }
+      if (value?.kind === 'synonym' && value.id === 'w119' && typeof value.name === 'string') {
+        const name = value.name
+        window.linkReads = 0
+        Object.defineProperty(value, 'name', { get() { window.linkReads++; return name } })
         Object.freeze = freeze
       }
       return freeze(value)
@@ -799,9 +804,24 @@ await withBrowser(async (page, origin) => {
   await page.locator('[data-list-drop-target=w119]').waitFor()
   const reads = await page.evaluate(() => window.glossReads)
   assert.ok(reads > 0)
+  await button('搜索词库').click()
+  const search = page.getByRole('dialog')
+  await search.waitFor()
+  await page.keyboard.press('Escape')
+  await search.waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => window.glossReads), reads, 'empty search should not rebuild list rows')
+  await button('综合抽查').click()
+  await button('开始抽查').waitFor()
+  await button('录入与管理词汇').click()
+  await page.locator('[data-list-drop-target=w119]').waitFor()
+  assert.equal(await page.evaluate(() => window.glossReads), reads, 'switching tabs should keep unchanged rows')
+
+  const linkReads = await page.evaluate(() => window.linkReads)
+  assert.ok(linkReads > 0)
   const drag = page.locator('[data-drag-word=w121]')
   assert.equal(await dragTo(drag, '[data-list-drop-target=w120]', .9, 'cancel'), true)
   assert.equal(await page.evaluate(() => window.glossReads), reads)
+  assert.equal(await page.evaluate(() => window.linkReads), linkReads, 'dragging should not rebuild unrelated group links')
   await button('瀑布流视图').click()
   await choose('独立单词')
   assert.deepEqual(await members(), ['w0', 'w1'])

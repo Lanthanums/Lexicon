@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
 import {
-  editableWord, editDraftWord, inspectManagementDraft, moveMember, openManagementDraft, refreshManagementDraft,
+  DraftConflict, resolveDraftConflict, editableWord, editDraftWord, inspectManagementDraft, moveMember, openManagementDraft, refreshManagementDraft,
   removeDraftMember, restoreDraftMember, saveManagementEdits,
 } from '../src/lib/managementEdits'
 
@@ -179,7 +179,13 @@ test('locally edited fields and member order stay independent of other restored 
   group.nameSource = 'manual'
   group.notes = '恢复的笔记'
   group.wordIds = ['c', 'b', 'a']
-  saveManagementEdits(state, { ...open, notes: '自己的笔记', ids: ['a', 'c', 'b'] })
+  const proposed = refreshManagementDraft(state, { ...open, notes: '自己的笔记', ids: ['a', 'c', 'b'] })
+  const problem = conflictWith(state, proposed)
+  assert.equal(problem.kind, 'members')
+  const latest = resolveDraftConflict(proposed, problem, 'saved')
+  assert.deepEqual(latest.ids, group.wordIds)
+  assert.equal(latest.notes, '自己的笔记')
+  saveManagementEdits(state, resolveDraftConflict(proposed, problem, 'mine'))
   assert.equal(state.synonymSets.group.name, '恢复的组名')
   assert.equal(state.synonymSets.group.notes, '自己的笔记')
   assert.deepEqual(state.synonymSets.group.wordIds, ['a', 'c', 'b'])
@@ -265,4 +271,72 @@ test('multiple detachments recover the baseline independently of the order of un
   assert.deepEqual(inOrder.baselineIds, initial.ids)
   assert.equal(inspectManagementDraft(state, inOrder).dirty, true)
   assert.deepEqual(restoreDraftMember(inOrder, 'b', 1), inOrder)
+})
+
+test('parallel edits to two different meanings require a list decision before publishing any changes', () => {
+  const state = fixture()
+  const original = [{ pos:'n.', en:'one' }, { pos:'n.', en:'two' }]
+  state.words.a.meanings = original
+  const start = openManagementDraft(state, target)
+  const draft = editDraftWord(start, state.words.a, () => ({
+    meanings: [{ pos:'n.', en:'mine' }, original[1]], example:'same draft',
+  }))
+  state.words.a.meanings = [original[0], {pos:'n.', en:'later'}]
+  const before = structuredClone(state)
+  assert.throws(() => saveManagementEdits(state, draft), /释义/)
+  assert.deepEqual(state, before)
+})
+
+function conflictWith(state: ReturnType<typeof fixture>, draft: ReturnType<typeof openManagementDraft>) {
+  try { saveManagementEdits(state, draft) }
+  catch (error) {
+    assert.ok(error instanceof DraftConflict)
+    return error.change
+  }
+  assert.fail('Expected a conflict before saving')
+}
+
+test('a decision applies only to the displayed list and never silently overwrites a later change', () => {
+  const state = fixture()
+  const start = openManagementDraft(state, target)
+  const mine = [{ pos:'n.', en:'mine' }]
+  const draft = editDraftWord(start, state.words.a, () => ({ meanings: mine, example: 'keep' }))
+  state.words.a.meanings = [{ pos:'n.', en:'theirs' }]
+  const first = conflictWith(state, draft)
+  assert.equal(first.kind, 'meanings')
+  const keep = resolveDraftConflict(draft, first, 'mine')
+  state.words.a.meanings = [{ pos:'n.', en:'another update' }]
+  const second = conflictWith(state, keep)
+  const saved = resolveDraftConflict(keep, second, 'saved')
+  saveManagementEdits(state, saved)
+  assert.equal(state.words.a.example, 'keep')
+  assert.equal(state.words.a.meanings[0].en, 'another update')
+  saveManagementEdits(state, resolveDraftConflict(keep, second, 'mine'))
+  assert.deepEqual(state.words.a.meanings, mine)
+})
+
+test('returning to the original meanings keeps a live edit, and equivalent external edits need no decision', () => {
+  const state = fixture()
+  const start = openManagementDraft(state, target)
+  const mine = [{ pos:'v.', en:'change' }]
+  const draft = editDraftWord(start, state.words.a, () => ({ meanings: mine }))
+  const undone = editDraftWord(draft, state.words.a, () => ({ meanings: [null] }))
+  state.words.a.meanings = structuredClone(mine)
+  saveManagementEdits(state, undone)
+  assert.deepEqual(state.words.a.meanings, mine)
+  saveManagementEdits(state, draft)
+  assert.deepEqual(state.words.a.meanings, mine)
+})
+
+test('conflicting addition and reordering can be rechecked without losing independent draft fields', () => {
+  const state = fixture()
+  const draft = { ...openManagementDraft(state, target), ids: ['b', 'a', 'c'], notes: 'keep' }
+  state.synonymSets.group.wordIds.push('d')
+  const one = conflictWith(state, draft)
+  const revised = resolveDraftConflict(draft, one, 'mine')
+  state.synonymSets.group.wordIds.reverse()
+  const two = conflictWith(state, revised)
+  saveManagementEdits(state, resolveDraftConflict(revised, two, 'saved'))
+  assert.deepEqual(state.synonymSets.group.wordIds, ['d', 'c', 'b', 'a'])
+  assert.equal(state.synonymSets.group.notes, 'keep')
 })

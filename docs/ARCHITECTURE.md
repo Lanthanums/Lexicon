@@ -148,7 +148,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 
 ### Editor draft
 
-- `editDraftWord` records only fields the user changed. `refreshManagementDraft` follows restored members and untouched group fields. A changed list of meanings and a locally reordered membership are each a single edit.
+- `editDraftWord` records only fields the user changed. `refreshManagementDraft` follows restored members and untouched group fields. Each edited meanings list and ordered membership keeps its own baseline. A `DraftConflict` interrupts the transaction before any change. `resolveDraftConflict` acknowledges the displayed revision only. Save always rechecks.
 - Validate every edited definition on save, including words removed from the group.
 - Use [`sections/EditorText.tsx`](../src/sections/EditorText.tsx) for names, group notes, phonetics and parts of speech. Single-line controls drop line breaks found in legacy fields. Preserve those with a textarea for the entire edit.
 

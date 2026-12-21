@@ -37,7 +37,7 @@ export interface EditorDraft extends GroupFields {
   initial: GroupFields & { groupId?: string }
   baselineIds: string[]
   ownMembershipChange: boolean
-  edits: Record<string, Partial<WordEdit>>
+  edits: Record<string, Partial<WordEdit> & { originalMeanings?: WordSnapshot['meanings'] }>
   mastery: Record<string, number>
 }
 
@@ -45,7 +45,9 @@ export function editDraftWord(draft: EditorDraft, word: WordSnapshot, change: Wo
   const previous = draft.edits[word.id]
   const patch = change(editableWord(word, previous))
   if (!patch) return draft
-  return { ...draft, edits: { ...draft.edits, [word.id]: { ...previous, ...patch } } }
+  const edit = { ...previous, ...patch }
+  if (patch.meanings && !edit.originalMeanings) edit.originalMeanings = word.meanings
+  return { ...draft, edits: { ...draft.edits, [word.id]: edit } }
 }
 
 function groupText(group: ReturnType<typeof readRelation>) {
@@ -112,7 +114,9 @@ function followGroup(state: RelationData, draft: EditorDraft): EditorDraft {
   if (!group) return draft
   const { initial, baselineIds } = draft
   const { name, notes } = groupText(group)
-  const changed = !draft.ownMembershipChange && !sameMembers(baselineIds, group.wordIds)
+  // A locally reordered list keeps its original baseline until the user resolves the difference.
+  const changed = !draft.ownMembershipChange && sameMembers(draft.ids, baselineIds) &&
+    !sameMembers(baselineIds, group.wordIds)
   if (!changed && name === initial.name && notes === initial.notes) return draft
   const liveIds = changed ? [...group.wordIds] : baselineIds
   return {
@@ -120,7 +124,7 @@ function followGroup(state: RelationData, draft: EditorDraft): EditorDraft {
     initial: { ...initial, name, notes, ids: changed ? liveIds : initial.ids },
     name: draft.name === initial.name ? name : draft.name,
     notes: draft.notes === initial.notes ? notes : draft.notes,
-    ids: changed && sameMembers(draft.ids, baselineIds) ? liveIds : draft.ids,
+    ids: changed ? liveIds : draft.ids,
     baselineIds: liveIds,
   }
 }
@@ -164,6 +168,65 @@ export function restoreDraftMember(draft: EditorDraft, id: string, index: number
   return { ...draft, ids, baselineIds: initial.ids.filter(wid => restored.has(wid)) }
 }
 
+type ListChange =
+  | { kind: 'members'; saved: readonly string[]; proposed: readonly string[] }
+  | { kind: 'meanings'; id: string; saved: WordSnapshot['meanings']; proposed: WordSnapshot['meanings'] }
+
+export class DraftConflict extends Error {
+  readonly change: ListChange
+
+  constructor(change: ListChange) {
+    super(change.kind === 'members' ? '成员或顺序有变动' : '词典释义有变动')
+    this.change = change
+  }
+}
+
+// Preserve empty slots while editing. A remove followed by undo no longer owns the list.
+function changedMeanings(edit: EditorDraft['edits'][string]) {
+  if (!edit.meanings) return
+  const proposed = edit.meanings.filter(row => row !== null)
+  if (JSON.stringify(proposed) !== JSON.stringify(edit.originalMeanings)) return proposed
+}
+
+function checkListChanges(state: RelationData, draft: EditorDraft) {
+  const members = readRelation(state, draft.target)?.wordIds
+  if (members && !sameMembers(draft.ids, draft.baselineIds) &&
+      !sameMembers(members, draft.baselineIds) && !sameMembers(members, draft.ids)) {
+    throw new DraftConflict({ kind: 'members', saved: members, proposed: draft.ids })
+  }
+  for (const [id, edit] of Object.entries(draft.edits)) {
+    const saved = state.words[id]?.meanings
+    if (!saved || !edit.originalMeanings) continue
+    const proposed = changedMeanings(edit)
+    if (!proposed) continue
+    const current = JSON.stringify(saved)
+    if (current !== JSON.stringify(edit.originalMeanings) && current !== JSON.stringify(proposed)) {
+      throw new DraftConflict({ kind: 'meanings', id, saved, proposed })
+    }
+  }
+}
+
+/** A decision acknowledges only the rows shown in this prompt. Save rechecks the latest state. */
+export function resolveDraftConflict(draft: EditorDraft, change: ListChange, choice: 'mine' | 'saved'): EditorDraft {
+  if (change.kind === 'members') {
+    const baselineIds = [...change.saved]
+    return {
+      ...draft, baselineIds, initial: { ...draft.initial, ids: baselineIds },
+      ids: choice === 'saved' ? baselineIds : draft.ids,
+    }
+  }
+  const edits = { ...draft.edits }
+  const edit = { ...edits[change.id] }
+  if (choice === 'mine') edit.originalMeanings = change.saved
+  else {
+    delete edit.originalMeanings
+    delete edit.meanings
+  }
+  if (Object.keys(edit).length) edits[change.id] = edit
+  else delete edits[change.id]
+  return { ...draft, edits }
+}
+
 /** Recheck against the live transaction draft. Word edits and membership are published together. */
 export function saveManagementEdits(state: ManagedTables, pending: EditorDraft, now = Date.now()): void {
   const draft = followGroup(state, pending)
@@ -172,6 +235,7 @@ export function saveManagementEdits(state: ManagedTables, pending: EditorDraft, 
   if (sourceMissing) throw new Error(target.kind === 'isolated' ? '这个单词已不存在' : '该关系已不存在，无法保存')
   if (incomplete) throw new Error('至少保留两个单词')
   if (blankGloss) throw new Error('中文释义不能为空')
+  checkListChanges(state, draft)
 
   if (!single) {
     const destination = !sourceGroup && draft.ownMembershipChange ? { kind } : target
@@ -199,7 +263,8 @@ function saveWordChanges(
       const value = edit[field]
       if (value !== undefined) word[field] = value.trim()
     }
-    if (edit.meanings) word.meanings = structuredClone(edit.meanings.filter(meaning => meaning !== null))
+    const meanings = changedMeanings(edit)
+    if (meanings) word.meanings = structuredClone(meanings)
   }
 
   for (const [wordId, level] of Object.entries(mastery)) {

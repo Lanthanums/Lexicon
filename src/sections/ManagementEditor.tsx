@@ -12,7 +12,7 @@ import {
 import { toast } from 'sonner'
 import { useLibrary } from '@/store/libraryContext'
 import {
-  editableWord, editDraftWord, inspectManagementDraft,
+  DraftConflict, resolveDraftConflict, editableWord, editDraftWord, inspectManagementDraft,
   removeDraftMember, restoreDraftMember, type EditorDraft,
 } from '@/lib/managementEdits'
 import { RELATION_LABELS, groupTitle } from '@/lib/groupNames'
@@ -108,7 +108,12 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const members = useMemberDraft(state, target)
   const { draft, setDraft, selectedWords, order, rateMember, announce, setAnnounce } = members
   const draftUndo = useDraftUndo(state.words)
-  const confirmSave = useManagementConfirmation(true, onClose, error => {
+  const [conflict, setConflict] = useState<DraftConflict | null>(null)
+  const confirmSave = useManagementConfirmation(!conflict, onClose, error => {
+    if (error instanceof DraftConflict) {
+      setConflict(error)
+      return
+    }
     toast.error('更改未保存', { description: error instanceof Error ? error.message : '请检查数据后重试。' })
   })
   const status = inspectManagementDraft(state, draft)
@@ -295,7 +300,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
               }}
             />
             <div className="group-fields">
-              <EditorText layout="group" label="组名" placeholder="组名（留空自动命名）" value={draft.name} disabled={sourceMissing}
+              <EditorText layout="group" label="组名" placeholder="留空自动命名" value={draft.name} disabled={sourceMissing}
                 onChange={name => setDraft(current => ({ ...current, name }))} />
               <EditorText layout="group" label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
                 onChange={notes => setDraft(current => ({ ...current, notes }))} />
@@ -366,6 +371,13 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
         </DialogContent>
       </Dialog>
 
+      <ListConflictDialog error={conflict} words={state.words}
+        onClose={() => setConflict(null)}
+        onChoose={(change, choice) => {
+          setDraft(current => resolveDraftConflict(current, change, choice))
+          setAnnounce('已更新草稿，请检查后保存。')
+        }} />
+
       <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -383,5 +395,46 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function ListConflictDialog({ error, words, onChoose, onClose }: {
+  error: DraftConflict | null
+  words: LibrarySnapshot['words']
+  onChoose: (change: DraftConflict['change'], choice: 'mine' | 'saved') => void
+  onClose: () => void
+}) {
+  if (!error) return null
+  const { change } = error
+  const subject = change.kind === 'meanings' ? '「' + (words[change.id]?.text ?? '该词') + '」的' : ''
+  const describe = (side: 'saved' | 'proposed') => change.kind === 'members'
+    ? change[side].map(id => words[id]?.text ?? '已删除').join(' → ')
+    : change[side].map((row, index) => (index + 1) + '. ' + [row.pos, row.en, row.zh].filter(Boolean).join(' ')).join('\n')
+  return (
+    <AlertDialog open onOpenChange={open => { if (!open) onClose() }}>
+      <AlertDialogContent className="sm:max-w-[540px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="break-words">{subject}{error.message}</AlertDialogTitle>
+          <AlertDialogDescription>请选择一个版本，检查草稿后再保存。其他修改会保留。</AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="grid min-w-0 gap-3">
+          {(['proposed', 'saved'] as const).map(side => (
+            <section key={side} className="min-w-0 rounded-xl bg-muted p-3 text-sm">
+              <h3 className="mb-1 text-xs text-muted-foreground">{side === 'saved' ? '词库当前内容' : '我的草稿'}</h3>
+              <p tabIndex={0} className="max-h-[18vh] select-text overflow-y-auto whitespace-pre-wrap break-words leading-6">
+                {describe(side) || '已清空'}
+              </p>
+            </section>
+          ))}
+        </div>
+        <AlertDialogFooter className="max-sm:grid max-sm:grid-cols-2">
+          <AlertDialogCancel className="max-sm:order-last max-sm:col-span-2">返回编辑</AlertDialogCancel>
+          <AlertDialogAction className="border bg-background text-foreground hover:bg-muted max-sm:px-2" onClick={() => onChoose(change, 'saved')}>
+            使用词库版本
+          </AlertDialogAction>
+          <AlertDialogAction className="max-sm:px-2" onClick={() => onChoose(change, 'mine')}>保留我的修改</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

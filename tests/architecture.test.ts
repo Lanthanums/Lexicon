@@ -198,23 +198,33 @@ test('governance topics cover the decision log and only reference recorded batch
   assert.deepEqual(batches.filter(n => !index.has(n)), [], 'decisions missing from topic index')
 })
 
-test('project guides link to live documents, modules and npm commands', () => {
+test('project guides link to live documents, headings, modules and npm commands', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const { scripts } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
   const guides = ['AGENTS.md', 'README.md', 'README_zh.md', 'docs/ARCHITECTURE.md', 'docs/STRUCTURE.md',
     'docs/STARTUP.md', 'docs/GOVERNANCE.md', 'docs/MEMORY_SCHEDULING.md']
+  const headings = new Map<string, Set<string>>()
   for (const guide of guides) {
     const file = path.join(root, guide)
     const text = readFileSync(file, 'utf8')
-    for (const [, target] of text.matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)/g)) {
-      if (/^(?:https?:|mailto:)/.test(target)) continue
-      assert.ok(existsSync(path.resolve(path.dirname(file), target)), guide + ' links to ' + target)
+    for (const [, href] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^(?:https?:|mailto:)/.test(href)) continue
+      const [target, anchor] = href.split('#')
+      const dest = target ? path.resolve(path.dirname(file), target) : file
+      assert.ok(existsSync(dest), guide + ' links to ' + href)
+      if (!anchor || !dest.endsWith('.md')) continue
+      if (!headings.has(dest)) {
+        const titles = readFileSync(dest, 'utf8').matchAll(/^#{1,6} +(.+)$/gm)
+        headings.set(dest, new Set(Array.from(titles, ([, title]) =>
+          title.trim().toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'))))
+      }
+      assert.ok(headings.get(dest)!.has(decodeURIComponent(anchor)), guide + ' links to ' + href)
     }
     if (guide === 'docs/GOVERNANCE.md') continue // Historical records can name retired modules and scripts.
     for (const [, script] of text.matchAll(/\bnpm run ([\w:-]+)/g)) {
       assert.ok(Object.hasOwn(scripts, script), guide + ' runs ' + script)
     }
-    for (const [, ref] of text.matchAll(/`((?:[\w.-]+\/)+[\w.-]+\.(?:[cm]?[jt]sx?|css|yml|json))`/g)) {
+    for (const [, ref] of text.matchAll(/`(?:node )?((?:[\w.-]+\/)+[\w.-]+\.(?:[cm]?[jt]sx?|css|yml|json))(?=[ `])/g)) {
       if (ref.startsWith('backups/')) continue
       assert.ok(existsSync(path.join(root, ref)) || existsSync(path.join(root, 'src', ref)), guide + ' cites ' + ref)
     }

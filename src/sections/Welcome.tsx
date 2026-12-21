@@ -167,15 +167,7 @@ function DailyCard({
       )}
       {!saved &&
         (data ? (
-          <UnifiedEntry
-            onLocateWord={locate}
-            definition={data}
-            renderTrigger={(add, busy) => (
-              <Button variant="outline" className="mt-6" onClick={add} disabled={busy}>
-                {busy ? '正在归组…' : '加入词库'}
-              </Button>
-            )}
-          />
+          <UnifiedEntry onLocateWord={locate} definition={data} />
         ) : (
           <button className="mt-6 text-sm text-primary" onClick={daily.retry}>
             重新查义

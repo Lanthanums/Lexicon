@@ -698,6 +698,12 @@ await withBrowser(async (page, origin) => {
     }))
   })
   page.setDefaultTimeout(6000)
+  // Keep planning pending after the answer so the intermediate controls can be checked.
+  const evidence = Promise.withResolvers()
+  await page.route(origin + '/wordnet/s.json', async route => {
+    await evidence.promise
+    await route.fulfill({ json: { lookup: {}, senses: {} } })
+  })
   await page.goto(origin)
   const daily = page.locator('.daily')
   await daily.getByRole('button', { name: '加入词库' }).click()
@@ -705,11 +711,18 @@ await withBrowser(async (page, origin) => {
   await gloss.waitFor()
   assert.deepEqual((await readMirror(page, { flush: true })).words, {})
   await gloss.fill('强壮的')
-  const saved = await editAndWaitForMirror(page, () => gloss.press('Enter'))
+  await gloss.press('Enter')
+  const review = page.getByRole('dialog', { name: '补充中文释义' })
+  await review.getByRole('status').filter({ hasText: '正在归组 1/1：stout' }).waitFor()
+  assert.equal(await gloss.isDisabled(), true)
+  assert.equal(await review.getByRole('button', { name: '继续录入' }).isDisabled(), true)
+  assert.equal(await review.getByRole('button', { name: '取消本次录入' }).isEnabled(), true)
+  assert.deepEqual((await readMirror(page, { flush: true })).words, {})
+  const saved = await editAndWaitForMirror(page, () => evidence.resolve())
   assert.deepEqual(Object.values(saved.words).map(word => [word.text, word.gloss, word.source]),
     [['stout', '强壮的', 'manual']])
 })
-console.log('A daily gloss that only repeats the word requires confirmation of a manual definition.')
+console.log('Manual daily gloss submission stays cancellable during planning and saves only on completion.')
 
 for (const stage of ['article', 'lookup']) await withBrowser(async (page, origin) => {
   const provider = { id: 'custom-synthetic', label: '模拟词典', enabled: true, endpoint: 'https://example.invalid/{word}' }

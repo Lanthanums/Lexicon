@@ -242,6 +242,7 @@ For parallel work, assign an area with its tests. Coordinate changes to the shar
 - The entry report reads the joined groups from the published library. If a synchronous listener replaced the synonym table, it checks the latest memberships across that table.
 - Replan on relevant table or settings changes. `commitIfCurrent` replays over concurrent learning and activity changes without inserting another wait before publication.
 - `selectShape` reuses a manual decision only for the same visible candidates. An explicit standalone choice prevents later automatic joins in this batch.
+- `UnifiedEntry` owns both typed input and the daily definition action. An open review may remain on screen while planning resumes. A null progress label means idle or waiting for an answer. An empty label means processing has already started.
 - [`EntryReview.tsx`](../src/sections/EntryReview.tsx) presents missing definitions and relation choices to the active batch. [`keyboard.ts`](../src/components/ui/keyboard.ts) checks composition before keyboard submission.
 
 Preserve input order, explicit skip and manual actions, independent relation decisions and the batch limit. Run the entry tests and [`node tests/beta2.e2e.cjs`](../tests/beta2.e2e.cjs).

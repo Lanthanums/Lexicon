@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import type { LookupResult } from '@/types'
 import { useLibrary } from '@/store/libraryContext'
 import { createEntryEvidence } from '@/platform/synonyms'
@@ -50,7 +50,6 @@ interface UnifiedEntryProps {
   onLocateWord: (id: string) => void
   compact?: boolean
   definition?: LookupResult
-  renderTrigger?: (add: () => void, busy: boolean) => ReactNode
   visible?: boolean
   inputRef?: Ref<HTMLInputElement>
   onResumeInput?: () => void
@@ -60,7 +59,6 @@ export default function UnifiedEntry({
   onLocateWord,
   compact = false,
   definition,
-  renderTrigger,
   inputRef,
   onResumeInput,
   visible = true,
@@ -69,17 +67,18 @@ export default function UnifiedEntry({
   const session = useEntrySession()
   const active = useRef<ReturnType<typeof session.begin>>(undefined)
   const [value, setValue] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState('')
+  // A review can stay open while the next step runs. Only null means no work
+  // is in progress. An empty label lets the dialog show its pending message.
+  const [progress, setProgress] = useState<string | null>(null)
+  const busy = progress !== null
   const [review, setReview] = useState<EntryPrompt | null>(null)
   function finish() {
     const batch = active.current
     if (!batch) return
     active.current = undefined
     batch.close()
-    setBusy(false)
     setReview(null)
-    setProgress('')
+    setProgress(null)
   }
   const release = useEffectEvent(finish)
 
@@ -131,12 +130,11 @@ export default function UnifiedEntry({
     return request
   }
 
-  async function submit(input?: LookupResult) {
+  async function submit() {
     if (!visible || active.current || dictionarySignal.aborted) return
     const attempt = session.begin((prompt) => {
       setReview(prompt)
-      setProgress('')
-      setBusy(false)
+      setProgress(null)
     })
     if (!attempt) {
       session.notify(librarySignal, 'info', '请先完成正在进行的入库', { duration: 5000 })
@@ -146,10 +144,10 @@ export default function UnifiedEntry({
     const { signal } = attempt
     let resume = false
     try {
-      const request = prepareInput(input ?? value)
+      const request = prepareInput(definition ?? value)
       resume = request.kind === 'existing' || request.kind === 'ready'
       if (request.kind !== 'ready') return
-      setBusy(true)
+      setProgress('')
       const evidence = createEntryEvidence(() => getCurrentState().settings, signal)
       const batch = await request.run({
         signal,
@@ -205,9 +203,11 @@ export default function UnifiedEntry({
   }
 
   return (
-    <div data-tutor="entry" className={renderTrigger ? 'contents' : 'entry-panel'}>
-      {renderTrigger ? (
-        renderTrigger(() => void submit(definition), busy)
+    <div data-tutor="entry" className={definition ? 'contents' : 'entry-panel'}>
+      {definition ? (
+        <Button variant="outline" className="mt-6" onClick={() => void submit()} disabled={busy}>
+          {busy ? '正在归组…' : '加入词库'}
+        </Button>
       ) : (
         <>
           {compact && <h2 className="mb-5">录入新词</h2>}
@@ -265,11 +265,10 @@ export default function UnifiedEntry({
       )}
       <EntryReview
         task={review}
-        busy={busy}
         progress={progress}
         onCancel={cancel}
         onCloseAutoFocus={onResumeInput}
-        onAnswered={() => setBusy(true)}
+        onAnswered={() => setProgress('')}
       />
     </div>
   )

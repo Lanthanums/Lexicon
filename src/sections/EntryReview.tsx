@@ -9,8 +9,7 @@ import type { EntryPrompt } from './entrySession'
 
 interface EntryReviewProps {
   task: EntryPrompt | null
-  busy: boolean
-  progress: string
+  progress: string | null
   onAnswered: () => void
   onCancel: () => void
   onCloseAutoFocus?: () => void
@@ -51,10 +50,11 @@ function GroupCandidates({ task, choice, onSelect, onConfirm }: {
   </div>
 }
 
-function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
-  task: EntryReviewTask; busy: boolean; progress: string
+function ReviewStep({ task, progress, onAnswer, onCancel }: {
+  task: EntryReviewTask; progress: string | null
   onAnswer: (answer: EntryReviewAnswer) => void; onCancel: () => void
 }) {
+  const busy = progress !== null
   const heading = useRef<HTMLHeadingElement>(null)
   const fields = useRef<HTMLDivElement>(null)
   const [choice, setChoice] = useState<string | null>(null)
@@ -117,14 +117,14 @@ function ReviewStep({ task, busy, progress, onAnswer, onCancel }: {
   </>
 }
 
-export default function EntryReview({ task, busy, progress, onAnswered, onCancel, onCloseAutoFocus }: EntryReviewProps) {
+export default function EntryReview({ task, progress, onAnswered, onCancel, onCloseAutoFocus }: EntryReviewProps) {
   return <Dialog open={task !== null} onOpenChange={open => { if (!open) onCancel() }}>
     <DialogContent className="entry-review-dialog flex max-h-[85svh] flex-col gap-6 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
       onOpenAutoFocus={event => event.preventDefault()}
       onInteractOutside={event => event.preventDefault()}
       onCloseAutoFocus={onCloseAutoFocus ? event => { event.preventDefault(); onCloseAutoFocus() } : undefined}>
       {task && <ReviewStep key={task.step}
-        task={task} busy={busy} progress={progress} onCancel={onCancel}
+        task={task} progress={progress} onCancel={onCancel}
         onAnswer={answer => { if (task.answer(answer)) onAnswered() }} />}
     </DialogContent>
   </Dialog>

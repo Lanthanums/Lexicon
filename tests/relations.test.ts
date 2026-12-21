@@ -234,8 +234,10 @@ test('validated imports preserve coverage, normalize kinds and archive the dedup
   assert.equal(JSON.stringify(input), raw)
 
   input.customSets.overlap = { ...input.customSets.full, id: 'overlap', wordIds: ['b', 'a'] }
-  assert.throws(() => normalizeState(input), /只能属于一个自定义组/)
-  assert.throws(() => decodeLibrary(JSON.stringify(input)), /只能属于一个自定义组/)
+  const overlapping = normalizeState(input)
+  assert.deepEqual(overlapping.customSets!.overlap.wordIds, ['b', 'a'])
+  assert.deepEqual(overlapping.customSets!.full.wordIds, ['c', 'a'])
+  assert.deepEqual(decodeLibrary(JSON.stringify(input)).state, overlapping)
   input.groups.g.wordIds.push('a')
   assert.throws(() => normalizeState(input), /单词与分组关系不一致/)
   assert.throws(() => decodeLibrary(JSON.stringify(input)), /单词与分组关系不一致/)

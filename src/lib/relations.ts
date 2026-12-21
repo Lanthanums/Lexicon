@@ -157,15 +157,10 @@ function reconcileSets(state: LibraryState, source: 'edit' | 'migration' | 'impo
       original.wordIds = ids
     }
   }
-  const customAssigned = new Set<string>()
   state.customSets ??= {}
   for (const [id, group] of Object.entries(state.customSets)) {
     group.wordIds = members(group)
-    if (group.wordIds.length < 2) { delete state.customSets[id]; continue }
-    for (const wid of group.wordIds) {
-      if (customAssigned.has(wid)) throw new Error('一个词只能属于一个自定义组，请先移出原组')
-      customAssigned.add(wid)
-    }
+    if (group.wordIds.length < 2) delete state.customSets[id]
   }
   return state
 }

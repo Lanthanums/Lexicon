@@ -138,13 +138,15 @@ test('dragging one word between shape and synonym cards preserves the source rel
  }
 })
 
-test('same word can hold one of all three relationships; reassigning preserves the others and manual order',()=>{
+test('creating another custom group preserves every earlier membership and manual order',()=>{
  const s=fixture(),shape=saveGroup(s,{kind:'shape'},{name:'shape',notes:'',wordIds:['b','a']}),near=saveGroup(s,{kind:'synonym'},{name:'near',notes:'',wordIds:['a','c']}),custom=saveGroup(s,{kind:'custom'},{name:'theme',notes:'',wordIds:['a','d']})
  const links = () => deriveManagementView(s).relations.a.map(({ kind, id }) => ({ kind, id }))
  assert.deepEqual(links(), [shape, near, custom])
  const next=saveGroup(s,{kind:'custom'},{name:'new',notes:'',wordIds:['e','a']})
- assert.deepEqual(links(), [shape, near, next])
- assert.deepEqual(s.customSets![next.id].wordIds,['e','a']);assert.equal(deriveManagementView(s).relations.d.length,0)
+ assert.deepEqual(links(), [shape, near, custom, next])
+ assert.deepEqual(s.customSets![next.id].wordIds,['e','a'])
+ assert.deepEqual(s.customSets![custom.id].wordIds,['a','d'])
+ assert.equal(deriveManagementView(s).relations.d.length,1)
 })
 
 test('editing, dragging and removing a shared word affects only the selected synonym groups', () => {
@@ -166,7 +168,10 @@ test('invalid targets never partially mutate a draft; normalized custom data ret
  const s=fixture(),before=structuredClone(s);assert.throws(()=>mergeGroups(s,{ref:{kind:'isolated',id:'a'}},{kind:'custom',id:'missing'},'custom'));assert.deepEqual(s,before)
  const result=mergeGroups(s,{ref:{kind:'isolated',id:'a'}},{kind:'isolated',id:'b'},'custom');s.customSets![result.id].notes='自定义笔记'
  const round=normalizeState(JSON.parse(JSON.stringify(s)));assert.deepEqual(round.customSets,s.customSets)
- round.customSets!.duplicate={...round.customSets![result.id],id:'duplicate'};assert.throws(()=>repairRelations(structuredClone(round)));assert.throws(()=>normalizeState(round))
+ round.customSets!.other={...round.customSets![result.id],id:'other',name:'第二主题',wordIds:['a','c','a']}
+ const normalized=normalizeState(round)
+ assert.deepEqual(normalized, repairRelations(structuredClone(round)))
+ assert.deepEqual(normalized.customSets!.other.wordIds,['a','c'])
 })
 
 test('all three choices apply the same rules across the nine card pairs and six member pairs', () => {
@@ -229,12 +234,12 @@ test('exclusive memberships in uninvolved groups block only the affected drop ch
  repairRelations(state)
  const before = structuredClone(state)
  const { choices } = deriveManagementView(state).previewDrop(source, target, state.settings.threshold)
- assert.ok(!choices.shape.allowed && !choices.custom.allowed)
+ assert.ok(!choices.shape.allowed && choices.custom.allowed)
  assert.match(choices.shape.reason,/其他形近组/)
- assert.match(choices.custom.reason,/其他自定义组/)
+ assert.equal(choices.custom.action,'merge')
  assert.throws(()=>mergeGroups(state,source,target,'shape'),/其他形近组/)
  assert.deepEqual(state,before)
- mergeGroups(state,source,target,'synonym')
+ mergeGroups(state,source,target,'custom')
  assert.deepEqual(state.groups[otherShape.id],before.groups[otherShape.id])
  assert.deepEqual(state.customSets![otherCustom.id],before.customSets![otherCustom.id])
 })
@@ -373,4 +378,24 @@ test('all drop choices share the same validated source and target members', () =
   assert.ok(RELATION_KINDS.every(kind => choices[kind].allowed))
   assert.equal(reads.size, 35)
   assert.equal(Math.max(...reads.values()), 1)
+})
+
+test('one-word custom drag copies membership, forbids duplicate targets, and leaves unrelated groups intact after undo', () => {
+  const state = grouped()
+  const create = (name: string, wordIds: string[]) => saveGroup(state, {kind:'custom'}, {name,notes:name,wordIds})
+  const first = create('本周', ['a','b'])
+  const second = create('课文', ['a','c'])
+  const target = create('考试', ['f','d'])
+  const source = { ref:first, wordId:'a' }
+  const choice = deriveManagementView(state).previewDrop(source, target, .7).choices.custom
+  assert.deepEqual(choice, {allowed:true, action:'join', effect:'copy'})
+  const joined = editLibrary(state, draft => mergeGroups(draft, source, target, 'custom'))
+  const links = (s: LibraryState) => deriveManagementView(s).relations.a.filter(l => l.kind === 'custom').map(l => l.id)
+  assert.deepEqual(links(joined.after), [first.id, second.id, target.id])
+  assert.deepEqual(joined.after.stats, state.stats)
+  assert.equal(deriveManagementView(joined.after).previewDrop(source,target,.7).choices.custom.allowed, false)
+  const removed = editLibrary(joined.after, draft => removeGroupMember(draft, target, 'a'))
+  assert.deepEqual(links(removed.after), [first.id, second.id])
+  assert.deepEqual(removed.undo(removed.after).state.customSets, joined.after.customSets)
+  assert.deepEqual(joined.undo(joined.after).state.customSets, state.customSets)
 })

@@ -188,7 +188,7 @@ export function managementListing(rows: ManagementRows, request: ManagementPageR
     : { view: rows.view, locate, ...managementPage(rows.items, page) } as const
 }
 
-// Keep overlapping synonym links in the index but show their badge only once.
+// Preserve every relationship in the index. Badges show each kind once.
 export function membershipsOf(groups: readonly GroupLink[] = []): GroupKind[] {
   return [...new Set(groups.map(group => group.kind))]
 }

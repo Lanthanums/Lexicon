@@ -27,7 +27,7 @@ The first-run guide introduces all four areas. Choose a lesson to practice group
 
 ## Organise words and relationships
 
-Neutral text labels identify spelling, synonym and custom groups. A word can appear in several synonym groups for different senses, alongside up to one spelling group and one custom group. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
+Neutral text labels identify spelling, synonym and custom groups. A word can belong to many synonym and custom groups and at most one spelling group. Custom groups keep independent order and share one learning record per word. When you add a word, Lexicon joins the matching synonym groups automatically and shows the result in a notification. You can adjust memberships in the group editor.
 
 Hover or focus a card to edit or retry a lookup. Cards show words, phonetics, expandable definitions and five mastery dots. The pencil opens a unified editor for names, notes, type, members, order and word details. Expand a member to edit definitions, phonetics, usage and examples. The list view shows each word once with its memberships and sorting controls. Both views paginate large libraries. Search by spelling, definition or group name and jump to the result. The input and toolbar stay visible in a compact layout while you scroll.
 

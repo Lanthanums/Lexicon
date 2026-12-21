@@ -250,7 +250,7 @@ Preserve input order, explicit skip and manual actions, independent relation dec
 ### Membership and labels
 
 - [`lib/relations.ts`](../src/lib/relations.ts) resolves tables and repairs links. Only the transaction layer calls `repairRelations` on a draft.
-- During import, the decoder verifies exact shape coverage, reverse links and member order before calling `restoreValidatedRelations`. Both paths enforce custom exclusivity and prune short sets in `reconcileSets`.
+- During import, the decoder verifies exact shape coverage, reverse links and member order before calling `restoreValidatedRelations`. Both paths prune short sets in `reconcileSets` and deduplicate membership within each set.
 - Only [`libraryEdits.ts`](../src/lib/libraryEdits.ts) may call `validateLibraryTables` on a repaired draft. This preserves its distinct member arrays through final validation and undo. Ordinary snapshot validation still deduplicates in input order.
 - [`grouping.ts`](../src/lib/grouping.ts) plans and applies moves. [`groupNames.ts`](../src/lib/groupNames.ts) owns stored and displayed names. Explicit manual names survive punctuation and member changes. An empty edit restores automatic naming. Never guess the origin of an imported title from its resemblance to a list of words.
 - [`managementView.ts`](../src/lib/managementView.ts) owns the relation index and binds `previewDrop` to it. The preview shares a single selection across all three zones. Only choices and a recommendation leave the planner. Commit validates the operation on a live draft.
@@ -261,7 +261,7 @@ Preserve input order, explicit skip and manual actions, independent relation dec
 - [`hooks/useRelationView.ts`](../src/hooks/useRelationView.ts) memoizes both the index and the quiz pool by their four input tables. Pass current review statistics at draw time.
 - [`LibrarySearch.tsx`](../src/sections/LibrarySearch.tsx) owns search input and paging. [`PageControls.tsx`](../src/sections/PageControls.tsx) also serves the main list. [`RelationTag.tsx`](../src/sections/RelationTag.tsx) labels membership in the list and member editor.
 
-A word has one backing shape group, even alone. Synonym groups may overlap. Custom membership is exclusive within its kind. Keep ordered member lists and `Word.groupId` consistent. See [drag contracts](DRAG_GROUPING.md).
+A word has one backing shape group, even alone. Both synonym and custom groups may overlap. Only a spelling-group change can displace a word from a third group. Keep ordered member lists and `Word.groupId` consistent. See [drag contracts](DRAG_GROUPING.md).
 
 ### Management UI
 

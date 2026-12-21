@@ -333,6 +333,24 @@ async function checkGroupMoves() {
 }
 
 async function checkOverlappingGroups() {
+  const customSets = {
+    first: { id: 'first', name: '本周', notes: '保留', wordIds: ['orange', 'pupil'], createdAt: 300 },
+    second: { id: 'second', name: '课文', notes: '', wordIds: ['adopt', 'lark'], createdAt: 301 },
+  }
+  await reset({ ...fixture, customSets })
+  const multi = await editAndWaitForMirror(page, () => dragWord('orange', 'second', 'custom'))
+  assert.deepEqual(multi.customSets.first, customSets.first)
+  assert.deepEqual(multi.customSets.second.wordIds, ['adopt', 'lark', 'orange'])
+  await page.reload()
+  await nav('录入与管理词汇')
+  await page.getByRole('button', { name: '瀑布流视图', exact: true }).click()
+  await card('first').locator('[data-management-word=orange]').waitFor()
+  await card('second').locator('[data-management-word=orange]').waitFor()
+  await shot('overlapping-custom')
+  await page.getByRole('button', { name: '列表视图', exact: true }).click()
+  assert.equal(await page.locator('[data-management-word=orange]').count(), 1)
+  report.checks.push('A real drag adds a second custom membership. Reload keeps both cards and a single list row.')
+
   await reset()
   let saved = await editAndWaitForMirror(page, () => dragWord('adapt', 'stories', 'synonym'))
   assert.deepEqual(saved.groups['shape-a'].wordIds, fixture.groups['shape-a'].wordIds)

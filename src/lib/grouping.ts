@@ -25,9 +25,8 @@ function members(state: RelationData, ref: GroupRef) {
   if (ids && ids.length >= 2 && ids.every(id => state.words[id])) return ids
 }
 
-function detach(state: GroupDraft, kind: GroupKind, selected: ReadonlySet<string>, except?: string) {
-  if (kind === 'synonym') return
-  for (const group of Object.values(relationTable(state, kind))) {
+function detachShape(state: GroupDraft, selected: ReadonlySet<string>, except?: string) {
+  for (const group of Object.values(state.groups)) {
     if (group.id !== except) group.wordIds = group.wordIds.filter(id => !selected.has(id))
   }
 }
@@ -100,9 +99,9 @@ function affectedGroups(state: RelationData, kind: GroupKind, ids: ReadonlySet<s
   const groups = new Set<string>()
   for (const id of ids) {
     for (const ref of memberships[id]) if (ref.kind === kind) groups.add(ref.id)
-    // Synonyms may overlap. Only a duplicate or a superset can affect the result,
-    // and either must include the first word. Exclusive kinds must check every word.
-    if (kind === 'synonym') break
+    // Only shapes move a word out of a third group. Overlapping sets only
+    // need to check for duplicates or supersets, which must contain the first word.
+    if (kind !== 'shape') break
   }
   return Array.from(groups, id => table[id])
 }
@@ -141,7 +140,7 @@ function planDrop(
     if (group.wordIds.length === selected.size && group.wordIds.every(id => selected.has(id))) {
       return { allowed: false, reason: '已有相同分组' }
     }
-    if (kind === 'synonym') continue
+    if (kind !== 'shape') continue
     for (const id of group.wordIds) {
       if (!selected.has(id)) continue
       if (id !== wordId) return { allowed: false, reason: `其他${RELATION_LABELS[kind]}会受影响` }
@@ -162,7 +161,7 @@ export function mergeGroups(state: GroupDraft, source: DragItem, target: GroupRe
   const provenance = [...new Set(groups.map(group => group.provenance ?? '').filter(Boolean))].join('\n\n')
   const id = plan.keepId ?? freshGroupId(relationTable(state, kind))
   for (const ref of plan.consumed) consume(state, ref)
-  detach(state, kind, plan.selection.selected)
+  if (kind === 'shape') detachShape(state, plan.selection.selected)
   write(state, kind, id, plan.selection.selected, {
     name: inherited?.name,
     notes,
@@ -230,7 +229,7 @@ export function saveGroup(state: GroupDraft, ref: RelationTarget, input: GroupIn
   const keepsId = source && (source.kind === kind || !Object.hasOwn(relationTable(state, kind), source.id))
   const id = keepsId ? source.id : freshGroupId(relationTable(state, kind))
   if (source && source.kind !== kind) consume(state, source)
-  detach(state, kind, ids, id)
+  if (kind === 'shape') detachShape(state, ids, id)
   write(state, kind, id, ids, {
     ...old,
     name: input.name,

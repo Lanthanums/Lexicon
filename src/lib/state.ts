@@ -201,14 +201,16 @@ export function migrateLibrary(state: LibraryState): LibraryState {
   return state
 }
 
+export function snapshotTime(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
+}
+
 /** Manual imports and automatic recovery accept the same historical formats. */
 export function decodeLibrary(raw: string) {
   const data = JSON.parse(raw) as { snapshotAt?: unknown }
   // JSON.parse already gave us exclusive ownership of the rows, including large definitions.
   const state = migrateLibrary(restoreValidatedRelations(validateLibraryTables(data)))
-  const at = data.snapshotAt
-  const snapshotAt = typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? at : 0
-  return { state, snapshotAt }
+  return { state, snapshotAt: snapshotTime(data.snapshotAt) }
 }
 
 function tryDecode(raw: string | null | undefined) {

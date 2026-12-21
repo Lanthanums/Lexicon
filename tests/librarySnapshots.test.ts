@@ -1,5 +1,5 @@
 import { decodeLibrary } from '../src/lib/state'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createLibrarySnapshots, librarySnapshots, SNAPSHOT_LIMIT_MIB } from '../src/platform/librarySnapshots'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
@@ -121,28 +121,61 @@ test('an interrupted rollback is distinguished from an ordinary stale operation'
   await assert.rejects(staged.rollback(), /read-only/)
 })
 
-test('a stalled decoder releases its worker and checks both copies locally despite late messages', async t => {
-  const deadline = new AbortController()
-  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+function mockDecoder(t: TestContext, reply: () => unknown) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
   t.after(() => {
     if (original) Object.defineProperty(globalThis, 'Worker', original)
     else Reflect.deleteProperty(globalThis, 'Worker')
   })
   let closed = 0
-  class SilentWorker {
-    onmessage?: (event: { data: undefined }) => void
+  class Decoder {
+    onmessage?: (event: { data: unknown }) => void
     postMessage() {
-      deadline.abort(new DOMException('timeout', 'TimeoutError'))
-      // A message already in the queue cannot replace a locally decoded copy.
-      queueMicrotask(() => this.onmessage?.({ data: undefined }))
+      const data = reply()
+      queueMicrotask(() => this.onmessage?.({ data }))
     }
     terminate() { closed++ }
   }
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: SilentWorker })
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: Decoder })
+  return () => closed
+}
+
+test('incomplete decoder messages use the original copies without quarantining a valid mirror', async t => {
+  let message: unknown
+  const closed = mockDecoder(t, () => message)
+  const mirror = rawAt(10, .6)
+  const disk = rawAt(12, .8)
+  const decoded = decodeLibrary(disk)
+  const malformed = [
+    undefined, null, [], {}, JSON.parse(disk), { state: {}, snapshotAt: 12 },
+    { ...decoded, snapshotAt: NaN }, { ...decoded, snapshotAt: -1 },
+    ...Object.keys(decoded.state).map(key => ({ ...decoded, state: { ...decoded.state, [key]: undefined } })),
+    ...[{ settings: {} }, { learning: {} }, { relationArchive: {} }].map(patch =>
+      ({ ...decoded, state: { ...decoded.state, ...patch } })),
+  ]
+  for (const invalid of malformed) {
+    message = invalid
+    const { snapshots, data } = fixture(mirror, disk)
+    assert.deepEqual(await snapshots.load(), decoded)
+    assert.equal(data.has(unreadableKey), false)
+  }
+  message = decoded
+  const restored = await fixture(mirror, disk).snapshots.load()
+  assert.equal(restored.state, decoded.state, 'preserve ownership of a valid decoded graph')
+  assert.equal(closed(), malformed.length + 1)
+})
+
+test('a stalled decoder releases its worker and checks both copies locally despite late messages', async t => {
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const closed = mockDecoder(t, () => {
+    deadline.abort(new DOMException('timeout', 'TimeoutError'))
+    // A message already in the queue cannot replace a locally decoded copy.
+    return undefined
+  })
   const { snapshots } = fixture(rawAt(10, .6), rawAt(12, .8))
   const restored = await snapshots.load()
-  assert.equal(closed, 1)
+  assert.equal(closed(), 1)
   assert.equal(restored.state.settings.threshold, .8)
   assert.equal(restored.snapshotAt, 12)
   assert.equal(restored.readIssue, undefined)

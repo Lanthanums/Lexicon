@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clusterWords, editDistance, prepareSpelling, shapeScore, similarityScore } from '../src/lib/similarity'
+import { clusterWords, prepareSpelling, shapeScore, similarityScore, spellingMetrics } from '../src/lib/similarity'
 
-test('linear-memory edit distance preserves transpositions in both directions', () => {
-  assert.equal(editDistance('abdc', 'abcd'), 1)
-  assert.equal(editDistance('ab', 'bac'), 2)
-  assert.equal(editDistance('bac', 'ab'), 2)
-  assert.equal(editDistance('a'.repeat(20000), 'ab'), 19999)
+test('spelling metrics keep adjacent swaps distinct from contiguous matches', () => {
+  for (const [a, b, distance, longest] of [
+    ['abdc', 'abcd', 1, 2],
+    ['ab', 'bac', 2, 1],
+    ['CA', 'ABC', 3, 1],
+    ['abc', 'axbyc', 2, 1],
+    ['abcxyz', 'xyzdef', 6, 3],
+    ['aaa', 'aaaaa', 2, 3],
+    ['🐈🚦', '😺🚦', 1, 2],
+    ['', 'a', 1, 0],
+    ['a'.repeat(20000), 'ab', 19999, 1],
+  ] as const) {
+    assert.deepEqual(spellingMetrics(a, b), { distance, longest })
+    assert.deepEqual(spellingMetrics(b, a), { distance, longest })
+  }
 })
 
 test('pruning preserves every qualifying exact score including repeats and the shared prefix boost', () => {
@@ -31,6 +41,8 @@ test('thresholds include exact UTF-16, transposition and prefix scores from the 
     ['aaaxb', 'xaaaa', 0.4],
     ['coo-op', 'ocoo-p', 0.6666666666666667],
     ['x🐈', 'a🐈', 0.6666666666666667],
+    // The shared run can raise the score even when none of the units align.
+    ['abcxyz', 'xyzdef', 0.115],
     ['BA', 'ba', 0],
   ] as const) {
     const a = prepareSpelling({ text: first })

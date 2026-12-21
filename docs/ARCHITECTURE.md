@@ -281,7 +281,7 @@ Keep drop targets tied to the original library, skip stale plans and preserve un
 
 ### Similarity and learning
 
-- [`lib/similarity.ts`](../src/lib/similarity.ts) owns shape threshold bounds, spelling and pronunciation matching and clustering. `similarityScore` prunes only scores below its floor using the shared prefix and remaining UTF-16 units. Automatic clustering filters locked words before comparing spellings and maps matches to the original indices.
+- [`lib/similarity.ts`](../src/lib/similarity.ts) owns shape threshold bounds, spelling and pronunciation matching and clustering. `similarityScore` prunes only scores below its floor using the shared prefix and remaining UTF-16 units. `spellingMetrics` computes optimal string alignment distance and the longest contiguous match in one pass. Keep synonym answer grading separate because it counts adjacent swaps as two edits. Automatic clustering filters locked words before comparing spellings and maps matches to the original indices.
 - [`lib/learn.ts`](../src/lib/learn.ts) owns sampling, cadence, threshold scoring, suggestions and trace retention.
 - `readThresholdSuggestion` checks a worker result before it can create a trace. An explicit null records a completed sample without a recommendation. An invalid reply follows the failure path.
 - [`platform/libraryWorkers.ts`](../src/platform/libraryWorkers.ts) owns worker cancellation and release. A raw reply is `unknown` until its job checks it.

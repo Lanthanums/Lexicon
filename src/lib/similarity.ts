@@ -11,25 +11,34 @@ export function isShapeThreshold(value: unknown): value is number {
   return typeof value === 'number' && value >= SHAPE_THRESHOLD.min && value <= SHAPE_THRESHOLD.max
 }
 
-/** Damerau–Levenshtein distance (optimal string alignment). */
-export function editDistance(a: string, b: string): number {
+/** Optimal string alignment and longest common substring use the same UTF-16 comparisons. */
+export function spellingMetrics(a: string, b: string): { distance: number; longest: number } {
   const m = a.length
   const n = b.length
-  if (m === 0) return n
-  if (n === 0) return m
-  // Optimal string alignment only reads the two preceding rows.
-  if (n > m) return editDistance(b, a)
+  if (n > m) return spellingMetrics(b, a)
+  if (n === 0) return { distance: m, longest: 0 }
+  // Distance needs two previous rows. Run lengths only need the previous diagonal.
   let older = new Uint32Array(n + 1)
   let previous = new Uint32Array(n + 1)
   for (let j = 1; j <= n; j++) previous[j] = j
   let current = new Uint32Array(n + 1)
+  const runs = new Uint32Array(n + 1)
+  let longest = 0
   for (let i = 1; i <= m; i++) {
     current[0] = i
     const unit = a.charCodeAt(i - 1)
+    let diagonal = 0
     for (let j = 1; j <= n; j++) {
-      const cost = unit === b.charCodeAt(j - 1) ? 0 : 1
+      const other = b.charCodeAt(j - 1)
+      const cost = unit === other ? 0 : 1
+      const run = cost ? 0 : diagonal + 1
+      diagonal = runs[j]
+      runs[j] = run
+      if (run > longest) longest = run
+
       current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-      if (i > 1 && j > 1 && unit === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === b.charCodeAt(j - 1)) {
+      // Swapping two identical units cannot improve a matching diagonal.
+      if (cost && i > 1 && j > 1 && a.charCodeAt(i - 2) === other && unit === b.charCodeAt(j - 2)) {
         current[j] = Math.min(current[j], older[j - 2] + 1)
       }
     }
@@ -38,24 +47,7 @@ export function editDistance(a: string, b: string): number {
     previous = current
     current = reusable
   }
-  return previous[n]
-}
-
-function longestCommonSubstring(a: string, b: string): number {
-  const m = a.length
-  const n = b.length
-  if (m === 0 || n === 0) return 0
-  if (n > m) return longestCommonSubstring(b, a)
-  const lengths = new Uint32Array(n + 1)
-  let best = 0
-  for (let i = 1; i <= m; i++) {
-    const unit = a.charCodeAt(i - 1)
-    for (let j = n; j >= 1; j--) {
-      lengths[j] = unit === b.charCodeAt(j - 1) ? lengths[j - 1] + 1 : 0
-      if (lengths[j] > best) best = lengths[j]
-    }
-  }
-  return best
+  return { distance: previous[n], longest }
 }
 
 function commonPrefix(a: string, b: string, offsetA = 0, offsetB = 0): number {
@@ -94,7 +86,7 @@ const AUTOMATIC_LENGTH_LIMIT = 256
 export function prepareSpelling({ text, phonetic }: { text: string; phonetic?: string }) {
   return {
     text, pronunciation: normalizePhonetic(phonetic),
-    // Use UTF-16 units, as in editDistance, including punctuation and repeated letters.
+    // Use UTF-16 units, as in spellingMetrics, including punctuation and repeated letters.
     ordered: text.length <= AUTOMATIC_LENGTH_LIMIT ? text.split('').sort().join('') : undefined,
   }
 }
@@ -153,8 +145,9 @@ export function similarityScore(left: Spelling, right: Spelling, minimum = 0): n
       if (prefixBoost(common / maxLen, sharedStart, maxLen) + Number.EPSILON < minimum) return 0
     }
   }
-  const levSim = 1 - editDistance(a, b) / maxLen
-  const lcsRatio = longestCommonSubstring(a, b) / maxLen
+  const { distance, longest } = spellingMetrics(a, b)
+  const levSim = 1 - distance / maxLen
+  const lcsRatio = longest / maxLen
   const edge = (prefix + commonSuffix(a, b)) / (2 * maxLen)
 
   // Edit similarity sets the floor ("one letter off" in a 5-letter word is

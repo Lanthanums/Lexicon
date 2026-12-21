@@ -3,6 +3,7 @@ const path = require('node:path')
 
 const out = path.resolve(process.env.LEXICON_ARTIFACT_DIR || path.join(__dirname, '..', 'verification'))
 const completedGuide = Object.freeze({ name: 'lexicon-guide-v3', value: 'complete' })
+const mirrorKey = 'lexicon-state-v1'
 
 /** Electron has already loaded the application. Only a fresh profile needs a reload. */
 async function skipGuide(page) {
@@ -60,11 +61,15 @@ function frontNotice(page) {
   return page.locator('[data-sonner-toast][data-front=true][data-removed=false]')
 }
 
-function readMirror(page, { flush = false } = {}) {
-  return page.evaluate(flush => {
+function readRawMirror(page, { flush = false } = {}) {
+  return page.evaluate(({ key, flush }) => {
     if (flush) globalThis.dispatchEvent(new Event('pagehide'))
-    return JSON.parse(localStorage.getItem('lexicon-state-v1'))
-  }, flush)
+    return localStorage.getItem(key)
+  }, { key: mirrorKey, flush })
+}
+
+async function readMirror(page, options) {
+  return JSON.parse(await readRawMirror(page, options))
 }
 
 /** Settle startup and earlier edits before timing the next save. Leave the edit itself to autosave. */
@@ -75,12 +80,12 @@ async function editAndWaitForMirror(page, edit) {
   // At the largest readable timestamp a content change is the only observable advance.
   const { snapshotAt } = baseline
   const atLimit = snapshotAt === Number.MAX_SAFE_INTEGER ? JSON.stringify(baseline) : undefined
-  const saved = await page.waitForFunction(({ snapshotAt, atLimit }) => {
-    const next = JSON.parse(localStorage.getItem('lexicon-state-v1'))
+  const saved = await page.waitForFunction(({ key, snapshotAt, atLimit }) => {
+    const next = JSON.parse(localStorage.getItem(key))
     if (!next) return false
     if (atLimit) return next.snapshotAt === snapshotAt && JSON.stringify(next) !== atLimit && next
     return next.snapshotAt > snapshotAt && next
-  }, { snapshotAt, atLimit })
+  }, { key: mirrorKey, snapshotAt, atLimit })
   // Read the exact publication that passed the check, even if a second save has already landed.
   try { return await saved.jsonValue() } finally { await saved.dispose() }
 }
@@ -90,18 +95,21 @@ async function checkMirrorUnchanged(page, expected) {
   assert.deepEqual(await readMirror(page, { flush: true }), expected)
 }
 
-/** Await each IPC result before testing it. Playwright can treat a pending promise as a truthy predicate. */
-async function waitForDiskSnapshot(page, ready, expected = 'the expected revision') {
-  const deadline = performance.now() + 30000
+/** Startup, workers and IPC may publish intermediate versions. Test the state and bytes from one read. */
+async function waitForSnapshot(page, source, ready, { timeout = 30_000, expected = 'the expected revision' } = {}) {
+  assert.ok(source === 'mirror' || source === 'disk', 'Unknown snapshot source: ' + source)
+  const deadline = performance.now() + timeout
   do {
-    const raw = await page.evaluate(() => globalThis.lexicon.loadSnapshot())
+    const raw = source === 'disk'
+      ? await page.evaluate(() => globalThis.lexicon.loadSnapshot())
+      : await readRawMirror(page)
     if (raw) {
       const state = JSON.parse(raw)
-      if (ready(state, raw)) return state
+      if (await ready(state, raw)) return { state, raw }
     }
     await new Promise(resolve => setTimeout(resolve, 150))
   } while (performance.now() < deadline)
-  throw new Error('Disk snapshot did not reach ' + expected)
+  throw new Error(source + ' snapshot did not reach ' + expected)
 }
 
 /** Import a small fixture and wait until its new snapshot is visible in the browser mirror. */
@@ -168,5 +176,5 @@ async function dragMemberAfter(page, grip, target) {
 module.exports = {
   checkManagementToolbar, confirmTwice, dragMemberAfter, frontNotice,
   checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
-  readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForDiskSnapshot,
+  readRawMirror, readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForSnapshot,
 }

@@ -9,11 +9,22 @@ import { fileURLToPath } from 'node:url'
 const directory = fileURLToPath(new URL('.', import.meta.url))
 const require = createRequire(import.meta.url)
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { out } = require('./pageFixture.cjs')
+const { out, waitForSnapshot } = require('./pageFixture.cjs')
 
 function syntheticPage() {
   return Object.assign(new EventEmitter(), { pageErrors: async (): Promise<Error[]> => [] })
 }
+
+test('snapshot polling awaits each predicate and returns the matching bytes without a second read', async () => {
+  const raw = '{ "snapshotAt": 2 }'
+  for (const source of ['disk', 'mirror']) {
+    const versions = ['{"snapshotAt":1}', raw, '{"snapshotAt":3}']
+    const page = { evaluate: async () => versions.shift() }
+    const result = await waitForSnapshot(page, source, async (state: { snapshotAt: number }) => state.snapshotAt === 2)
+    assert.deepEqual(result, { state: { snapshotAt: 2 }, raw })
+    assert.equal(versions.length, 1)
+  }
+})
 
 test('independent desktop suites own distinct profiles and reuse only their own on restart', async t => {
   const first = desktopFixture('fixture')

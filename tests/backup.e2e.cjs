@@ -1,7 +1,7 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
 const {
   frontNotice,
-  checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, skipGuide, waitForDiskSnapshot,
+  checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, readRawMirror, skipGuide, waitForSnapshot,
 } = require('./pageFixture.cjs')
 const { report, run, launchDesktop, closeDesktop, profile } = desktopFixture('backup')
 const path = require('node:path'), fs = require('node:fs/promises'), assert = require('node:assert/strict')
@@ -58,8 +58,10 @@ run(async () => {
   await page.getByRole('navigation').getByRole('button',{name:'录入与管理词汇',exact:true}).click()
   await page.getByRole('textbox',{name:'录入英文单词'}).fill('butter')
   await page.locator('section:not([hidden])').getByRole('button',{name:'查询并加入',exact:true}).click()
-  await page.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('lexicon-state-v1'));return s.learning.addCount===50&&s.learning.traces.length===1},null,{timeout:15000})
-  const learned = await readMirror(page)
+  const { state: learned } = await waitForSnapshot(page, 'mirror',
+    s => s.learning.addCount === 50 && s.learning.traces.length === 1,
+    { timeout: 15_000, expected: 'the 50th-add suggestion' },
+  )
   assert.ok(learned.learning.traces[0].wordCount>0)
   report.checks.push('Desktop custom protocol loads background threshold worker and records 50th-add suggestion')
   await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click()
@@ -136,11 +138,8 @@ run(async () => {
   report.checks.push('Valid import reports a recovery write failure and keeps the original library')
   // The file exists but this one startup cannot inspect it. Do not replace it with the mirror.
   const latest = path.join(profile, 'backups', 'latest.json')
-  await page.waitForFunction(enabled =>
-    JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.enabled === enabled, !originalSetting)
-  const mirror = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
-  await waitForDiskSnapshot(page, (_, raw) => raw === mirror)
-  const newer = JSON.parse(mirror)
+  const { state: newer, raw: mirror } = await waitForSnapshot(page, 'mirror', s => s.learning.enabled === !originalSetting)
+  await waitForSnapshot(page, 'disk', (_, raw) => raw === mirror)
   newer.snapshotAt += 1000
   newer.words.old.gloss = '较新的磁盘副本'
   const protectedDisk = JSON.stringify(newer)
@@ -157,18 +156,16 @@ run(async () => {
   await page.reload()
   await page.getByText('未能读取桌面备份，已打开浏览器副本。请在编辑前核对词库。', { exact: true }).waitFor()
   await resaveUnchangedWord(page)
-  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), mirror)
+  assert.equal(await readRawMirror(page), mirror)
   assert.equal(await fs.readFile(latest, 'utf8'), protectedDisk)
   await closeDesktop()
   ;({ page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.old.gloss === '较新的磁盘副本')
+  const { state: local, raw: disk } = await waitForSnapshot(page, 'mirror', s => s.words.old.gloss === '较新的磁盘副本')
   report.checks.push('A locked desktop snapshot survives an unchanged edit and wins on restart')
 
   // Reverse the fault. A newer browser copy must also survive an inaccessible first read.
-  const disk = await page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
-  await waitForDiskSnapshot(page, (_, raw) => raw === disk)
-  const local = JSON.parse(disk)
+  await waitForSnapshot(page, 'disk', (_, raw) => raw === disk)
   local.snapshotAt += 1000
   local.words.old.gloss = '较新的浏览器副本'
   const protectedMirror = JSON.stringify(local)
@@ -189,11 +186,11 @@ run(async () => {
   await page.reload()
   await page.getByText('未能读取浏览器副本，已打开桌面备份。请在编辑前核对词库。', { exact: true }).waitFor()
   await resaveUnchangedWord(page)
-  assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-state-v1')), protectedMirror)
+  assert.equal(await readRawMirror(page), protectedMirror)
   assert.equal(await fs.readFile(latest, 'utf8'), disk)
   await closeDesktop()
   ;({ page } = await launchDesktop())
   await page.locator('nav[aria-label=主导航]').waitFor()
-  await waitForDiskSnapshot(page, state => state.words.old.gloss === '较新的浏览器副本')
+  await waitForSnapshot(page, 'disk', state => state.words.old.gloss === '较新的浏览器副本')
   report.checks.push('A blocked browser mirror survives an unchanged edit and wins on restart')
 })

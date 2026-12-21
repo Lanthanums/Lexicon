@@ -236,6 +236,22 @@ test('browser and desktop waitForFunction checks must evaluate synchronous condi
   }
 })
 
+test('snapshot waits and parsed reads belong to the fixture while raw fault probes remain possible', async () => {
+  const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+  const sample = [
+    "page.waitForFunction(() => localStorage.getItem('lexicon-state-v1'))",
+    "page.evaluate(() => JSON.parse(window.localStorage.getItem('lexicon-state-v1')))",
+    "page.evaluate(() => localStorage.getItem('lexicon-state-v1'))",
+    "page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-daily-today')))",
+    "waitForSnapshot(page, 'mirror', state => state.snapshotAt > 0)",
+  ].join('\n')
+  for (const filePath of ['tests/loading.e2e.mjs', 'tests/backup.e2e.cjs']) {
+    const [report] = await lint.lintText(sample, { filePath })
+    const blocked = report.messages.filter(message => message.ruleId === 'no-restricted-syntax')
+    assert.deepEqual(blocked.map(message => message.line), [1, 2], filePath)
+  }
+})
+
 test('browser scenarios cannot leave an automatic library overwrite on every reload', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   const sample = [

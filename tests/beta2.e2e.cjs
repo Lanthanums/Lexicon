@@ -280,13 +280,9 @@ async function checkEntryAndRetry(input) {
   await nav('录入与管理词汇')
   await mockDictionary()
   await input.fill('effluent;affluent;effulgent')
-  await page.getByRole('button', { name: '查询并加入', exact: true }).click()
-  await page.waitForFunction(() =>
-    Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(
-      (w) => w.text === 'effulgent',
-    ),
-  )
-  let saved = await readMirror(page)
+  const submit = page.getByRole('button', { name: '查询并加入', exact: true })
+  let saved = await editAndWaitForMirror(page, () => submit.click())
+  assert.ok(Object.values(saved.words).some(word => word.text === 'effulgent'))
   assert.equal(Object.keys(saved.words).length, 68)
   assert.deepEqual(await page.evaluate(() => window._entryRequests), ['effluent', 'affluent', 'effulgent'])
   const eff = Object.values(saved.words).find((w) => w.text === 'effluent'),
@@ -336,7 +332,7 @@ async function checkEntryAndRetry(input) {
   )
 
   await input.fill('coriander;unsourced;blankmeaning')
-  await page.getByRole('button', { name: '查询并加入', exact: true }).click()
+  await submit.click()
   const dialog = page.getByRole('dialog', { name: '补充中文释义', exact: true })
   await dialog.waitFor()
   assert.equal(await page.getByRole('dialog').count(), 1)
@@ -364,17 +360,12 @@ async function checkEntryAndRetry(input) {
   )
 
   await input.fill('meandering;delayedword')
-  await page.getByRole('button', { name: '查询并加入', exact: true }).click()
+  await submit.click()
   await page.waitForFunction(() => typeof window._releaseDelayedLookup === 'function')
   await page.getByRole('button', { name: '取消查询', exact: true }).click()
   await input.fill('cotangent')
-  await page.getByRole('button', { name: '查询并加入', exact: true }).click()
-  await page.waitForFunction(() =>
-    Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(
-      (w) => w.text === 'cotangent',
-    ),
-  )
-  saved = await readMirror(page)
+  saved = await editAndWaitForMirror(page, () => submit.click())
+  assert.ok(Object.values(saved.words).some(word => word.text === 'cotangent'))
   await page.evaluate(() => window._releaseDelayedLookup())
   await page.waitForFunction(() => window._delayedLookupReturned)
   // The mock has returned, but the cancelled pipeline can still be processing the response.
@@ -533,12 +524,8 @@ async function checkHeadwordRepair(input) {
   await importFixture(fixture(0))
   await nav('录入与管理词汇')
   await input.fill('pneumatic')
-  await input.press('Enter')
-  await page.waitForFunction(() =>
-    Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).some(
-      (word) => word.text === 'pneumatic' && word.gloss === '气动的',
-    ),
-  )
+  const entered = await editAndWaitForMirror(page, () => input.press('Enter'))
+  assert.ok(Object.values(entered.words).some(word => word.text === 'pneumatic' && word.gloss === '气动的'))
   assert.equal(
     await page.evaluate(() => window._entryRequests.filter((word) => word === 'pneumatic').length),
     1,
@@ -556,13 +543,10 @@ async function checkHeadwordRepair(input) {
   legacy.groups.pneumatic = { id: 'pneumatic', wordIds: ['pneumatic'], manual: true, createdAt: 1 }
   await importFixture(legacy)
   await nav('录入与管理词汇')
-  await page
-    .locator('[data-card-id=pneumatic]')
+  const retry = page.locator('[data-card-id=pneumatic]')
     .getByRole('button', { name: '重试 pneumatic 的释义', exact: true })
-    .click()
-  await page.waitForFunction(
-    () => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.pneumatic.gloss === '气动的',
-  )
+  const repaired = await editAndWaitForMirror(page, () => retry.click())
+  assert.equal(repaired.words.pneumatic.gloss, '气动的')
   assert.equal(
     await page.evaluate(() => window._entryRequests.filter((word) => word === 'pneumatic').length),
     1,
@@ -581,17 +565,13 @@ async function checkMemberships(input) {
   ]) {
     await importFixture(fixture(0))
     await nav('录入与管理词汇')
-    let count = 0
+    let dual, count = 0
     for (const entry of entries) {
       count += entry.split(';').length
       await input.fill(entry)
-      await input.press('Enter')
-      await page.waitForFunction(
-        (n) => Object.keys(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).length === n,
-        count,
-      )
+      dual = await editAndWaitForMirror(page, () => input.press('Enter'))
+      assert.equal(Object.keys(dual.words).length, count)
     }
-    const dual = await readMirror(page)
     const [lethal, leather, fatal] = ['lethal', 'leather', 'fatal'].map((text) =>
       Object.values(dual.words).find((word) => word.text === text),
     )

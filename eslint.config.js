@@ -126,6 +126,9 @@ export default defineConfig([
       }, {
         selector: "CallExpression[callee.property.name='addInitScript'] CallExpression[callee.property.name='setItem'][arguments.0.value='lexicon-state-v1']",
         message: 'Use openSeededLibrary for initial data. A permanent initializer overwrites saved edits on reload.',
+      }, {
+        selector: ":matches(CallExpression[callee.property.name='waitForFunction'], CallExpression[callee.object.name='JSON'][callee.property.name='parse']) CallExpression[callee.property.name='getItem'][arguments.0.value='lexicon-state-v1']",
+        message: 'Use the page fixture to read a library or wait for a specific publication. Keep raw reads for storage fault probes.',
       }],
     },
   },

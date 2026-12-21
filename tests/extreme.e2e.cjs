@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { frontNotice, skipGuide, waitForDiskSnapshot } = require('./pageFixture.cjs')
+const { frontNotice, skipGuide, readMirror, waitForSnapshot } = require('./pageFixture.cjs')
 const { report, run, closeDesktop, launchDesktop, profile } = desktopFixture('extreme')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
@@ -52,8 +52,12 @@ async function importFixture(data) {
   await frontNotice(page).getByText('备份已导入', { exact: true }).waitFor({ timeout: 30000 })
 }
 
-function persisted(count, accept = () => true) {
-  return waitForDiskSnapshot(page, state => Object.keys(state.words).length === count && accept(state), count + ' words')
+async function persisted(count, accept = () => true) {
+  const { state } = await waitForSnapshot(page, 'disk',
+    saved => Object.keys(saved.words).length === count && accept(saved),
+    { expected: count + ' words' },
+  )
+  return state
 }
 
 async function mockDictionary() {
@@ -89,7 +93,8 @@ run(async () => {
   assert.ok(report.measurements.largeBackupBytes > 5 * 1024 * 1024)
   await importFixture(large)
   await persisted(10000)
-  assert.notEqual(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('lexicon-state-v1') ?? '{"words":{}}').words).length), 10000)
+  const mirror = await readMirror(page)
+  if (mirror !== null) assert.notEqual(Object.keys(mirror.words).length, 10000)
   await nav('录入与管理词汇')
   await page.locator('[data-card-id]').first().waitFor()
   assert.equal(await page.locator('[data-card-id]').count(), 60)

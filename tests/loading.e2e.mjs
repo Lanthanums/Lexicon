@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
-import { editAndWaitForMirror, frontNotice, readMirror } from './pageFixture.cjs'
+import { editAndWaitForMirror, frontNotice, readMirror, readRawMirror, waitForSnapshot } from './pageFixture.cjs'
 
 const mirror = JSON.stringify({
   words: { w: { id: 'w', text: 'calm', gloss: '平静', groupId: 'g', source: 'manual', addedAt: 1, meanings: [] } },
@@ -18,14 +18,12 @@ for (const chunk of ['App', 'openLibrary', 'librarySnapshots']) {
     assert.equal(await page.getByRole('navigation').count(), 0)
     assert.equal(await page.evaluate(() => performance.getEntriesByName('startup:failed').length), 1)
     assert.equal(await page.evaluate(() => performance.getEntriesByName('startup:app').length), 0)
-    const snapshot = () => page.evaluate(() => localStorage.getItem('lexicon-state-v1'))
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-    assert.equal(await snapshot(), mirror)
+    assert.equal(await readRawMirror(page, { flush: true }), mirror)
     await page.unroute(path)
     await page.getByRole('button', { name: '重新加载' }).click()
     await page.getByRole('navigation').waitFor()
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).snapshotAt > 99)
-    assert.deepEqual(JSON.parse(await snapshot()).words, JSON.parse(mirror).words)
+    const { state } = await waitForSnapshot(page, 'mirror', saved => saved.snapshotAt > 99, { timeout: 5000 })
+    assert.deepEqual(state.words, JSON.parse(mirror).words)
   })
 }
 console.log('Missing startup modules keep storage unchanged and support a manual reload.')
@@ -150,11 +148,11 @@ async function checkReleasedLibrary(page, origin, article) {
   }
   await button('设置与备份').click()
   await button('清空全部数据').click()
-  await button('全部清空').click()
-  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('lexicon-state-v1')).words.w)
+  const cleared = await editAndWaitForMirror(page, () => button('全部清空').click())
+  assert.equal(cleared.words.w, undefined)
   // Publish again and return to the home screen so React can also advance its previous render.
-  await page.getByRole('slider', { name: '匹配阈值' }).press('ArrowRight')
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.threshold === .71)
+  const changed = await editAndWaitForMirror(page, () => page.getByRole('slider', { name: '匹配阈值' }).press('ArrowRight'))
+  assert.equal(changed.settings.threshold, .71)
   await button('今日学习').click()
   await page.getByRole('textbox', { name: '录入英文单词' }).fill('new entry')
   await assertInitialLibraryReleased(page)

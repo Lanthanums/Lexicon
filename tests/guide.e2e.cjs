@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { dragMemberAfter, editAndWaitForMirror, importAndWaitForMirror, out, readMirror } = require('./pageFixture.cjs')
+const { dragMemberAfter, editAndWaitForMirror, importAndWaitForMirror, out, readMirror, waitForSnapshot } = require('./pageFixture.cjs')
 const { report, run, launchDesktop } = desktopFixture('motion-guide', { continuousFrames: true, reportName: 'guide' })
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict')
 
@@ -111,7 +111,24 @@ async function gestureCourse({keyboard=false,capture=false}={}){
 async function replay(){await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click();await page.getByRole('button',{name:'互动使用教学',exact:true}).click();await arrive('directory')}
 run(async () => {
  page = (await launchDesktop()).page
-  page.setDefaultTimeout(7000);await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>localStorage.getItem('lexicon-state-v1'));const blank=await readMirror(page);await arrive('overview');await page.setViewportSize({width:390,height:900});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1});await page.setViewportSize({width:1440,height:1000});await page.waitForFunction(()=>{const r=document.querySelector('.guide-panel').getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<1.5});await beginFrames();await gestureCourse({capture:true});await endFrames('desktop');assert.deepEqual(await readMirror(page),blank)
+ page.setDefaultTimeout(7000)
+ await page.setViewportSize({ width: 1440, height: 1000 })
+ const { state: blank } = await waitForSnapshot(page, 'mirror', state => state.snapshotAt > 0, { timeout: 7000 })
+ await arrive('overview')
+ await page.setViewportSize({ width: 390, height: 900 })
+ await page.waitForFunction(() => {
+  const r = document.querySelector('.guide-panel').getBoundingClientRect()
+  return r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1
+ })
+ await page.setViewportSize({ width: 1440, height: 1000 })
+ await page.waitForFunction(() => {
+  const r = document.querySelector('.guide-panel').getBoundingClientRect()
+  return Math.abs(r.x + r.width / 2 - innerWidth / 2) < 1.5
+ })
+ await beginFrames()
+ await gestureCourse({ capture: true })
+ await endFrames('desktop')
+ assert.deepEqual(await readMirror(page), blank)
  assert.equal(await page.locator('[data-card-id^="guide-"]').count(),0);assert.equal(await page.locator('h1').innerText(),'Lexicon');report.checks.push('One four-module overview plus four hidden gestures use the real management UI; actual word/card drags, held-mouse sorting and mastery slider succeed; practice provider never changes empty personal data')
  await page.getByRole('navigation').getByRole('button',{name:'设置与备份',exact:true}).click();const fixture=structuredClone(blank);fixture.words.personal={id:'personal',text:'personal',gloss:'合成个人词库',meanings:[],source:'manual',groupId:'personal',addedAt:1};fixture.groups.personal={id:'personal',wordIds:['personal'],manual:false,createdAt:1}
  const populated=await importAndWaitForMirror(page,'synthetic-motion.json',fixture);await page.getByRole('button',{name:/^深色 /}).click();await page.setViewportSize({width:390,height:900});await page.emulateMedia({reducedMotion:'reduce'});await replay();await beginFrames();await gestureCourse({keyboard:true,capture:true});await endFrames('narrow');assert.deepEqual(await readMirror(page),populated)

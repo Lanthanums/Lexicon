@@ -1,5 +1,5 @@
 const { desktopFixture } = require('./desktopFixture.cjs')
-const { checkManagementToolbar, importAndWaitForMirror, out, skipGuide } = require('./pageFixture.cjs')
+const { checkManagementToolbar, importAndWaitForMirror, out, readMirror, skipGuide } = require('./pageFixture.cjs')
 const { report, run, closeDesktop, launchDesktop } = desktopFixture('appearance')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -164,20 +164,17 @@ run(async () => {
   await page.getByRole('dialog').waitFor()
   await shot('13-dialog-dark')
   await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
-  const fixture = await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem('lexicon-state-v1'))
-    const g = {id:'layout-shape',wordIds:[],kind:'confusable',manual:false,createdAt:1}
-    const definitions = [
-      ['property', '所有物，财产；地产，房地产；房地产股票（或投资）（properties）；〈法律〉所有权，处置权；特性，性质'],
-      ['proprietor', '所有者；业主；经营者'], ['propriety', '得体；礼节；合宜'], ['proprietary', '所有权的；专有的；私有的'],
-    ]
-    s.words = {}; s.groups = { [g.id]: { ...g, wordIds: [] } }; s.stats = {}; s.synonymSets = {}
-    definitions.forEach(([text, gloss], i) => {
-      const id = 'fixture-' + i
-      s.words[id] = { id, text, gloss, meanings: [], source: 'manual', groupId: g.id, addedAt: i + 1 }
-      s.groups[g.id].wordIds.push(id)
-    })
-    return JSON.stringify(s)
+  const group = { id: 'layout-shape', wordIds: [], kind: 'confusable', manual: false, createdAt: 1 }
+  const fixture = await readMirror(page)
+  Object.assign(fixture, { words: {}, groups: { [group.id]: group }, stats: {}, synonymSets: {} })
+  const definitions = [
+    ['property', '所有物，财产；地产，房地产；房地产股票（或投资）（properties）；〈法律〉所有权，处置权；特性，性质'],
+    ['proprietor', '所有者；业主；经营者'], ['propriety', '得体；礼节；合宜'], ['proprietary', '所有权的；专有的；私有的'],
+  ]
+  definitions.forEach(([text, gloss], i) => {
+    const id = 'fixture-' + i
+    fixture.words[id] = { id, text, gloss, meanings: [], source: 'manual', groupId: group.id, addedAt: i + 1 }
+    group.wordIds.push(id)
   })
   await nav('设置与备份')
   await importAndWaitForMirror(page, 'layout-fixture.json', fixture)
@@ -228,7 +225,7 @@ run(async () => {
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('button', { name: /^深色 / }).click(); await dark(true)
-  const management = JSON.parse(fixture)
+  const management = structuredClone(fixture)
   for (let i = 0; i < 48; i++) {
     const id = 'isolated-' + i
     management.words[id] = { id, text: 'example ' + i, gloss: '词库示例', meanings: [], source: 'manual', groupId: id, addedAt: i + 10 }

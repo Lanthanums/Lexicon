@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { frontNotice, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
+import { frontNotice, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, waitForSnapshot } from './pageFixture.cjs'
 import { installPendingBackup, openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function downloadJson(page, button, expectedName) {
@@ -41,8 +41,8 @@ await withBrowser(async (page, origin) => {
   // An ordinary edit lands while disk is still reading the requested recovery copy.
   const checks = await page.evaluate(() => window.recoveryChecks)
   const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
-  await toggle.click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.learning.enabled === false)
+  const toggled = await editAndWaitForMirror(page, () => toggle.click())
+  assert.equal(toggled.learning.enabled, false)
   assert.equal(await page.evaluate(() => window.recoveryChecks), checks)
   await page.evaluate(() => window.finishRead(JSON.stringify({ words: {}, groups: {}, stats: {} })))
   const outcome = frontNotice(page).getByText(/^(词库已恢复|备份期间词库发生变化，请重新恢复)$/)
@@ -212,12 +212,9 @@ await withBrowser(async (page, origin) => {
   await page.goto(origin)
   await page.getByRole('button', { name: '设置与备份' }).click()
   const fixture = { words: {}, groups: {}, stats: {}, learning: { enabled: true, addCount: 100, traces: [] } }
-  await importAndWaitForMirror(page, 'hundred.json', fixture)
-  const observed = await page.evaluate(() => ({
-    messages: window.thresholdMessages,
-    learning: JSON.parse(localStorage.getItem('lexicon-state-v1')).learning,
-  }))
-  assert.deepEqual(observed, { messages: [], learning: fixture.learning })
+  const imported = await importAndWaitForMirror(page, 'hundred.json', fixture)
+  assert.deepEqual(await page.evaluate(() => window.thresholdMessages), [])
+  assert.deepEqual(imported.learning, fixture.learning)
 })
 console.log('Importing past milestones never synthesizes new learning history.')
 
@@ -262,8 +259,9 @@ for (const invalidReply of [false, true]) await withBrowser(async (page, origin)
   if (invalidReply) {
     await page.evaluate(() => window.jobs[0].finish({ suggested: .8, f1: Infinity, positivePairs: 2 }))
     await page.getByText('本次阈值建议未生成，录入与复习已保存', { exact: true }).waitFor()
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.addCount === 50)
-    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces), [])
+    const { state: added } = await waitForSnapshot(page, 'mirror', s => s.learning.addCount === 50, { timeout: 6000 })
+    assert.deepEqual(added.learning.traces, [])
+    await checkMirrorUnchanged(page, added)
     await page.reload()
     await button('录入与管理词汇').click()
     await page.locator('[data-card-id]').getByText('flux', { exact: true }).first().waitFor()
@@ -274,14 +272,13 @@ for (const invalidReply of [false, true]) await withBrowser(async (page, origin)
   const slider = page.getByRole('slider', { name: '匹配阈值', exact: true })
   await slider.press('ArrowRight')
   assert.equal(await slider.getAttribute('aria-valuenow'), '0.71')
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.threshold === .71)
+  // Let the initial edit and slider change coalesce. The original job must already be stale.
+  const { state: adjusted } = await waitForSnapshot(page, 'mirror', s => s.settings.threshold === .71, { timeout: 6000 })
+  assert.equal(adjusted.learning.addCount, 50)
   const pending = await page.evaluate(() => window.jobs.map(({ threshold, stopped }) => [threshold, stopped]))
-  await page.evaluate(() => window.jobs.forEach(job => job.finish()))
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces.length > 0)
-  const recorded = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces.map(trace => trace.previous))
+  const recorded = await editAndWaitForMirror(page, () => page.evaluate(() => window.jobs.forEach(job => job.finish())))
   assert.deepEqual(pending, [[.7, true], [.71, false]])
-  assert.deepEqual(recorded, [.71])
+  assert.deepEqual(recorded.learning.traces.map(trace => trace.previous), [.71])
 })
 console.log('Only pending suggestions resample. Invalid replies cannot make the saved library unreadable.')
 
@@ -324,8 +321,8 @@ await withBrowser(async (page, origin) => {
   })
   await page.waitForFunction(() => window.finishRead)
   await button('清空全部数据').click()
-  await button('全部清空').click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.addCount === 0)
+  const cleared = await editAndWaitForMirror(page, () => button('全部清空').click())
+  assert.equal(cleared.learning.addCount, 0)
   await page.evaluate(async () => {
     window.finishRead()
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -361,7 +358,7 @@ await withBrowser(async (page, origin) => {
   assert.equal(await notice.getAttribute('data-leaving'), null)
   await page.clock.fastForward(7500)
   await notice.waitFor({ state: 'detached' })
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.traces[0].ack)
+  await waitForSnapshot(page, 'mirror', s => s.learning.traces[0].ack, { timeout: 6000 })
 })
 console.log('Learning notices retain their full lifetime after importing a trace with the same ID.')
 
@@ -412,8 +409,8 @@ await withBrowser(async (page, origin) => {
   await page.getByText('词库未更改，请关闭词条或分组编辑器后重试', { exact: true }).waitFor()
   assert.equal(await gloss.inputValue(), '未保存的草稿')
   assert.equal(await page.evaluate(() => localStorage.getItem('lexicon-before-import')), null)
-  await button('保存词条').click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).words.a.gloss === '未保存的草稿')
+  const saved = await editAndWaitForMirror(page, () => button('保存词条').click())
+  assert.equal(saved.words.a.gloss, '未保存的草稿')
 })
 console.log('Starting a draft during a pending import keeps the draft and cancels the old replacement.')
 
@@ -489,9 +486,9 @@ await withBrowser(async (page, origin) => {
   assert.equal(await page.locator('[data-management-word]').count(), 0)
 
   async function enter() {
-    await input.press('Enter')
-    await page.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('lexicon-state-v1')).words).length === 1)
-    return page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lexicon-state-v1')).words)[0].gloss)
+    const saved = await editAndWaitForMirror(page, () => input.press('Enter'))
+    assert.equal(Object.keys(saved.words).length, 1)
+    return Object.values(saved.words)[0].gloss
   }
   assert.equal(await enter(), '模拟词义2')
   await button('设置与备份').click()
@@ -949,9 +946,8 @@ await withBrowser(async (page, origin) => {
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()
   const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
   await toggle.waitFor()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1'))?.snapshotAt > 0)
+  const { state: before } = await waitForSnapshot(page, 'mirror', s => s.snapshotAt > 0)
   await page.clock.pauseAt(new Date(start.getTime() + 60000))
-  const before = await readMirror(page)
   await checkMirrorUnchanged(page, before)
   await toggle.click()
   assert.deepEqual(await readMirror(page), before)
@@ -1007,12 +1003,12 @@ await withBrowser(async (page, origin) => {
   const initial = await toggle.isChecked()
   await toggle.click()
   await page.getByText('词库未能保存，请立即导出备份', { exact: true }).waitFor()
-  const { saves, enabled } = await page.evaluate(() => {
+  const { saves, raw } = await page.evaluate(() => {
     window.dispatchEvent(new Event('pagehide'))
     window.dispatchEvent(new Event('beforeunload'))
-    return { saves: window.saves, enabled: JSON.parse(localStorage.getItem('lexicon-state-v1')).learning.enabled }
+    return { saves: window.saves, raw: localStorage.getItem('lexicon-state-v1') }
   })
-  assert.equal(enabled, !initial)
+  assert.equal(JSON.parse(raw).learning.enabled, !initial)
   const firstAt = saves[0][1]
   assert.deepEqual(saves, [[initial, firstAt], [!initial, firstAt + 1], [!initial, firstAt + 2]])
 })

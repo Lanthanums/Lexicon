@@ -1,4 +1,4 @@
-import type { DictProviderConfig, LookupResult, WordMeaning } from '@/types'
+import { isRecord, type DictProviderConfig, type LookupResult, type WordMeaning } from '@/types'
 import { plainDefinition } from '../../lib/definitionQuality'
 import { md5 } from 'js-md5'
 import { fetchLexical } from '../lexicalTransport'
@@ -13,7 +13,20 @@ async function sha256Hex(text: string): Promise<string> {
     .join('')
 }
 
-/* ---------- provider: baidu translate ---------- */
+// Both signed services treat HTTP errors as misses. Unreadable JSON and a null
+// body keep the request failure path in the provider chain.
+async function translationResponse(url: string, signal?: AbortSignal) {
+  const response = await fetchLexical(url, { route: 'forward', signal })
+  if (!response.ok) return
+  const fields: unknown = await response.json()
+  if (fields == null) throw new TypeError('Empty translation response')
+  return isRecord(fields) ? fields : undefined
+}
+
+function translationText(value: unknown) {
+  if (typeof value !== 'string') throw new TypeError('Invalid translation text')
+  return value
+}
 
 export async function baiduLookup(
   word: string,
@@ -26,16 +39,23 @@ export async function baiduLookup(
   const url =
     `https://fanyi-api.baidu.com/api/trans/vip/translate?q=${encodeURIComponent(word)}` +
     `&from=en&to=zh&appid=${cfg.appId}&salt=${salt}&sign=${sign}`
-  const res = await fetchLexical(url, { route: 'forward', signal })
-  if (!res.ok) return null
-  const data = (await res.json()) as {
-    trans_result?: Array<{ src: string; dst: string }>
-    error_code?: string
-  }
-  return plainDefinition(word, data.trans_result?.[0]?.dst)
+  const data = await translationResponse(url, signal)
+  const first: unknown = Array.isArray(data?.trans_result) ? data.trans_result[0] : undefined
+  if (!isRecord(first) || first.dst == null) return null
+  return plainDefinition(word, translationText(first.dst))
 }
 
-/* ---------- provider: youdao zhiyun (registered) ---------- */
+function cloudMeanings(explains: unknown): WordMeaning[] {
+  if (explains == null) return []
+  if (!Array.isArray(explains)) throw new TypeError('Invalid translation meanings')
+  return explains.slice(0, 4).map(value => {
+    const text = translationText(value).trim()
+    const match = /^([a-z]+\.)\s*(.+)$/i.exec(text)
+    return match
+      ? { pos: match[1], en: '', zh: match[2].trim() }
+      : { pos: '', en: '', zh: text }
+  })
+}
 
 export async function youdaoCloudLookup(
   word: string,
@@ -53,27 +73,17 @@ export async function youdaoCloudLookup(
   const url =
     `https://openapi.youdao.com/api?q=${encodeURIComponent(word)}&from=en&to=zh-CHS` +
     `&appKey=${encodeURIComponent(cfg.appId)}&salt=${salt}&sign=${sign}&signType=v3&curtime=${curtime}`
-  const res = await fetchLexical(url, { route: 'forward', signal })
-  if (!res.ok) return null
-  const data = (await res.json()) as {
-    errorCode?: string
-    translation?: string[]
-    basic?: { phonetic?: string; explains?: string[] }
-  }
-  if (data.errorCode !== '0' || !data.translation?.[0]) return null
-  const meanings: WordMeaning[] = (data.basic?.explains ?? [])
-    .slice(0, 4)
-    .map((e) => {
-      const m = /^([a-z]+\.|abbr\.)\s*(.+)$/i.exec(e.trim())
-      return m
-        ? { pos: m[1], en: '', zh: m[2].trim() }
-        : { pos: '', en: '', zh: e.trim() }
-    })
-  const definition = plainDefinition(word, data.translation[0])
+  const data = await translationResponse(url, signal)
+  const first: unknown = Array.isArray(data?.translation) ? data.translation[0] : undefined
+  if (data?.errorCode !== '0' || !first) return null
+  const basic = isRecord(data.basic) ? data.basic : undefined
+  const meanings = cloudMeanings(basic?.explains)
+  const phone = basic?.phonetic
+  const definition = plainDefinition(word, translationText(first))
   if (!definition) return null
   return {
     text: word,
-    phonetic: data.basic?.phonetic ? `/${data.basic.phonetic}/` : undefined,
+    phonetic: typeof phone === 'string' && phone ? `/${phone}/` : undefined,
     gloss: definition.gloss,
     meanings: meanings.length ? meanings : definition.meanings,
   }

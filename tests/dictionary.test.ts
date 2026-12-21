@@ -234,6 +234,52 @@ test('a translation without separate senses still has a single untyped meaning',
   assert.deepEqual(result.meanings, [{ pos: '', en: '', zh: '笔记' }])
 })
 
+test('configured translators cannot cache an indexed object or the first character of a string', async t => {
+  const fallback = { id: 'custom-test', label: 'Backup', enabled: true, endpoint: 'https://example.invalid/{word}' }
+  const samples = [
+    { provider: baidu, response: { trans_result: { 0: { dst: '错误' } } } },
+    { provider: cloud, response: { errorCode: '0', translation: '词汇' } },
+    { provider: cloud, response: { errorCode: '0', translation: { 0: '错误' } } },
+  ]
+  let reply: unknown
+  const request = t.mock.method(globalThis, 'fetch', async (input: string) =>
+    input.includes('example.invalid') ? new Response('备用词义') : Response.json(reply))
+  for (const { provider, response } of samples) {
+    reply = response
+    const { lookupWord } = dictionary([provider, fallback])
+    assert.equal((await lookupWord('vocabulary')).gloss, '备用词义')
+    assert.equal((await lookupWord('vocabulary')).gloss, '备用词义')
+  }
+  assert.equal(request.mock.callCount(), samples.length * 2)
+})
+
+test('invalid optional phonetics cannot replace valid text or supply dictionary evidence', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    errorCode: '0', translation: ['词汇'], basic: { phonetic: { ipa: 'broken' }, explains: ['n. 词汇'] },
+  }))
+  const result = await dictionary([cloud]).lookupWord('vocabulary')
+  assert.equal(result.phonetic, undefined)
+  assert.equal(result.gloss, '词汇')
+  assert.equal(isUsableBackup(result), false)
+  assert.deepEqual(result.meanings, [{ pos: 'n.', en: '', zh: '词汇' }])
+})
+
+test('unreadable translation payloads remain distinct from a provider miss', async t => {
+  let reply: unknown
+  t.mock.method(globalThis, 'fetch', async () => Response.json(reply))
+  for (const provider of [baidu, cloud]) {
+    const { lookupWord } = dictionary([provider])
+    reply = null
+    await assert.rejects(lookupWord('note'), WordLookupNetworkError)
+    reply = {}
+    await assert.rejects(lookupWord('note'), WordNotFoundError)
+    reply = provider === cloud
+      ? { errorCode: '0', translation: ['词汇'], basic: { explains: [false] } }
+      : { trans_result: [{ dst: {} }] }
+    await assert.rejects(lookupWord('note'), WordLookupNetworkError)
+  }
+})
+
 test('custom providers fall back to the first translation when the configured string is blank', async t => {
   const provider = {
     id: 'custom-test', label: 'Test', enabled: true,

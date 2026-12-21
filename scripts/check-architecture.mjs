@@ -17,7 +17,7 @@ const relative = file => path.relative(root, file).replaceAll('\\', '/')
 const list = (folder, extensions) => ts.sys.readDirectory(path.join(root, folder), extensions)
 const styles = list('src', ['.css'])
 const desktop = list('electron', ['.cjs', '.js', '.mjs'])
-const shared = list('shared', ['.json'])
+const shared = list('shared', ['.json', '.cjs'])
 const code = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
 const configs = ts.sys.readDirectory(root, code, undefined, ['*.config.*'], 1)
 const tests = list('tests', code)
@@ -64,15 +64,17 @@ const layers = {
   sections: ['types', 'lib', 'platform', 'hooks', 'store', 'components'],
   pages: ['types', 'lib', 'platform', 'hooks', 'store', 'components', 'sections'],
   shell: ['types', 'lib', 'platform', 'hooks', 'store', 'components', 'sections', 'pages'],
-  electron: ['shared'],
+  electron: ['shared', 'host'],
   shared: [],
-  config: ['scripts', 'shared'],
+  host: ['shared'],
+  config: ['scripts', 'shared', 'host'],
   scripts: ['lib', 'types', 'shared', 'config'],
-  tests: ['lib', 'types', 'platform', 'store', 'hooks', 'components', 'sections', 'pages', 'electron', 'shared', 'config', 'scripts'],
+  tests: ['lib', 'types', 'platform', 'store', 'hooks', 'components', 'sections', 'pages', 'electron', 'shared', 'host', 'config', 'scripts'],
 }
 function layerOf(file) {
   const [folder, subfolder, child] = file.split('/')
   if (!subfolder) return 'config'
+  if (folder === 'shared' && file.endsWith('.cjs')) return 'host'
   return folder === 'src' ? (child ? subfolder : 'shell') : folder
 }
 
@@ -93,7 +95,7 @@ function checkPackage(file, specifier) {
     return
   }
   external.add(pkg)
-  if (layer === 'electron') {
+  if (layer === 'electron' || layer === 'host') {
     // Sandboxed preload has no Node filesystem access. Only the two entries own Electron.
     if (specifier === 'electron' && entries.includes(file)) return
     if (file !== 'electron/preload.cjs' && isBuiltin(specifier)) return

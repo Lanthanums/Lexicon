@@ -7,7 +7,7 @@ const { app, BrowserWindow, protocol, ipcMain, shell, dialog, nativeTheme } = re
 const { readFile } = require('node:fs/promises')
 const { createSnapshotStore } = require('./snapshot.cjs')
 const path = require('node:path')
-const { proxy } = require('./dictionaryProxy.cjs')
+const { dictionaryResponse } = require('../shared/dictionaryProxy.cjs')
 const backgrounds = require('../shared/appearance.json')
 
 if (process.env.LEXICON_TEST_DATA) app.setPath('userData', path.resolve(process.env.LEXICON_TEST_DATA))
@@ -23,8 +23,8 @@ async function handleProtocol(request) {
   try {
     const url = new URL(request.url)
     if (url.hostname !== 'app' || request.method !== 'GET') return new Response('Forbidden', { status: 403 })
-    if (url.pathname.startsWith('/youdao/')) return await proxy('https://dict.youdao.com' + url.pathname.slice(7) + url.search, app.getVersion())
-    if (url.pathname === '/fwd') return await proxy(url.searchParams.get('url'), app.getVersion())
+    const dictionary = dictionaryResponse(url, app.getVersion())
+    if (dictionary) return await dictionary
     const root = path.join(app.getAppPath(), 'dist')
     const decoded = decodeURIComponent(url.pathname)
     const file = path.resolve(root, '.' + (decoded === '/' ? '/index.html' : decoded))

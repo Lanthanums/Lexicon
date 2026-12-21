@@ -69,4 +69,12 @@ async function proxy(raw, version) {
   } finally { clearTimeout(timer) }
 }
 
-module.exports = { proxy }
+// Both hosts forward the same two routes. Other paths stay with the local asset server.
+function dictionaryResponse(url, version) {
+  if (url.pathname.startsWith('/youdao/')) {
+    return proxy('https://dict.youdao.com' + url.pathname.slice('/youdao'.length) + url.search, version)
+  }
+  if (url.pathname === '/fwd') return proxy(url.searchParams.get('url'), version)
+}
+
+module.exports = { dictionaryResponse }

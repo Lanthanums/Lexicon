@@ -32,7 +32,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     },
   }
   put('package.json', JSON.stringify(manifest))
-  put('vite.config.ts', "import './scripts/notices'")
+  put('vite.config.ts', "import './scripts/notices'; import './shared/host.cjs'")
+  put('shared/host.cjs', "require('node:dns/promises')")
   put('scripts/notices.ts', "import 'node:fs/promises'")
   put('scripts/data.cjs', "require('tsx/cjs/api').require('../src/lib/words.ts', __filename)")
   put('tests/probe.test.ts', "createRequire(import.meta.url)('../electron/disk.cjs')")
@@ -55,7 +56,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/platform/tool.worker.ts', "type T = import('../types').T")
   put('src/lib/words.ts', "export type { T } from '../types'")
   put('src/types/index.ts', 'export type T = string')
-  put('electron/main.cjs', "require('electron'); require('./disk.cjs')")
+  put('electron/main.cjs', "require('electron'); require('./disk.cjs'); require('../shared/host.cjs')")
   put('electron/preload.cjs', "require('electron')")
   put('electron/disk.cjs', "require('node:fs/promises'); require('../shared/limits.json')")
   put('shared/limits.json', '{}')
@@ -71,7 +72,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   assert.deepEqual(graph.dependencies['src/base.css'], ['src/index.css', 'src/theme.css'])
   assert.deepEqual(graph.dependencies['electron/disk.cjs'], ['shared/limits.json'])
   const dev = graph.development.dependencies
-  assert.deepEqual(dev['vite.config.ts'], ['scripts/notices.ts'])
+  assert.deepEqual(dev['vite.config.ts'], ['scripts/notices.ts', 'shared/host.cjs'])
   assert.deepEqual(dev['scripts/data.cjs'], ['src/lib/words.ts'])
   assert.deepEqual(dev['tests/probe.test.ts'], ['electron/disk.cjs'])
   assert.deepEqual(dev['tests/scene.e2e.mjs'], ['tests/fixture.cjs'])
@@ -110,6 +111,8 @@ test('the application graph follows all entrypoints, then rejects disconnected c
   put('src/extra/file.ts', "import './missing'")
   put('electron/preload.cjs', "require('node:fs'); require('./disk.cjs')")
   put('electron/disk.cjs', "require('electron'); require('../shared/limits.json')")
+  put('src/platform/host.ts', "import '../../shared/host.cjs'")
+  put('shared/host.cjs', "require('electron')")
   put('electron/a.cjs', "require('./b.cjs')")
   put('electron/b.cjs', "require('./a.cjs')")
   const bad = check()
@@ -147,6 +150,7 @@ test('the application graph follows all entrypoints, then rejects disconnected c
     'src/components/ui/Alternate.tsx must merge classes',
     'electron/preload.cjs cannot import node:fs', 'electron/preload.cjs may not depend on electron/disk.cjs',
     'electron/disk.cjs cannot import electron',
+    'src/platform/host.ts may not depend on shared/host.cjs', 'shared/host.cjs cannot import electron',
     'src/orphan.css must use theme colors for #abc', 'must use theme colors for hsl(5 0% 20%)',
     'must use theme colors for 1px solid rgba(0,0,0,.1)',
     'src/components/Badge.tsx must use theme colors for #1188ff', 'must use theme colors for #fff',
@@ -391,7 +395,7 @@ test('production control flow stays within four nested blocks per function', asy
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const filePath of [
     'src/lib/entryPlan.ts', 'src/sections/Management.tsx', 'src/platform/helper.mts', 'src/lib/domain.cts',
-    'electron/dictionaryProxy.cjs', 'electron/reader.mjs', 'electron/start.js',
+    'shared/dictionaryProxy.cjs', 'electron/reader.mjs', 'electron/start.js',
   ]) {
     const sample = `function read(items) {
       for (const item of items) {

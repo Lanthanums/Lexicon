@@ -1,75 +1,45 @@
 import { thirdPartyNotices } from './scripts/third-party-notices'
 import { readFileSync } from 'node:fs'
-import path from "path"
-import react from "@vitejs/plugin-react"
-import { defineConfig, type Plugin } from "vite"
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import react from '@vitejs/plugin-react'
+import { defineConfig, type Plugin } from 'vite'
 
+const packageInfo = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+const { dictionaryResponse }: {
+  dictionaryResponse: (url: URL, version: string) => Promise<Response> | undefined
+} = createRequire(import.meta.url)('./shared/dictionaryProxy.cjs')
 
-/**
- * Generic forward proxy for dictionary APIs that send no CORS headers
- * (baidu / youdao-cloud / custom endpoints). Dev-server only.
- */
-function fwdProxy(): Plugin {
+function dictionaryRoutes(): Plugin {
   return {
-    name: 'fwd-proxy',
+    name: 'dictionary-routes',
     configureServer(server) {
-      server.middlewares.use('/fwd', async (req, res) => {
+      server.middlewares.use(async (req, res, next) => {
+        if (req.method !== 'GET') return next()
         try {
-          const url = new URL(req.url ?? '', 'http://localhost').searchParams.get('url')
-          if (!url || !/^https:\/\//.test(url)) {
-            res.statusCode = 400
-            res.end('only https URLs are forwarded')
-            return
-          }
-          const upstream = await fetch(url, {
-            headers: { 'user-agent': 'Mozilla/5.0 (Lexicon local app)' },
-            signal: AbortSignal.timeout(15000),
-          })
-          const buf = Buffer.from(await upstream.arrayBuffer())
-          res.statusCode = upstream.status
-          res.setHeader(
-            'content-type',
-            upstream.headers.get('content-type') ?? 'application/octet-stream',
-          )
-          res.setHeader('access-control-allow-origin', '*')
-          res.end(buf)
-        } catch (e) {
+          const url = new URL(req.url ?? '/', 'http://localhost')
+          const task = dictionaryResponse(url, packageInfo.version)
+          if (!task) return next()
+          const response = await task
+          const body = Buffer.from(await response.arrayBuffer())
+          res.statusCode = response.status
+          response.headers.forEach((value, key) => res.setHeader(key, value))
+          res.end(body)
+        } catch {
           res.statusCode = 502
-          res.end(String(e))
+          res.end('Unable to load resource')
         }
       })
     },
   }
 }
 
-// https://vite.dev/config/
-const packageInfo = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
-
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(packageInfo.version) },
-  plugins: [react(), fwdProxy(), thirdPartyNotices()],
-  server: {
-    port: 3000,
-    proxy: {
-      // dev-server proxy for the fast Youdao dictionary endpoint, which
-      // rejects cross-origin browser requests (403 on Origin header)
-      '/youdao': {
-        target: 'https://dict.youdao.com',
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/youdao/, ''),
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-    },
-  },
+  plugins: [react(), dictionaryRoutes(), thirdPartyNotices()],
+  server: { port: 3000 },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: { '@': path.resolve(__dirname, './src') },
   },
-});
+})

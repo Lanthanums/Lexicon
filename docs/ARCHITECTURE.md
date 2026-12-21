@@ -10,7 +10,7 @@ This is the current contract map. [Governance](GOVERNANCE.md) records the baseli
 
 ## Dependencies
 
-Arrows show calls or messages. For the exact import graph run `npm run check:architecture -- --report`. For machine-readable entry points, dependencies, external packages and failures run [`node scripts/check-architecture.mjs --json`](../scripts/check-architecture.mjs). The checker includes literal lazy imports, worker URLs, style imports, both Electron entry points and shared JSON. Type dependencies count towards cycles. The checker traverses application entry points before build tools and tests. A test import cannot keep an unused production file alive.
+Arrows show calls or messages. For the exact import graph run `npm run check:architecture -- --report`. For machine-readable entry points, dependencies, external packages and failures run [`node scripts/check-architecture.mjs --json`](../scripts/check-architecture.mjs). The checker includes literal lazy imports, worker URLs, style imports, both Electron entry points, Node-only shared modules and shared JSON. Type dependencies count towards cycles. The checker traverses application entry points before build tools and tests. A test import cannot keep an unused production file alive.
 
 `dependencies` maps application files to direct imports. `development.dependencies` maps tests, tooling and root configuration the same way. `packageImports` lists the direct consumers of each imported package or Node module. Use both maps to find callers before retiring an interface. A read through the filesystem, a URL in an asset or a Playwright interaction is outside the static import graph. Check the change boundaries below for those contracts.
 
@@ -44,7 +44,8 @@ flowchart TD
   desktop --> bridge["preload and trusted IPC"]
   bridge --> main["electron/main"]
   main --> disk["Per-profile snapshot store"]
-  main --> forwarding["Desktop dictionary proxy"]
+  main --> forwarding["Shared dictionary proxy"]
+  vite["Vite development host"] --> forwarding
 ```
 
 The shell assembles dependencies. Pages own navigation and sections own feature interactions. Components and hooks sit below sections.
@@ -350,7 +351,7 @@ Exercise both themes, narrow and wide windows, keyboard, pointer and reduced mot
 - [`platform/desktop.ts`](../src/platform/desktop.ts) declares the optional sandboxed bridge locally. Only preferences and snapshot storage may access the bridge through `getDesktopBridge`. UI code can check for the host and ask it to open the data folder.
 - At the project root, [`electron/preload.cjs`](../electron/preload.cjs) exposes individual capabilities and [`electron/main.cjs`](../electron/main.cjs) validates their callers.
 - [`DataTransfer.tsx`](../src/sections/DataTransfer.tsx) handles import, export and restore actions. The reset prompt shares the word count that Settings computes for regrouping. Exports read the current snapshot at confirmation. Portable files allow only the grouping threshold from settings. Private exports and restoring service settings during import require independent opt-ins. Internal snapshots and pre-import recovery keep the full configuration. [`snapshot.worker.ts`](../src/platform/snapshot.worker.ts) decodes a snapshot.
-- The desktop dictionary transport lives in [`electron/dictionaryProxy.cjs`](../electron/dictionaryProxy.cjs).
+- The two hosts use [`shared/dictionaryProxy.cjs`](../shared/dictionaryProxy.cjs) for `/fwd` and `/youdao/`. Shared Node modules can use built-ins and data contracts. They cannot load Electron or enter the renderer.
 - [`lib/version.ts`](../src/lib/version.ts) formats the embedded version. [`platform/startup.ts`](../src/platform/startup.ts) records opt-in startup timings.
 
 Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e.cjs`](../tests/backup.e2e.cjs) and `npm run test:extreme`. Run these against the unpacked app when changing the host or package.
@@ -358,7 +359,7 @@ Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e
 ## Compatibility and failure handling
 
 - Entry identity uses NFKC and punctuation normalization. Lemmas, dictionary headwords and quiz answers have different matching rules. Shape comparison permits adjacent swaps. Mistake attribution uses ordinary Levenshtein distance. Combining them would change accepted answers or grouping.
-- The fast primary provider retries once on network failure. A verified miss, an unverified definition and explicit cancellation follow separate paths. A daily article can remain useful without a translation. Vite development forwarding and the desktop proxy have different privileges and error handling. The desktop proxy checks each redirect under one deadline. Its response reader counts actual bytes, accepts 8 MiB and cancels larger responses.
+- The fast primary provider retries once on network failure. A verified miss, an unverified definition and explicit cancellation follow separate paths. A daily article can remain useful without a translation. Vite development forwarding and the desktop protocol adapt the same response. The proxy checks each redirect under one deadline. Its response reader counts actual bytes, accepts 8 MiB and cancels larger responses.
 - A dissolved group can retain metadata in the archive. Current records use the full record for equality. Untyped historical records use the ID, notes and ordered member IDs. Migrating an old singleton skips any previously archived ID. Commands edit live tables only. Finalization appends unique archive rows. Undo takes just that suffix from the committed snapshot, then matches the full records wherever they appear in the live archive.
 - A valid import must fit, save a recovery copy and still match the unchanged session. The optional `finishBeforeImport` acknowledgement lets a current desktop roll back a superseded recovery write. The seven existing bridge methods and channels remain covered by [`tests/desktopBridge.test.ts`](../tests/desktopBridge.test.ts). An unavailable recovery file can be retried. Missing and malformed files have distinct outcomes. A forced process exit between promotion and acknowledgement can lose the in-memory rollback ticket.
 - The renderer has no Node integration. Context isolation, sandboxing, denied permission requests, guarded IPC and the desktop navigation policy live in the host. Dictionary credentials may be present in backups. Exclude personal data, backup contents, raw request URLs and credentials from fixtures and logs.

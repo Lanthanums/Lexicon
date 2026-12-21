@@ -82,6 +82,7 @@
       "dist/**/*",
       "electron/**/*",
       "shared/*.json",
+      "shared/*.cjs",
       "assets/lexicon.ico",
       "package.json",
       "LICENSE",

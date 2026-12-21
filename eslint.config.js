@@ -105,7 +105,7 @@ function restrictGlobals(blocked) {
 const typescript = '**/*.{ts,tsx,mts,cts}'
 const javascript = '**/*.{js,cjs,mjs}'
 const renderer = `src/${typescript}`
-const desktop = `electron/${javascript}`
+const desktop = `{electron,shared}/${javascript}`
 const buildConfigs = '*.config.{cjs,mjs,js}'
 
 export default defineConfig([

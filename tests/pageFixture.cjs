@@ -113,12 +113,15 @@ async function waitForSnapshot(page, source, ready, { timeout = 30_000, expected
 }
 
 /** Import a small fixture and wait until its new snapshot is visible in the browser mirror. */
-async function importAndWaitForMirror(page, name, fixture) {
+async function importAndWaitForMirror(page, name, fixture, { includeServices = false } = {}) {
   const raw = typeof fixture === 'string' ? fixture : JSON.stringify(fixture)
   const { words, learning } = typeof fixture === 'string' ? JSON.parse(raw) : fixture
   await page.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(raw) })
   const confirm = page.getByRole('alertdialog').getByRole('button', { name: '确认导入', exact: true })
   await confirm.waitFor()
+  const services = page.getByRole('alertdialog').getByRole('switch')
+  assert.equal(await services.isChecked(), false)
+  if (includeServices) await services.click()
   const copy = await editAndWaitForMirror(page, () => confirm.click())
   assert.equal(Object.keys(copy.words).length, Object.keys(words).length)
   if (learning?.addCount !== undefined) assert.equal(copy.learning.addCount, learning.addCount)

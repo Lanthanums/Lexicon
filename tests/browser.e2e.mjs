@@ -78,7 +78,7 @@ await withBrowser(async (page, origin) => {
   const dictProviders = [custom('first'), custom('second'), preset('alpha'), preset('beta')]
   const row = name => page.locator('.provider-row').filter({ hasText: name })
   await page.getByRole('button', { name: '设置与备份', exact: true }).click()
-  const imported = await importAndWaitForMirror(page, 'duplicates.json', { words: {}, groups: {}, stats: {}, settings: { dictProviders } })
+  const imported = await importAndWaitForMirror(page, 'duplicates.json', { words: {}, groups: {}, stats: {}, settings: { dictProviders } }, { includeServices: true })
   assert.deepEqual(imported.settings.dictProviders, dictProviders)
   const dialog = page.getByRole('dialog')
   await row('beta').getByRole('button', { name: '修改密钥' }).click()
@@ -271,7 +271,7 @@ await withBrowser(async (page, origin) => {
       ...Array.from(d.querySelectorAll('*')).filter(n => n.scrollHeight > n.clientHeight &&
         ['auto','scroll'].includes(getComputedStyle(n).overflowY)).map(n => n.className)]), [true,'member-candidates'])
   }
-  await dialog.getByPlaceholder('组名', { exact: true }).fill('新组')
+  await dialog.getByLabel('组名', { exact: true }).fill('新组')
   await notes.fill('测试笔记')
   const saved = await editAndWaitForMirror(page, () => create.click())
   await dialog.waitFor({ state: 'detached' })

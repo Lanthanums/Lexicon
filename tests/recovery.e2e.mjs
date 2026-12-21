@@ -2,9 +2,19 @@ import assert from 'node:assert/strict'
 import { frontNotice, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror, waitForSnapshot } from './pageFixture.cjs'
 import { installPendingBackup, openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
-async function downloadJson(page, button, expectedName) {
+async function downloadJson(page, button, expectedName, includeServices = false) {
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: button, exact: true }).click()
+  if (button === '导出备份') {
+    const modal = page.getByRole('alertdialog')
+    const services = modal.getByRole('switch', { name: '包含服务配置与密钥' })
+    assert.equal(await services.isChecked(), false)
+    if (includeServices) {
+      await services.click()
+      await modal.getByText(/明文密钥/).waitFor()
+    }
+    await modal.getByRole('button', { name: '确认导出', exact:true }).click()
+  }
   const file = await downloading
   assert.match(file.suggestedFilename(), expectedName)
   const chunks = []
@@ -70,15 +80,31 @@ await withBrowser(async (page, origin) => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })
   assert.match(await confirmation.innerText(), /newest.json/)
+  const include = confirmation.getByRole('switch', {name:'导入服务配置与密钥'})
+  await include.click()
+  assert.equal(await include.isChecked(), true)
+  const size = page.viewportSize()
+  await page.setViewportSize({width:320, height:680})
+  await files.setInputFiles({name: 'long-' + 'a'.repeat(60) + '.json', mimeType: 'application/json', buffer: Buffer.from('{}')})
+  await confirmation.getByText(/long-aaa/).waitFor()
+  assert.equal(await include.isChecked(), false, 'consent is bound to one file')
+  assert.ok(await confirmation.evaluate(e => e.scrollWidth <= e.clientWidth))
+  await page.setViewportSize(size)
   await confirmation.getByRole('button', { name: '取消' }).click()
   await confirmation.waitFor({ state: 'detached' })
   const archive = [{ id: 'g', wordIds: ['old'], name: '原分组', notes: '笔记', kind: 'custom', createdAt: 1 }]
-  const imported = await importAndWaitForMirror(page, 'archive.json', {
+  const source = {
     words: {}, groups: {}, stats: {}, relationArchive: archive, settings: { synonymMode: 'verified', synonymApiKey: 'synthetic-test' },
-  })
+  }
+  const standard = await importAndWaitForMirror(page, 'archive.json', source)
+  assert.equal(standard.settings.synonymApiKey, undefined)
+  const imported = await importAndWaitForMirror(page, 'archive.json', source, { includeServices:true })
   const backup = { ...imported }
   delete backup.snapshotAt
-  const json = await downloadJson(page, '导出备份', /^lexicon-backup-\d{4}-\d{2}-\d{2}\.json$/)
+  const json = await downloadJson(page, '导出备份', /^lexicon-private-\d{4}-\d{2}-\d{2}\.json$/, true)
+  const portable = await downloadJson(page, '导出备份', /^lexicon-backup-\d{4}-\d{2}-\d{2}\.json$/)
+  assert.deepEqual(JSON.parse(portable), {...backup, settings: { threshold:backup.settings.threshold }})
+  assert.doesNotMatch(portable, /synthetic-test|synonymApiKey|dictProviders/)
   assert.equal(json, JSON.stringify(backup, null, 2))
   assert.equal(JSON.parse(json).settings.synonymApiKey, 'synthetic-test')
   const key = page.locator('#synonym-api-key')

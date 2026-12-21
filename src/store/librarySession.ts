@@ -14,7 +14,7 @@ import { isShapeThreshold } from '@/lib/similarity'
 import { decodeLibrary } from '@/lib/state'
 import type { DragItem, GroupKind, GroupRef, LearningTrace, LibrarySnapshot, LibraryState, LookupResult, Settings, WordSnapshot } from '@/types'
 
-export type LibraryImport = { operation: 'import'; text: string } | { operation: 'restore' }
+export type LibraryImport = { operation: 'import'; text: string; includeServices?: boolean } | { operation: 'restore' }
 export type LibraryImportResult =
   | 'imported' | 'invalid' | 'too-large' | 'busy' | 'draft-open' | 'stale'
   | 'missing' | 'read-failed' | 'recovery-failed' | 'rollback-failed'
@@ -191,7 +191,12 @@ export function createLibrarySession(
       if (json === undefined) return 'read-failed'
       if (json === null) return 'missing'
       let parsed: LibraryState
-      try { parsed = decodeLibrary(json).state } catch { return 'invalid' }
+      try {
+        const importing = source.operation === 'import'
+          ? { local: before.settings, includeServices: source.includeServices }
+          : undefined
+        parsed = decodeLibrary(json, importing).state
+      } catch { return 'invalid' }
       if (!recovery.importFits(parsed)) return 'too-large'
       const staged = await recovery.prepareBeforeImport(before).catch(() => null)
       // A promise continuation here would allow an edit to invalidate an already accepted backup.

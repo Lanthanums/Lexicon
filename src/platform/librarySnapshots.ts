@@ -115,16 +115,17 @@ export function createLibrarySnapshots(storage: () => BrowserStorage, desktop: (
 }
 
 // User downloads are portable, human-readable JSON without the automatic save timestamp.
-export function downloadBackup(state: LibrarySnapshot, selection: 'library' | 'archive') {
+export function downloadBackup(state: LibrarySnapshot, selection: 'portable' | 'private' | 'archive') {
   const archive = selection === 'archive'
-  const data = archive ? state.relationArchive : libraryDocument(state)
+  const data = archive ? state.relationArchive : libraryDocument(state, selection)
   if (!data) return
   const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(file)
   try {
     const link = document.createElement('a')
     link.href = url
-    link.download = archive ? 'lexicon-relation-archive.json' : `lexicon-backup-${new Date().toISOString().slice(0, 10)}.json`
+    const prefix = selection === 'private' ? 'lexicon-private' : 'lexicon-backup'
+    link.download = archive ? 'lexicon-relation-archive.json' : `${prefix}-${new Date().toISOString().slice(0, 10)}.json`
     link.click()
   } finally {
     URL.revokeObjectURL(url)

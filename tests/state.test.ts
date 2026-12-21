@@ -4,7 +4,7 @@ import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { createGuideLibrary } from '../src/sections/tutorial'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { decodeLibrary, normalizeState } from '../src/lib/state'
+import { decodeLibrary, libraryDocument, normalizeState } from '../src/lib/state'
 const legacy = { words: { a: { id: 'a', text: 'accept', gloss: '接受', meanings: [], groupId: 'g', addedAt: 1, source: 'manual' } }, groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: { a: { correct: 2, wrong: 1, level: 1, lastSeen: 123 } } }
 test('legacy backup keeps IDs, definitions, group links and review history', () => {
   const result = normalizeState(legacy)
@@ -206,4 +206,18 @@ test('unknown file formats are never interpreted as a legacy vocabulary', () => 
     assert.throws(() => decodeLibrary(JSON.stringify(value)), /格式版本/)
     assert.throws(() => normalizeState(value), /格式版本/)
   }
+})
+
+test('portable documents omit provider metadata, credentials and template URLs without mutating private snapshots', () => {
+  const state = emptyLibrary()
+  const extra = { id:'custom', label:'Synthetic account', enabled:true, appId:'synthetic-id', apiKey:'synthetic-key',
+    endpoint:'https://example.invalid/{word}?token=synthetic-param', extra: { token: 'synthetic-extra' } }
+  state.settings.dictProviders.push(extra)
+  state.settings.synonymMode = 'verified'
+  state.settings.synonymApiKey = 'synthetic-synonyms'
+  const raw = JSON.stringify(libraryDocument(state, 'portable'))
+  assert.ok(!/synthetic|[aA]piKey|endpoint|dictProviders|synonymMode/i.test(raw))
+  assert.deepEqual(JSON.parse(raw).settings, {threshold:state.settings.threshold})
+  assert.deepEqual(decodeLibrary(JSON.stringify(libraryDocument(state))).state.settings.dictProviders.at(-1), extra)
+  assert.equal(state.settings.synonymApiKey, 'synthetic-synonyms')
 })

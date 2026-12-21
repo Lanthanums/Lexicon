@@ -349,7 +349,7 @@ Exercise both themes, narrow and wide windows, keyboard, pointer and reduced mot
 
 - [`platform/desktop.ts`](../src/platform/desktop.ts) declares the optional sandboxed bridge locally. Only preferences and snapshot storage may access the bridge through `getDesktopBridge`. UI code can check for the host and ask it to open the data folder.
 - At the project root, [`electron/preload.cjs`](../electron/preload.cjs) exposes individual capabilities and [`electron/main.cjs`](../electron/main.cjs) validates their callers.
-- [`DataTransfer.tsx`](../src/sections/DataTransfer.tsx) handles import, export and restore actions. The reset prompt shares the word count that Settings computes for regrouping. Exports read the current snapshot at the time of the action. [`snapshot.worker.ts`](../src/platform/snapshot.worker.ts) decodes a snapshot.
+- [`DataTransfer.tsx`](../src/sections/DataTransfer.tsx) handles import, export and restore actions. The reset prompt shares the word count that Settings computes for regrouping. Exports read the current snapshot at confirmation. Portable files allow only the grouping threshold from settings. Private exports and restoring service settings during import require independent opt-ins. Internal snapshots and pre-import recovery keep the full configuration. [`snapshot.worker.ts`](../src/platform/snapshot.worker.ts) decodes a snapshot.
 - The desktop dictionary transport lives in [`electron/dictionaryProxy.cjs`](../electron/dictionaryProxy.cjs).
 - [`lib/version.ts`](../src/lib/version.ts) formats the embedded version. [`platform/startup.ts`](../src/platform/startup.ts) records opt-in startup timings.
 

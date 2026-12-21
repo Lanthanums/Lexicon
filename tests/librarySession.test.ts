@@ -771,3 +771,26 @@ test('a delayed dismissal cannot acknowledge an imported suggestion with the sam
   assert.equal(changed.mock.callCount(), 1)
   assert.equal(actions.getCurrentState().learning.traces[0].ack, true)
 })
+
+test('imports replace library rules but retain local services unless full migration is explicitly chosen', async () => {
+  const local = fixture()
+  local.settings.synonymApiKey = 'synthetic-home'
+  local.settings.synonymMode = 'verified'
+  const incoming = fixture()
+  incoming.settings = { dictProviders: [{ id:'custom', label:'import', enabled:true, apiKey:'synthetic-source' }],
+    threshold: .85, synonymApiKey:'synthetic-archive', synonymMode:'offline' }
+  const text = JSON.stringify(incoming)
+  const recovery = { loadBeforeImport: async () => text, prepareBeforeImport: prepareRecovery, importFits: () => true }
+  const { actions } = createLibrarySession(local, feedback(), recovery)
+  const read = () => actions.getCurrentState().settings
+  assert.equal(await actions.replaceLibrary({ operation:'import', text }), 'imported')
+  assert.deepEqual(read(), { ...local.settings, threshold:.85 })
+  const plain = JSON.stringify({ ...incoming, settings: { threshold:.7 } })
+  assert.equal(await actions.replaceLibrary({ operation:'import', text:plain, includeServices:true }), 'imported')
+  assert.deepEqual(read(), { ...local.settings, threshold:.7 })
+  assert.equal(await actions.replaceLibrary({ operation:'import', text, includeServices:true }), 'imported')
+  assert.deepEqual(read(), incoming.settings)
+  actions.clearAll()
+  assert.equal(await actions.replaceLibrary({ operation:'restore' }), 'imported')
+  assert.deepEqual(read(), incoming.settings)
+})

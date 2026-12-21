@@ -5,6 +5,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Database, Download, FolderOpen, RotateCcw, Upload } from '@/components/ui/icons'
 import { isDesktop, openDesktopDataFolder } from '@/platform/desktop'
@@ -50,11 +51,54 @@ function notifyLibraryImport(result: LibraryImportResult, operation: LibraryImpo
   }
 }
 
+type BackupRequest = { operation: 'export' } | { operation: 'import'; name: string; text: string }
+
+function TransferDialog({ request, onClose, onConfirm }: {
+  request: BackupRequest
+  onClose: () => void
+  onConfirm: (includeServices: boolean) => void
+}) {
+  // A later file selection must never inherit permission from a previous confirmation.
+  const [approved, setApproved] = useState<BackupRequest | null>(null)
+  const includeServices = approved === request
+  const exporting = request.operation === 'export'
+  const detail = exporting
+    ? (includeServices ? '文件含有服务配置，可能包含明文密钥。请仅用于本人迁移。' : '适合日常备份。分享前请检查笔记、例句和学习记录。')
+    : (includeServices ? '如果文件带有服务配置，将替换本机的词典、近义服务和密钥。' : '保留本机的词典、近义服务和密钥。')
+  return (
+    <AlertDialog open onOpenChange={open => { if (!open) onClose() }}>
+      <AlertDialogContent>
+        <AlertDialogHeader className="min-w-0">
+          <AlertDialogTitle>{exporting ? '导出备份' : '导入备份？'}</AlertDialogTitle>
+          <AlertDialogDescription className="[overflow-wrap:anywhere]">
+            {request.operation === 'export'
+              ? '导出单词、分组、笔记、学习记录和归组规则。'
+              : '将用「' + request.name + '」替换当前词库、学习记录和归组规则。当前词库会保存为导入前副本。'}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="grid gap-2 rounded-xl bg-muted p-4">
+          <label className="flex items-center justify-between gap-3 text-sm font-medium">
+            {exporting ? '包含服务配置与密钥' : '导入服务配置与密钥'}
+            <Switch checked={includeServices} onCheckedChange={value => setApproved(value ? request : null)} />
+          </label>
+          <p role="status" className="text-sm leading-6 text-muted-foreground">{detail}</p>
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction onClick={() => onConfirm(includeServices)}>
+            {exporting ? '确认导出' : '确认导入'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 export default function DataTransfer({ wordCount }: { wordCount: number }) {
   const { state, getCurrentState, librarySignal, replaceLibrary, clearAll } = useLibrary()
   const fileRef = useRef<HTMLInputElement>(null)
   const selection = useRef<symbol | null>(null)
-  const [pending, setPending] = useState<{ name: string; text: string } | null>(null)
+  const [pending, setPending] = useState<BackupRequest | null>(null)
   const [available, setAvailable] = useState(false)
 
   // Mounted once per library. Changing preferences leaves the recovery copy alone.
@@ -78,7 +122,7 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
     const active = () => !librarySignal.aborted && selection.current === request
     try {
       const text = await file.text()
-      if (active()) setPending({ name: file.name, text })
+      if (active()) setPending({ operation: 'import', name: file.name, text })
     } catch {
       if (active()) toast.error('无法读取备份文件，请重新选择')
     }
@@ -95,7 +139,10 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
       <h3 id={SETTINGS.backup.id} className="settings-title"><Database />{SETTINGS.backup.label}</h3>
       <div className="backup-top mt-5">
         <div className="backup-primary-actions flex flex-wrap gap-2">
-          <Button variant="outline" className="pressable" onClick={() => downloadBackup(getCurrentState(), 'library')}>
+          <Button variant="outline" className="pressable" onClick={() => {
+            selection.current = null
+            setPending({ operation: 'export' })
+          }}>
             <Download />导出备份
           </Button>
           <Button variant="outline" className="pressable" onClick={() => fileRef.current?.click()}>
@@ -109,22 +156,11 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
           }}><FolderOpen />打开数据文件夹</Button>
         )}
       </div>
-      <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>导入备份？</AlertDialogTitle>
-            <AlertDialogDescription className="break-all">
-              将导入「{pending?.name}」，替换当前单词、分组和学习记录。当前词库会保存为导入前副本，供之后恢复。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => {
-              if (pending) void replace({ operation: 'import', text: pending.text })
-            }}>确认导入</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {pending && <TransferDialog request={pending} onClose={() => setPending(null)}
+        onConfirm={includeServices => {
+          if (pending.operation === 'export') downloadBackup(getCurrentState(), includeServices ? 'private' : 'portable')
+          else void replace({ operation: 'import', text: pending.text, includeServices })
+        }} />}
 
       {!!state.relationArchive?.length && (
         <div className="mt-4 py-4 text-sm">
@@ -134,7 +170,7 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
           </Button>
         </div>
       )}
-      <p className="mt-3 text-xs leading-5 text-muted-foreground">备份文件可能包含词典密钥。</p>
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">普通备份不含词典和近义服务配置。换机时可选择一并迁移。</p>
       <div className="backup-maintenance mt-8">
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -146,7 +182,7 @@ export default function DataTransfer({ wordCount }: { wordCount: number }) {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>恢复导入前的词库？</AlertDialogTitle>
-              <AlertDialogDescription>将替换当前单词、分组和学习记录。当前词库会保存为新的导入前副本。</AlertDialogDescription>
+              <AlertDialogDescription>将恢复单词、分组、学习记录和当时的服务配置。当前词库会保存为新的导入前副本。</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>取消</AlertDialogCancel>

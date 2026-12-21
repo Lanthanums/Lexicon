@@ -55,7 +55,7 @@ Scheduling uses a transparent heuristic exponential model. It is not trained FSR
 Your library stays on your device. Desktop snapshots and pre-import recovery copies can use disk storage when browser storage runs out. Startup chooses the newest readable saved copy. JSON imports require confirmation, and desktop snapshots support up to 32 MiB. An existing installation can open its library after upgrading.
 
 - Export a backup before switching versions. JSON includes word IDs, definitions, learning history, custom groups and member order. Export relation history in Settings or find it in the backup’s `relationArchive` field.
-- Dictionary and synonym credentials are stored locally and may be included in exported backups. Check a backup before sharing it.
+- Standard exports omit dictionary services, custom URLs and API keys. Imports keep the current device’s service settings by default. For private transfers, opt in during both export and import. Private files and local recovery copies may contain credentials in plain text. Check notes and definitions before sharing any file.
 - Offline synonym candidates use the bundled **Open English WordNet 2025** index, including direct links between related adjective senses. Optional API verification uses Datamuse; it is requested only when the library already holds an offline candidate, runs in parallel for a batch, and skips the rest of the batch once the service fails. Definition lookups use the configured dictionary services. These requests need a network connection. No on-device model is installed or trained.
 - Public dictionary data is separate from your personal library. Dataset and dependency licences remain in [Third-party notices](docs/THIRD_PARTY_NOTICES.md).
 

@@ -151,8 +151,11 @@ function readArchive(value: unknown): ArchivedRelation[] {
 // The on-disk format evolves independently of the application version.
 // Unversioned backups predate the first explicit schema.
 const SCHEMA_VERSION = 1
-export function libraryDocument(state: LibrarySnapshot) {
-  return { ...state, schemaVersion: SCHEMA_VERSION }
+export function libraryDocument(state: LibrarySnapshot, scope: 'portable' | 'private' = 'private') {
+  // A provider may also embed a token in its template or extension metadata.
+  // Only the grouping threshold belongs in a shareable file.
+  const settings = scope === 'portable' ? { threshold: state.settings.threshold } : state.settings
+  return { ...state, settings, schemaVersion: SCHEMA_VERSION }
 }
 
 /** Rows belong to the input. Only a private draft from repairRelations already has distinct members. */
@@ -195,10 +198,21 @@ function snapshotTime(value: unknown) {
 }
 
 /** Manual imports and automatic recovery accept the same historical formats. */
-export function decodeLibrary(raw: string) {
-  const data = JSON.parse(raw) as { snapshotAt?: unknown }
+export function decodeLibrary(raw: string, importing?: {
+  local: LibrarySnapshot['settings']
+  includeServices?: boolean
+}) {
+  const data = JSON.parse(raw) as { snapshotAt?: unknown; settings?: unknown }
   // JSON.parse already gave us exclusive ownership of the rows, including large definitions.
   const state = restoreValidatedRelations(validateLibraryTables(data))
+  if (importing) {
+    const settings = data.settings
+    const hasServices = isRecord(settings) && ['dictProviders', 'synonymMode', 'synonymApiKey'].some(key => key in settings)
+    if (!importing.includeServices || !hasServices) {
+      const local = structuredClone(importing.local) as Settings
+      state.settings = { ...local, threshold: state.settings.threshold }
+    }
+  }
   return { state, snapshotAt: snapshotTime(data.snapshotAt) }
 }
 

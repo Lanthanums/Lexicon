@@ -182,7 +182,7 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 - Closing a batch aborts its work, settles an unanswered prompt and frees the workspace. Hiding the entry surface closes the batch in the same commit and keeps the input.
 - Inputs, editor drafts, search and the current quiz stay local.
 - `useScopeMenu` in [`Quiz.tsx`](../src/sections/Quiz.tsx) requests the selected item and prepares the complete menu on focus or open. A hidden quiz keeps its active question but releases read-only review cards.
-- The picker retains the query while the user inspects a member. A change to the selected words, group kind, threshold or library invalidates the ranking. Closing the picker releases it.
+- The picker focuses its search field on entry before the next paint, then retains the query while the user inspects a member. A change to the selected words, group kind, threshold or library invalidates the ranking. Closing the picker releases it.
 
 ### Question and attempt
 

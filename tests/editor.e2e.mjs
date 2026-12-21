@@ -345,9 +345,17 @@ await withBrowser(async (page, origin) => {
   const button = name => dialog.getByRole('button', { name, exact: true })
   const search = dialog.getByRole('textbox', { name: '搜索可添加的单词' })
   const option = button('添加 adage')
-  await button('添加成员').click()
+  // A quick keyboard selection may arrive before the next paint.
+  await button('添加成员').evaluate(node => {
+    const frame = window.requestAnimationFrame
+    const pending = []
+    window.requestAnimationFrame = task => pending.push(task)
+    try { node.click() } finally { window.requestAnimationFrame = frame }
+    window.flushPickerFrame = () => pending.forEach(task => task(performance.now()))
+  })
   await search.fill('dag')
   await search.press('ArrowDown')
+  await page.evaluate(() => window.flushPickerFrame())
   assert.equal(await dialog.locator('.member-candidates[data-keyboard]').count(), 1)
   assert.equal(await option.evaluate(node => node === document.activeElement), true)
   await option.press('ArrowUp')

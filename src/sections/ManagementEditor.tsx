@@ -125,6 +125,9 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
   const glossField = useRef<HTMLTextAreaElement>(null)
 
   const selecting = picking && !sourceMissing
+  useLayoutEffect(() => {
+    if (selecting) addSearch.current?.focus({ preventScroll: true })
+  }, [selecting])
   const searchMembers = useMemo(() => selecting
     ? createMemberSearch(state.words, selectedWords, draft.kind, state.settings.threshold)
     : null, [selecting, state.words, selectedWords, draft.kind, state.settings.threshold])
@@ -225,11 +228,6 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
     })
   }
 
-  function showPicker() {
-    setPicking(true)
-    requestAnimationFrame(() => addSearch.current?.focus({ preventScroll: true }))
-  }
-
   function chip(word: WordSnapshot) {
     const persisted = persistedIds.has(word.id)
     const remove = () => {
@@ -312,7 +310,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
                 (target.id || memberCount > 0) && <button type="button" className="inspect-members"
                   aria-label="管理成员" data-hint="管理成员" onClick={() => inspectMember()}><Pencil /></button>
               ) : (
-                <Button type="button" size="sm" variant="ghost" onClick={showPicker} disabled={sourceMissing}>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setPicking(true)} disabled={sourceMissing}>
                   <Plus />{target.id ? '添加成员' : '返回选词'}
                 </Button>
               )}

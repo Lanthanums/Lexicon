@@ -107,15 +107,15 @@ function discardWordFields(draft: EditorDraft, removed: string[]) {
 }
 
 // Undo can restore the group behind an open editor. Follow fields the user has
-// not edited, keeping the ordered membership as one field. The editor's own
-// detach/restore operations maintain their baseline separately.
+// not edited, keeping the ordered membership as one field. A persisted
+// detachment already moved the baseline and cannot mask a later undo.
 function followGroup(state: RelationData, draft: EditorDraft): EditorDraft {
   const group = readRelation(state, draft.target)
   if (!group) return draft
   const { initial, baselineIds } = draft
   const { name, notes } = groupText(group)
   // A locally reordered list keeps its original baseline until the user resolves the difference.
-  const changed = !draft.ownMembershipChange && sameMembers(draft.ids, baselineIds) &&
+  const changed = sameMembers(draft.ids, baselineIds) &&
     !sameMembers(baselineIds, group.wordIds)
   if (!changed && name === initial.name && notes === initial.notes) return draft
   const liveIds = changed ? [...group.wordIds] : baselineIds

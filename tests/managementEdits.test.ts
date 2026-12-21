@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { removeGroupMember } from '../src/lib/grouping'
 import {
   DraftConflict, resolveDraftConflict, editableWord, editDraftWord, inspectManagementDraft, moveMember, openManagementDraft, refreshManagementDraft,
   removeDraftMember, restoreDraftMember, saveManagementEdits,
@@ -59,6 +60,7 @@ test('every live word edit needs a gloss even after its membership is removed', 
     const id = operation === 'local' ? 'd' : 'b'
     const edit = { ...editableWord(state.words[id]), gloss: '  ', usageNote: 'pending' }
     const ids = operation === 'local' ? [...original.ids, id] : original.ids
+    if (operation === 'detach') removeGroupMember(state, target, id)
     const draft = removeDraftMember({ ...original, ids, edits: { [id]: edit } }, id, operation)
     const before = structuredClone(state)
     assert.equal(inspectManagementDraft(state, draft).blankGloss, id)
@@ -73,7 +75,9 @@ test('every live word edit needs a gloss even after its membership is removed', 
 
 test('detached words keep pending edits and ratings while deleted words receive neither', () => {
   const state = fixture()
-  const draft = removeDraftMember(openManagementDraft(state, target), 'b', 'detach')
+  const opened = openManagementDraft(state, target)
+  removeGroupMember(state, target, 'b')
+  const draft = removeDraftMember(opened, 'b', 'detach')
   draft.edits = { b: { usageNote: '  备注  ' }, d: { gloss: '已删除' } }
   draft.mastery = { b: 3, d: 4 }
   delete state.words.d
@@ -338,5 +342,38 @@ test('conflicting addition and reordering can be rechecked without losing indepe
   const two = conflictWith(state, revised)
   saveManagementEdits(state, resolveDraftConflict(revised, two, 'saved'))
   assert.deepEqual(state.synonymSets.group.wordIds, ['d', 'c', 'b', 'a'])
+  assert.equal(state.synonymSets.group.notes, 'keep')
+})
+
+test('a previous persisted detachment cannot hide a later change to untouched membership', () => {
+  const state = fixture()
+  const opened = openManagementDraft(state, target)
+  removeGroupMember(state, target, 'b')
+  const detached = removeDraftMember(opened, 'b', 'detach')
+  const group = state.synonymSets.group
+  const pending = { ...detached, notes: 'keep' }
+  assert.equal(refreshManagementDraft(state, pending), pending)
+  group.wordIds = ['d', 'c', 'a']
+  const refreshed = refreshManagementDraft(state, pending)
+  assert.deepEqual(refreshed.ids, group.wordIds)
+  assert.deepEqual(refreshed.baselineIds, group.wordIds)
+  // Also recheck when the live change reaches the transaction before a render.
+  saveManagementEdits(state, pending)
+  assert.deepEqual(state.synonymSets.group.wordIds, ['d', 'c', 'a'])
+  assert.equal(state.synonymSets.group.notes, 'keep')
+})
+
+test('a local reorder after detachment still conflicts and accepting saved follows later undo', () => {
+  const state = fixture()
+  const opened = openManagementDraft(state, target)
+  removeGroupMember(state, target, 'b')
+  const detached = removeDraftMember(opened, 'b', 'detach')
+  const pending = { ...detached, ids: ['c', 'a'], notes: 'keep' }
+  state.synonymSets.group.wordIds = ['a', 'c', 'd']
+  const change = conflictWith(state, pending)
+  const saved = resolveDraftConflict(pending, change, 'saved')
+  state.synonymSets.group.wordIds = ['a', 'c']
+  saveManagementEdits(state, saved)
+  assert.deepEqual(state.synonymSets.group.wordIds, ['a', 'c'])
   assert.equal(state.synonymSets.group.notes, 'keep')
 })

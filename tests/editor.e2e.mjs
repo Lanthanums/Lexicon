@@ -513,8 +513,8 @@ async function checkDropLabels(page, target, transfer) {
   }
 }
 
-async function dragTo(source, selector, fraction, leaveBeforeDrop = false) {
-  return source.evaluate((word, { selector, fraction, leaveBeforeDrop }) => {
+async function dragTo(source, selector, fraction, outcome = 'drop') {
+  return source.evaluate((word, { selector, fraction, outcome }) => {
     const target = document.querySelector(selector)
     const dataTransfer = new DataTransfer()
     const send = (element, type) => {
@@ -526,12 +526,12 @@ async function dragTo(source, selector, fraction, leaveBeforeDrop = false) {
     send(word, 'dragstart')
     send(target, 'dragenter')
     const preview = !!target.querySelector('[data-drop-overlay]')
-    send(leaveBeforeDrop ? word.closest('[data-card-id]') : target, 'dragover')
-    send(target, 'drop')
-    if (leaveBeforeDrop) send(document.body, 'drop')
+    send(outcome === 'leave' ? word.closest('[data-card-id]') : target, 'dragover')
+    if (outcome !== 'cancel') send(target, 'drop')
+    if (outcome === 'leave') send(document.body, 'drop')
     send(word, 'dragend')
     return preview
-  }, { selector, fraction, leaveBeforeDrop })
+  }, { selector, fraction, outcome })
 }
 
 await withBrowser(async (page, origin) => {
@@ -543,7 +543,7 @@ await withBrowser(async (page, origin) => {
   const expanded = summary.getByRole('button', { name: '收起释义' })
   await summary.getByRole('button', { name: '展开释义' }).click()
   await expanded.waitFor()
-  assert.equal(await dragTo(card.locator('[data-drag-word=adapt]'), '[data-card-id=adage]', .6, true), true)
+  assert.equal(await dragTo(card.locator('[data-drag-word=adapt]'), '[data-card-id=adage]', .6, 'leave'), true)
   await expanded.waitFor()
   await summary.getByRole('img', { name: /熟练度 0\/5/ }).waitFor()
 
@@ -567,7 +567,7 @@ async function checkImmediateDrag(page, source) {
   const entry = page.getByRole('textbox', { name: '录入英文单词', exact: true })
   await source.waitFor()
   await entry.evaluate(input => input.blur())
-  const outcome = await dragTo(source, '[data-card-id=apple]', .5, true)
+  const outcome = await dragTo(source, '[data-card-id=apple]', .5, 'leave')
   assert.equal(outcome, true, 'the first dragenter should show a preview')
   await page.waitForFunction(input => input === document.activeElement, await entry.elementHandle(), { timeout: 1500 })
   assert.equal(await page.locator('[data-card-id=pair] [data-drag-word=adapt]').count(), 1)
@@ -775,6 +775,19 @@ await withBrowser(async (page, origin) => {
     }
   }
   page.setDefaultTimeout(6000)
+  // Watch a third row while previewing a drop. No library change or timing threshold is needed.
+  await page.addInitScript(() => {
+    const freeze = Object.freeze
+    Object.freeze = value => {
+      if (value?.id === 'w119' && value.text === 'word119') {
+        const gloss = value.gloss
+        window.glossReads = 0
+        Object.defineProperty(value, 'gloss', { get() { window.glossReads++; return gloss } })
+        Object.freeze = freeze
+      }
+      return freeze(value)
+    }
+  })
   await openSeededLibrary(page, origin, { words, groups, synonymSets, stats: {} })
   const button = name => page.getByRole('button', { name, exact: true })
   const filters = page.getByRole('group', { name: '筛选词库' })
@@ -785,6 +798,14 @@ await withBrowser(async (page, origin) => {
   const source = page.locator('[data-drag-word=w0]')
 
   await button('录入与管理词汇').click()
+  await button('列表视图').click()
+  await page.locator('[data-list-drop-target=w119]').waitFor()
+  const reads = await page.evaluate(() => window.glossReads)
+  assert.ok(reads > 0)
+  const drag = page.locator('[data-drag-word=w121]')
+  assert.equal(await dragTo(drag, '[data-list-drop-target=w120]', .9, 'cancel'), true)
+  assert.equal(await page.evaluate(() => window.glossReads), reads)
+  await button('瀑布流视图').click()
   await choose('独立单词')
   assert.deepEqual(await members(), ['w0', 'w1'])
   assert.equal(await dragTo(source, '[data-card-id=w1]', .5), true)

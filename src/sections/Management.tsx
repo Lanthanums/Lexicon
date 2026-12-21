@@ -38,6 +38,7 @@ const sortLabels: Record<ManagementSort, string> = {
 // Toolbar measurement and focus live as long as the page. Keep the callbacks
 // independent of the current library, card index and drag session.
 function useManagementToolbar(active: boolean) {
+  const surfaceRef = useRef<HTMLDivElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const stickyFrame = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -85,44 +86,24 @@ function useManagementToolbar(active: boolean) {
   useEffect(() => {
     if (active) resumeInput()
   }, [active, resumeInput])
-  return { toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus }
+  return { surfaceRef, toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus }
 }
 
-export default function Management({
-  active = true,
-  locateRequest,
+// Drag feedback and dictionary progress update only the results. The toolbar and the
+// location action stay with the page, even as the pointer crosses several drop zones.
+function ManagementResults({
+  active, model, page, toolbar, locateWord, onEdit,
 }: {
-  active?: boolean
-  locateRequest?: WordJump
+  active: boolean
+  model: ReturnType<typeof deriveManagementView>
+  page: Pick<ReturnType<typeof useManagementPage>, 'listing' | 'locationProps' | 'editHint' | 'revealDrop'>
+  toolbar: Pick<ReturnType<typeof useManagementToolbar>, 'surfaceRef' | 'toolbarRef' | 'resumeInput' | 'restoreFocus'>
+  locateWord: (id: string, group: GroupRef) => void
+  onEdit: (request: EditorRequest) => void
 }) {
-  const { state, getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
-  const surfaceRef = useRef<HTMLDivElement>(null)
-  const { toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus } = useManagementToolbar(active)
-  const [editor, setEditor] = useState<EditorRequest | null>(null)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const model = useRelationView(state, deriveManagementView)
-  const {
-    listing, order: { view, sort, options }, filters, orderBy, filterBy,
-    locate, locationProps, revealDrop, editHint, changePage,
-  } = useManagementPage(model, active, librarySignal)
-
-  function locateWord(id: string, group?: GroupRef) {
-    if (!locate(id, group)) return
-    setSearchOpen(false)
-    resumeInput()
-  }
-
-  const handledLocate = useRef<WordJump | null>(null)
-  const followJump = useEffectEvent((jump: WordJump) => {
-    if (jump.owner.aborted) return
-    handledLocate.current = jump
-    locateWord(jump.id)
-  })
-  useEffect(() => {
-    if (!active || locateRequest?.owner !== librarySignal || handledLocate.current === locateRequest) return
-    const frame = requestAnimationFrame(() => followJump(locateRequest))
-    return window.cancelAnimationFrame.bind(window, frame)
-  }, [active, librarySignal, locateRequest])
+  const { getCurrentState, mergeGroups, removeGroupMember, librarySignal } = useLibrary()
+  const { surfaceRef, toolbarRef, resumeInput, restoreFocus } = toolbar
+  const { listing, locationProps, editHint, revealDrop } = page
 
   function notifyUndo(title: string, undo: () => void) {
     notifyManagementChange(librarySignal, title, () => {
@@ -174,6 +155,24 @@ export default function Management({
   })
 
   const { detachHint } = gestures
+
+  function editButton(name: string, request: EditorRequest, hint = false) {
+    const word = request.target.kind === 'isolated' || request.focusWordId !== undefined
+    return (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-edit-hint={hint || undefined}
+        className={hint ? 'text-primary' : undefined}
+        data-hint={word ? '编辑单词' : '编辑词组'}
+        aria-label={'编辑 ' + name}
+        onClick={() => onEdit(request)}
+      >
+        <Pencil />
+      </Button>
+    )
+  }
+
   function renderCard(card: ManagementCard) {
     const hint = !!editHint && sameGroup(editHint, card)
     return (
@@ -185,20 +184,88 @@ export default function Management({
         toolbar={toolbarRef}
       >
         {retryButton(card.words)}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-edit-hint={hint || undefined}
-          className={hint ? 'text-primary' : undefined}
-          data-hint={card.kind === 'isolated' ? '编辑单词' : '编辑词组'}
-          aria-label={'编辑 ' + card.name}
-          onClick={() => setEditor({ target: { kind: card.kind, id: card.id } })}
-        >
-          <Pencil />
-        </Button>
+        {editButton(card.name, { target: { kind: card.kind, id: card.id } }, hint)}
       </ManagementItem>
     )
   }
+
+  return (
+    <>
+      {!listing.items.length ? (
+        <div className="py-16 text-center">
+          <LibraryBig className="mx-auto text-muted-foreground" />
+          <p className="mt-3 text-sm text-muted-foreground">
+            {model.words.length ? '无匹配单词' : '词库为空'}
+          </p>
+        </div>
+      ) : listing.view === 'cards' ? (
+        <MasonryCards cards={listing.items} renderCard={renderCard} />
+      ) : (
+        <div className="space-y-4">
+          {listing.items.map((word) => {
+            const ref: GroupRef = { kind: 'isolated', id: word.id }
+            return (
+              <ManagementItem
+                key={word.id}
+                word={word}
+                links={model.relations[word.id]}
+                locateWord={locateWord}
+                gestures={gestures}
+                locationProps={locationProps}
+                toolbar={toolbarRef}
+              >
+                {retryButton([word])}
+                {editButton(word.text, { target: model.relations[word.id][0] ?? ref, focusWordId: word.id })}
+              </ManagementItem>
+            )
+          })}
+        </div>
+      )}
+      {detachHint &&
+        createPortal(
+          <div ref={detachHint} hidden aria-hidden="true" className="ui-hint detach-hint">
+            <Unlink />
+            松开移出本组
+          </div>,
+          document.body,
+        )}
+    </>
+  )
+}
+
+export default function Management({
+  active = true,
+  locateRequest,
+}: {
+  active?: boolean
+  locateRequest?: WordJump
+}) {
+  const { state, librarySignal } = useLibrary()
+  const toolbar = useManagementToolbar(active)
+  const { surfaceRef, toolbarRef, stickyFrame, entryInput, resumeInput, restoreFocus } = toolbar
+  const [editor, setEditor] = useState<EditorRequest | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const model = useRelationView(state, deriveManagementView)
+  const page = useManagementPage(model, active, librarySignal)
+  const { listing, order: { view, sort, options }, filters, orderBy, filterBy, locate, changePage } = page
+
+  function locateWord(id: string, group?: GroupRef) {
+    if (!locate(id, group)) return
+    setSearchOpen(false)
+    resumeInput()
+  }
+
+  const handledLocate = useRef<WordJump | null>(null)
+  const followJump = useEffectEvent((jump: WordJump) => {
+    if (jump.owner.aborted) return
+    handledLocate.current = jump
+    locateWord(jump.id)
+  })
+  useEffect(() => {
+    if (!active || locateRequest?.owner !== librarySignal || handledLocate.current === locateRequest) return
+    const frame = requestAnimationFrame(() => followJump(locateRequest))
+    return window.cancelAnimationFrame.bind(window, frame)
+  }, [active, librarySignal, locateRequest])
 
   return (
     <div
@@ -318,54 +385,14 @@ export default function Management({
           </section>
         </div>
       </div>
-      {!listing.items.length ? (
-        <div className="py-16 text-center">
-          <LibraryBig className="mx-auto text-muted-foreground" />
-          <p className="mt-3 text-sm text-muted-foreground">
-            {model.words.length ? '无匹配单词' : '词库为空'}
-          </p>
-        </div>
-      ) : listing.view === 'cards' ? (
-        <MasonryCards cards={listing.items} renderCard={renderCard} />
-      ) : (
-        <div className="space-y-4">
-          {listing.items.map((word) => {
-            const ref: GroupRef = { kind: 'isolated', id: word.id }
-            return (
-              <ManagementItem
-                key={word.id}
-                word={word}
-                links={model.relations[word.id]}
-                locateWord={locateWord}
-                gestures={gestures}
-                locationProps={locationProps}
-                toolbar={toolbarRef}
-              >
-                {retryButton([word])}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  data-hint="编辑单词"
-                  aria-label={'编辑 ' + word.text}
-                  onClick={() =>
-                    setEditor({ target: model.relations[word.id][0] ?? ref, focusWordId: word.id })
-                  }
-                >
-                  <Pencil />
-                </Button>
-              </ManagementItem>
-            )
-          })}
-        </div>
-      )}
-      {detachHint &&
-        createPortal(
-          <div ref={detachHint} hidden aria-hidden="true" className="ui-hint detach-hint">
-            <Unlink />
-            松开移出本组
-          </div>,
-          document.body,
-        )}
+      <ManagementResults
+        active={active}
+        model={model}
+        page={page}
+        toolbar={toolbar}
+        locateWord={locateWord}
+        onEdit={setEditor}
+      />
       <PageControls page={listing.page} pages={listing.pages} onChange={changePage} />
       <LibrarySearch
         open={searchOpen}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
   finishRound, quizPool, scoreRound, type AnswerRec, type Question, type QuizMode, type RoundConfig, type RoundHistory,
 } from '@/lib/quizRound'
@@ -66,7 +66,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
     setScope('all')
   }
 
-  const advance = useCallback((record: AnswerRec) => {
+  function advance(record: AnswerRec) {
     setRound(current => {
       if (!current || current.owner !== librarySignal || librarySignal.aborted) return current
       if (current.questions[current.answers.length] !== record.q) return current
@@ -74,7 +74,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
       const history = answers.length === current.questions.length ? finishRound(current.history, answers) : current.history
       return { ...current, answers, history }
     })
-  }, [librarySignal])
+  }
 
   function openRound(config: RoundConfig, questions: Question[], history: RoundHistory = { retries: [], words: [], sets: [] }) {
     setRound({ owner: librarySignal, config, questions, history, answers: [] })

@@ -174,6 +174,9 @@ await withBrowser(async (page, origin) => {
   // Keep the same dictionary, daily article and library identity throughout these edits.
   await openTrackedLibrary(page, origin, true)
   const button = name => page.getByRole('button', { name, exact: true })
+  // Leave the quiz mounted without starting a round or retaining questions.
+  await button('综合抽查').click()
+  await button('开始抽查').waitFor()
   await button('录入与管理词汇').click()
   for (const gloss of ['安静', '镇定', '平静的']) {
     await button('编辑 calm').click()
@@ -190,4 +193,4 @@ await withBrowser(async (page, origin) => {
   await page.locator('.headword').filter({ hasText: 'today' }).waitFor()
   await assertInitialLibraryReleased(page)
 })
-console.log('Ongoing article measurement, drag and retry listeners release earlier edits in the same library.')
+console.log('Mounted quiz setup, article measurement, drag and retry listeners release earlier edits in the same library.')

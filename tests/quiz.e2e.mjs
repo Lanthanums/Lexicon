@@ -148,13 +148,14 @@ await withBrowser(async (page, origin) => {
 })
 console.log('Early confirmation, partial passes, fresh retry inputs, mastery and next-round exclusion passed.')
 
+const singleWord = {
+  words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '能够', source: 'manual', meanings: [], addedAt: 1 } },
+  groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
+}
+
 await withBrowser(async (page, origin) => {
-  const fixture = {
-    words: { a: { id: 'a', text: 'able', groupId: 'g', gloss: '能够', source: 'manual', meanings: [], addedAt: 1 } },
-    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
-  }
   page.setDefaultTimeout(6000)
-  await openSeededLibrary(page, origin, fixture)
+  await openSeededLibrary(page, origin, singleWord)
   const button = name => page.getByRole('button', { name, exact: true })
   const quiz = button('综合抽查')
   await quiz.click()
@@ -167,7 +168,7 @@ await withBrowser(async (page, origin) => {
   await quiz.click()
   assert.equal(await input.inputValue(), 'able')
   await button('设置与备份').click()
-  await importAndWaitForMirror(page, 'same-word.json', fixture)
+  await importAndWaitForMirror(page, 'same-word.json', singleWord)
   await quiz.click()
   await button('开始抽查').waitFor()
   assert.equal(await input.count(), 0)
@@ -357,13 +358,35 @@ await withBrowser(async (page, origin) => {
 }, { pageOptions: { timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } } })
 
 await withBrowser(async (page, origin) => {
+  page.setDefaultTimeout(5000)
+  await page.clock.install({ time: new Date('2025-03-10T12:00:00Z') })
+  await openSeededLibrary(page, origin, singleWord)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('开始复习').click()
+  const input = page.getByLabel('拼写答案')
+  await input.fill('able')
+  await page.clock.pauseAt(new Date('2025-03-10T12:01:00Z'))
+  await input.press('Enter')
+  assert.equal(await input.isDisabled(), true)
+  await page.clock.fastForward(400)
+  // Switch tabs without waiting for animation frames on the paused clock.
+  await button('今日学习').evaluate(node => node.click())
+  await page.getByRole('textbox', { name: '录入英文单词' }).waitFor()
+  await page.clock.fastForward(349)
+  await button('综合抽查').evaluate(node => node.click())
+  await input.waitFor()
+  assert.equal(await button('错题重练（0）').count(), 0)
+  await page.clock.fastForward(1)
+  await button('错题重练（0）').waitFor()
+  await page.getByText('答对', { exact: true }).waitFor()
+}, { pageOptions: { reducedMotion: 'reduce' } })
+console.log('Switching tabs during a correct answer keeps the original 750 ms advance time.')
+
+await withBrowser(async (page, origin) => {
   // Two distinct user requests can have the same timestamp.
   await page.clock.setFixedTime(new Date('2025-03-10T13:00:00Z'))
   page.setDefaultTimeout(3500)
-  await openSeededLibrary(page, origin, {
-    words: { a: { id: 'a', text: 'able', gloss: '可以', meanings: [], addedAt: 1, groupId: 'g', source: 'manual' } },
-    groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: {},
-  })
+  await openSeededLibrary(page, origin, singleWord)
   const button = name => page.getByRole('button', { name, exact: true })
   for (let i = 0; i < 2; i++) {
     await button('开始复习').click()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { masteryResults, questionIsStale, type AnswerRec, type Question } from '@/lib/quizRound'
 import { titleWithoutKind } from '@/lib/groupNames'
 import { useLibrary } from '@/store/libraryContext'
@@ -22,11 +22,13 @@ interface Props {
 // An answer is credited immediately. Only the move to the next question waits.
 function useQuestionAdvance(pending: AnswerRec | null, last: boolean, onNext: Props['onNext']) {
   const automatic = pending?.correct && pending.q.mode !== 'synonym' ? pending : null
+  // Renders can change the callback while an answer is waiting. Its deadline belongs to the answer.
+  const advance = useEffectEvent(onNext)
   useEffect(() => {
     if (!automatic) return
-    const timer = setTimeout(() => onNext(automatic), 750)
+    const timer = setTimeout(() => advance(automatic), 750)
     return () => clearTimeout(timer)
-  }, [automatic, onNext])
+  }, [automatic])
 
   return pending && !automatic ? { answer: pending, last, now: () => onNext(pending) } : null
 }

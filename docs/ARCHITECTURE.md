@@ -166,8 +166,8 @@ AST and CSS rules cover static boundaries. Run browser and desktop tests for lif
 - Browser mirror `lexicon-state-v1` and desktop `backups/latest.json` share the same bytes. Compare positive `snapshotRevision` counters when both are present. A legacy copy uses `snapshotAt`, with a revisioned copy winning an equal timestamp. Equal revisions or tied legacy times with different decoded contents require explicit selection in the read-only preview. Preserve both originals first.
 - Autosave advances each counter from its own high-water mark up to `Number.MAX_SAFE_INTEGER`. Only the timestamp also observes the system clock. Both counters stay local to autosave. The import limit measures a UTF-8 save with the largest possible metadata.
 - Only an absent mirror and absent file mean a fresh profile. [`ReadOnlyLibrary`](../src/sections/ReadOnlyLibrary.tsx) runs before any session or subscription on failed reads or damaged copies. Access errors require a retry. After explicit confirmation, compare the originals again and verify their retained copies before releasing a writable bootstrap. The desktop retains disk bytes and mirror text in exclusive `backups/protected-*` files. Browser-only preservation verifies a separate local key and keeps earlier originals.
-- Exit retries unsaved versions.
-- Desktop writes coalesce per profile. Reloading waits for earlier saves of the main snapshot to settle before reading it. A failed final write can still leave a version unsaved.
+- Desktop writes coalesce per profile. Reloading waits for earlier saves of the main snapshot to settle before reading it. Browser exit events retry unsaved versions.
+- On normal desktop close, [the window guard](../electron/close.cjs) asks the existing save subscription to check the current version. The preload owns the request ID. Retry, export and stay, cancel or explicitly leave on failure. A later edit needs fresh approval. Closing still runs the editor’s unsaved draft check. A forced exit can bypass both checks.
 
 ### Import and restore
 
@@ -358,7 +358,7 @@ Exercise both themes, narrow and wide windows, keyboard, pointer and reduced mot
 - The two hosts use [`shared/dictionaryProxy.cjs`](../shared/dictionaryProxy.cjs) for `/fwd` and `/youdao/`. Shared Node modules can use built-ins and data contracts. They cannot load Electron or enter the renderer.
 - [`lib/version.ts`](../src/lib/version.ts) formats the embedded version. [`platform/startup.ts`](../src/platform/startup.ts) records opt-in startup timings.
 
-Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e.cjs`](../tests/backup.e2e.cjs) and `npm run test:extreme`. Run these against the unpacked app when changing the host or package.
+Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e.cjs`](../tests/backup.e2e.cjs), [`node tests/exit.e2e.cjs`](../tests/exit.e2e.cjs) and `npm run test:extreme`. Run these against the unpacked app when changing the host or package.
 
 ## Compatibility and failure handling
 
@@ -389,7 +389,7 @@ Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e
 
 ### Saved revisions
 
-- Use `editAndWaitForMirror` in [`tests/pageFixture.cjs`](../tests/pageFixture.cjs) for one edit. Assert against the matched publication and check each side of an undo. At the timestamp limit only a content change can establish progress. Use `checkMirrorUnchanged` for effects that must leave no pending save.
+- Use `editAndWaitForMirror` in [`tests/pageFixture.cjs`](../tests/pageFixture.cjs) for one edit. Assert against the matched publication and check each side of an undo. At the revision limit only a content change can establish progress. Use `checkMirrorUnchanged` for effects that must leave no pending save.
 - For startup, workers or multiple writes, use `waitForSnapshot` with a mirror or disk predicate. Compare its matched state or raw text without reading again. Reserve direct storage reads for raw fault probes that must observe several values together.
 
 ### Desktop tests

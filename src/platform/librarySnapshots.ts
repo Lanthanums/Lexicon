@@ -3,14 +3,14 @@ import snapshotLimits from '../../shared/snapshot-limits.json'
 import { libraryDocument } from '../lib/state'
 import { emptyLibrary } from '../lib/libraryDefaults'
 import { restoreSnapshot } from './libraryWorkers'
-import { getDesktopBridge, type InterruptedImport } from './desktop'
+import { getDesktopBridge, type InterruptedImport, type SaveFailure } from './desktop'
 
 const STORAGE_KEY = 'lexicon-state-v1'
 const BEFORE_IMPORT_KEY = 'lexicon-before-import'
 const UNREADABLE_KEY = 'lexicon-unreadable-original'
 export const SNAPSHOT_LIMIT_MIB = snapshotLimits.maxBytes / (1024 * 1024)
 
-export type SaveFailure = 'backup-failed' | 'storage-failed'
+export type SaveWarning = SaveFailure | 'close-unavailable'
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type SnapshotFiles = Pick<NonNullable<ReturnType<typeof getDesktopBridge>>,
@@ -207,26 +207,60 @@ export function watchLibrarySaves(
   bootstrap: Pick<LibraryBootstrap, 'snapshotAt' | 'snapshotRevision'>,
   { getCurrentState: current }: { getCurrentState(): LibrarySnapshot },
   subscribe: (changed: () => void) => () => void,
-  report: (failure: SaveFailure) => void,
+  report: (failure: SaveWarning) => void,
 ) {
   let latestAt = bootstrap.snapshotAt
   let revision = bootstrap.snapshotRevision
   let last: LibrarySnapshot | undefined
+  let writing: ReturnType<typeof save> | undefined
+  let approved: WeakRef<LibrarySnapshot> | undefined
   let timer: number
   let stopped = false
+  const desktop = getDesktopBridge()
+  let closeUnavailable = false
 
-  async function flush() {
+  function flush() {
     const snapshot = current()
-    if (last === snapshot) return
+    if (last === snapshot && writing) return writing
     last = snapshot
     // Keep old readers monotonic even if the system clock moves backwards.
     latestAt = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), latestAt + 1))
     revision = Math.min(Number.MAX_SAFE_INTEGER, revision + 1)
-    const result = await save(snapshot, latestAt, revision)
-    if (stopped || last !== snapshot || result === 'saved') return
-    // Retry at the next save opportunity. Repeated failures never schedule their own timer.
-    last = undefined
-    report(result)
+    const attempt = save(snapshot, latestAt, revision).catch(() => 'storage-failed' as const)
+    writing = attempt
+    void attempt.then(result => {
+      if (stopped || writing !== attempt || result === 'saved') return
+      // Retry on the next opportunity. Do not spin when a volume is full.
+      last = undefined
+      report(result)
+    })
+    return attempt
+  }
+
+  async function checkClose() {
+    approved = undefined
+    while (!stopped) {
+      window.clearTimeout(timer)
+      const snapshot = current()
+      const result = await flush()
+      if (stopped || current() !== snapshot) continue
+      const choice = result === 'saved' ? 'leave' : await desktop?.resolveSaveFailure?.(result)
+      if (stopped || current() !== snapshot || choice === 'retry') continue
+      if (choice === 'export') downloadBackup(snapshot, 'portable')
+      if (choice !== 'leave') return false
+      // An editor may veto a subsequent native close. Its approved snapshot
+      // must not retain old data or authorize a different edit.
+      approved = new WeakRef(snapshot)
+      return true
+    }
+    return false
+  }
+
+  function onExit(event: Event) {
+    if (approved?.deref() === current()) return
+    if (approved || closeUnavailable) event.preventDefault()
+    approved = undefined
+    void flush()
   }
 
   function schedule() {
@@ -235,13 +269,19 @@ export function watchLibrarySaves(
   }
   const unsubscribe = subscribe(schedule)
   schedule()
-  window.addEventListener('pagehide', flush)
-  window.addEventListener('beforeunload', flush)
+  void desktop?.monitorClose?.(checkClose).catch(() => {
+    if (stopped) return
+    closeUnavailable = true
+    report('close-unavailable')
+  })
+  window.addEventListener('pagehide', onExit)
+  window.addEventListener('beforeunload', onExit)
   return () => {
     stopped = true
     unsubscribe()
     window.clearTimeout(timer)
-    window.removeEventListener('pagehide', flush)
-    window.removeEventListener('beforeunload', flush)
+    void desktop?.monitorClose?.(null).catch(() => {})
+    window.removeEventListener('pagehide', onExit)
+    window.removeEventListener('beforeunload', onExit)
   }
 }

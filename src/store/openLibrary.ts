@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { libraryRecovery, watchLibrarySaves, type LibraryBootstrap, type SaveFailure } from '@/platform/librarySnapshots'
+import { libraryRecovery, watchLibrarySaves, type LibraryBootstrap, type SaveWarning } from '@/platform/librarySnapshots'
 import type { LibraryState } from '@/types'
 import { createLibrarySession } from './librarySession'
 
@@ -13,7 +13,11 @@ const interruptionWarnings = {
 
 // The exit listeners live for the workspace lifetime. Keep their reporter
 // outside render so it cannot retain a previous library snapshot.
-function reportSaveFailure(failure: SaveFailure) {
+function reportSaveFailure(failure: SaveWarning) {
+  if (failure === 'close-unavailable') {
+    toast.warning('暂时无法在退出前确认保存，请先导出备份。', { id: 'close-error' })
+    return
+  }
   if (failure === 'backup-failed') toast.error('自动备份失败，请手动导出词库', { id: 'backup-error' })
   else toast.error('词库未能保存，请立即导出备份', { id: 'storage-error' })
 }

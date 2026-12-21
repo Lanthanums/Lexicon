@@ -5,6 +5,7 @@ function phase(name) {
 phase('entry')
 const { app, BrowserWindow, protocol, ipcMain, shell, dialog, nativeTheme } = require('electron')
 const { readFile } = require('node:fs/promises')
+const { guardWindowClose } = require('./close.cjs')
 const { createSnapshotStore } = require('./snapshot.cjs')
 const path = require('node:path')
 const { dictionaryResponse } = require('../shared/dictionaryProxy.cjs')
@@ -74,6 +75,10 @@ if (gotLock) app.whenReady().then(() => {
   win = new BrowserWindow({ width: 1320, height: 900, minWidth: 780, minHeight: 620, backgroundColor: backgrounds.dark, title: 'Lexicon', icon: windowIcon, show: true, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } })
   phase('window')
+  const close = guardWindowClose(win, dialog)
+  ipcMain.handle('window:monitor-close', (e, enabled) => { trusted(e); return close.monitor(enabled) })
+  ipcMain.handle('window:confirm-close', (e, ticket, allow) => { trusted(e); return close.confirm(ticket, allow) })
+  ipcMain.handle('window:save-failure', (e, reason) => { trusted(e); return close.failure(reason) })
   win.setMenu(null)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-prevent-unload', event => {

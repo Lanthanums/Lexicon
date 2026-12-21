@@ -17,7 +17,7 @@
     "test:extreme": "node tests/extreme.e2e.cjs",
     "test:wide": "node tests/wide.e2e.mjs",
     "test:browser": "node tests/loading.e2e.mjs && node tests/browser.e2e.mjs && node tests/editor.e2e.mjs && node tests/quiz.e2e.mjs && node tests/recovery.e2e.mjs",
-    "test:e2e": "node tests/release.e2e.cjs && node tests/guide.e2e.cjs && node tests/motion.e2e.cjs && node tests/beta2.e2e.cjs && node tests/v2.e2e.cjs && node tests/backup.e2e.cjs && node tests/appearance.e2e.cjs && node tests/menu.e2e.cjs",
+    "test:e2e": "node tests/release.e2e.cjs && node tests/guide.e2e.cjs && node tests/motion.e2e.cjs && node tests/beta2.e2e.cjs && node tests/v2.e2e.cjs && node tests/backup.e2e.cjs && node tests/exit.e2e.cjs && node tests/appearance.e2e.cjs && node tests/menu.e2e.cjs",
     "setup:electron": "node node_modules/electron/install.js",
     "build:wordnet": "node scripts/build-wordnet.cjs",
     "test:guide": "node tests/guide.e2e.cjs",

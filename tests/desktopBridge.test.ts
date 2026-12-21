@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { createRequire } from 'node:module'
 import test from 'node:test'
 import ts from 'typescript'
 
@@ -94,6 +96,8 @@ test('the sandboxed bridge exposes the declared methods through registered, guar
   assert.deepEqual(exposed.get('finishBeforeImport'), { channel: 'snapshot:finish-before-import', arity: 1 })
   assert.deepEqual(exposed.get('resumeBeforeImport'), { channel: 'snapshot:resume-before-import', arity: 1 })
   assert.deepEqual(exposed.get('preserveSnapshots'), { channel: 'snapshot:preserve', arity: 1 })
+  assert.deepEqual(exposed.get('monitorClose'), { channel: 'window:monitor-close', arity: 1 })
+  assert.deepEqual(exposed.get('resolveSaveFailure'), { channel: 'window:save-failure', arity: 1 })
   assert.equal(exposed.size, signature.size)
   assert.equal(methods.properties.length, signature.size)
   for (const [method, [channel, arity]] of Object.entries(releaseMethods)) {
@@ -101,6 +105,16 @@ test('the sandboxed bridge exposes the declared methods through registered, guar
   }
   const channels = new Map([...exposed.values()].map(({ channel, arity }) => [channel, arity]))
   assert.equal(channels.size, exposed.size)
+
+  const callbacks = calls(preload, 'ipcRenderer', 'on')
+  assert.equal(callbacks.length, 1)
+  assert.equal(literal(callbacks[0].arguments[0]), 'window:request-close')
+  const replies = calls(callbacks[0], 'ipcRenderer', 'invoke')
+  assert.equal(replies.length, 1)
+  assert.equal(literal(replies[0].arguments[0]), 'window:confirm-close')
+  assert.equal(replies[0].arguments.length, 3)
+  assert.equal(calls(preload, 'ipcRenderer', 'invoke').length, channels.size + 1)
+  channels.set('window:confirm-close', 2)
 
   const handlers = calls(source('electron/main.cjs'), 'ipcMain', 'handle')
   assert.deepEqual(handlers.map(handler => literal(handler.arguments[0])).sort(), [...channels.keys()].sort())
@@ -116,4 +130,58 @@ test('the bridge contract rejects handlers that perform work before validating t
   const statement = source.statements[0]
   assert.ok(ts.isExpressionStatement(statement))
   assert.throws(() => assertGuardedHandler(statement.expression, 'untrusted order'))
+})
+
+test('one matching ticket permits one close and cannot outlive the page or its subscription', async () => {
+  const { guardWindowClose } = createRequire(import.meta.url)('../electron/close.cjs')
+  const requested: string[] = []
+  const contents = Object.assign(new EventEmitter(), {
+    send(channel: string, ticket: string) {
+      assert.equal(channel, 'window:request-close')
+      requested.push(ticket)
+    },
+  })
+  let closed = 0
+  const win = Object.assign(new EventEmitter(), {
+    webContents: contents,
+    isDestroyed: () => false,
+    close() {
+      let prevented = false
+      win.emit('close', { preventDefault: () => { prevented = true } })
+      if (!prevented) closed++
+    },
+  })
+  let answer!: (choice: {response: number}) => void
+  const ask = new Promise<{response: number}>(resolve => { answer = resolve })
+  const guard = guardWindowClose(win, { showMessageBox: () => ask })
+  win.close()
+  assert.equal(closed, 1, 'no writable session during startup')
+  guard.monitor(true)
+  win.close()
+  win.close()
+  assert.equal(requested.length, 1)
+  guard.confirm('wrong', true)
+  assert.equal(closed, 1)
+  guard.confirm(requested[0], 'true')
+  assert.equal(closed, 1)
+  win.close()
+  const pending = guard.failure('storage-failed')
+  guard.monitor(false)
+  guard.monitor(true)
+  win.close()
+  answer({response:3})
+  assert.equal(await pending, 'cancel')
+  guard.confirm(requested[1], true)
+  assert.equal(closed, 1)
+  guard.confirm(requested[2], true)
+  guard.confirm(requested[2], true)
+  assert.equal(closed, 2)
+  for (const event of ['did-navigate', 'render-process-gone']) {
+    guard.monitor(true)
+    win.close()
+    contents.emit(event)
+    guard.confirm(requested.at(-1), true)
+    assert.equal(closed, 2)
+  }
+  assert.equal(new Set(requested).size, 5)
 })

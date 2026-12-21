@@ -4,7 +4,7 @@
 
 [简体中文](README_zh.md) · [Downloads](https://github.com/Lanthanums/Lexicon/releases) · [Release guide](docs/RELEASE_NOTES.md)
 
-The current version is **v5.0** (`5.0.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
+The current version is **v5.0** (`5.0.0`). The interface is in Chinese, with light, dark and system appearance modes. Windows downloads and checksums for published versions are listed on [GitHub Releases](https://github.com/Lanthanums/Lexicon/releases).
 
 ## Your word space
 
@@ -56,6 +56,7 @@ Your library stays on your device. Desktop snapshots and pre-import recovery cop
 
 - Export a backup before switching versions. JSON includes word IDs, definitions, learning history, custom groups and member order. Export relation history in Settings or find it in the backup’s `relationArchive` field.
 - A failed read opens a read-only preview. Retry, search readable words or export a copy. Restore access to inaccessible files before continuing. On validation errors, confirm preservation before editing. The desktop stores verified originals under `backups/protected-*`.
+- On normal desktop exit the app checks the latest save. If writing to disk failed, it tells you whether the browser copy succeeded. Retry, export a standard backup, stay in the app or confirm exit. Forced termination can lose unsaved changes.
 - After an interrupted import, startup checks the recovery copies. You can defer a decision about an uncertain result. Further imports and restores pause until you resolve it. Your main library stays separate.
 - Standard exports omit dictionary services, custom URLs and API keys. Imports keep the current device’s service settings by default. For private transfers, opt in during both export and import. Private files and local recovery copies may contain credentials in plain text. Check notes and definitions before sharing any file.
 - Offline synonym candidates use the bundled **Open English WordNet 2025** index, including direct links between related adjective senses. Optional API verification uses Datamuse; it is requested only when the library already holds an offline candidate, runs in parallel for a batch, and skips the rest of the batch once the service fails. Definition lookups use the configured dictionary services. These requests need a network connection. No on-device model is installed or trained.

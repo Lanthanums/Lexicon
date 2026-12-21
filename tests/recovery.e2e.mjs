@@ -981,6 +981,32 @@ await withBrowser(async (page, origin) => {
 console.log('A transient browser write failure retries on page exit, once, with a monotonic timestamp.')
 
 await withBrowser(async (page, origin) => {
+  // The newest supported timestamp can already be present in a recovered copy.
+  const mirror = { words: {}, groups: {}, stats: {}, snapshotAt: Number.MAX_SAFE_INTEGER }
+  await page.addInitScript(stale => {
+    window.lexicon = {
+      setTheme: async () => {}, hasBeforeImport: async () => false,
+      loadSnapshot: async () => stale,
+      saveSnapshot: async () => { throw Error('Synthetic failed disk write') },
+    }
+  }, JSON.stringify(mirror))
+  page.setDefaultTimeout(5000)
+  await openSeededLibrary(page, origin, mirror)
+  const settings = page.getByRole('button', { name: '设置与备份', exact: true })
+  const toggle = page.getByRole('switch', { name: '自动分组建议开关' })
+  await settings.click()
+  assert.equal(await toggle.isChecked(), true)
+  await toggle.click()
+  const saved = await readMirror(page, { flush: true })
+  assert.equal(saved.learning.enabled, false)
+  assert.equal(saved.snapshotAt, mirror.snapshotAt)
+  await page.reload()
+  await settings.click()
+  assert.equal(await toggle.isChecked(), false)
+})
+console.log('At the largest readable timestamp a failed disk write cannot outrank an edited mirror.')
+
+await withBrowser(async (page, origin) => {
   await page.addInitScript(() => {
     window.saves = []
     window.lexicon = {

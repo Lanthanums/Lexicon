@@ -164,7 +164,8 @@ export function watchLibrarySaves(
       if (!initialLibrary.aborted && JSON.stringify(snapshot) === JSON.stringify(fallback)) return
       fallback = undefined
     }
-    latestAt = Math.max(Date.now(), latestAt + 1)
+    // The decoder treats unsafe integers as undated. At the limit preserve the existing tie rule.
+    latestAt = Math.min(Number.MAX_SAFE_INTEGER, Math.max(Date.now(), latestAt + 1))
     const result = await save(snapshot, latestAt)
     if (stopped || last !== snapshot || result === 'saved') return
     // Retry at the next save opportunity. Repeated failures never schedule their own timer.

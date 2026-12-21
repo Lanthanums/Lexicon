@@ -7,6 +7,8 @@ import {
   mergeExcluded,
   normalizeAnswer,
   requiredCorrect,
+  nextSpellHint,
+  SPELL_HINT_LIMIT,
   spellHintView,
   synonymWordResults,
   type SynonymMember,
@@ -146,6 +148,22 @@ test('two identical boxes only fill one member', () => {
   assert.equal(result.required, 2)
   assert.equal(result.passed, false)
   assert.equal(result.duplicates.length, 1)
+})
+
+test('the action names the next hint and stays disabled after the reveal', () => {
+  const actions = ['提示：首字母', '提示：音标', '提示：完整单词', '已显示完整单词']
+  assert.equal(SPELL_HINT_LIMIT, actions.length - 1)
+  let level = 0
+  for (const [index, action] of actions.entries()) {
+    const view = spellHintView(level, '  able  ', '  /ˈeɪ.bəl/  ')
+    assert.equal(view.level, index)
+    assert.equal(view.action, action)
+    assert.equal(view.revealed, index === SPELL_HINT_LIMIT)
+    assert.equal(view.text, [null, '首字母是 “a”', '音标：/ˈeɪ.bəl/', '完整单词：able'][index])
+    level = nextSpellHint(level)
+  }
+  assert.equal(level, SPELL_HINT_LIMIT)
+  assert.deepEqual(spellHintView(2, 'able', '  '), spellHintView(2, 'able'))
 })
 
 test('three escalating spelling hints never expose a length oracle', () => {

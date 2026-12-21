@@ -237,60 +237,34 @@ export function synonymWordResults(
 /* Spelling hints                                                      */
 /* ------------------------------------------------------------------ */
 
-export const SPELL_HINT_LIMIT = 3
+// The final hint reveals the answer. Its position also sets the threshold for review credit.
+const SPELL_HINTS = [
+  {
+    action: '提示：首字母',
+    text: (word: string) => word ? `首字母是 “${word.slice(0, 1)}”` : '这个词暂时没有可显示的首字母。',
+  },
+  {
+    action: '提示：音标',
+    text: (_word: string, phonetic?: string) => phonetic
+      ? `音标：${phonetic}`
+      : '这个词没有收录音标，无法提供音标提示。可以再点一次查看完整单词。',
+  },
+  { action: '提示：完整单词', text: (word: string) => `完整单词：${word}` },
+] as const
 
-interface SpellHintView {
-  level: number
-  /** false when the word has no phonetic entry (or it is whitespace) */
-  phoneticAvailable: boolean
-  /** honest explanation shown to the learner at this level */
-  text: string | null
-  /** whether the full answer is now visible */
-  revealed: boolean
-}
+export const SPELL_HINT_LIMIT = SPELL_HINTS.length
 
-/**
- * Three escalating hints: first letter → phonetic → whole word.
- * A missing phonetic is reported honestly instead of being skipped silently.
- * The letter count is deliberately never exposed: that would turn the hint
- * into a length oracle.
- */
-export function spellHintView(
-  level: number,
-  answer: string,
-  phonetic?: string,
-): SpellHintView {
-  const step = Math.max(0, Math.min(SPELL_HINT_LIMIT, Math.floor(level)))
-  const word = answer.trim()
-  const first = word.slice(0, 1)
-  const hasPhonetic = !!phonetic?.trim()
-
-  if (step === 0) {
-    return { level: 0, phoneticAvailable: hasPhonetic, text: null, revealed: false }
-  }
-  if (step === 1) {
-    return {
-      level: 1,
-      phoneticAvailable: hasPhonetic,
-      text: first ? `首字母是 “${first}”` : '这个词暂时没有可显示的首字母。',
-      revealed: false,
-    }
-  }
-  if (step === 2) {
-    return {
-      level: 2,
-      phoneticAvailable: hasPhonetic,
-      text: hasPhonetic
-        ? `音标：${phonetic!.trim()}`
-        : '这个词没有收录音标，无法提供音标提示。可以再点一次查看完整单词。',
-      revealed: false,
-    }
-  }
+/** Show one hint at a time. A missing phonetic still takes a step and never reveals the word length. */
+export function spellHintView(level: number, answer: string, phonetic?: string) {
+  const requested = Math.max(0, Math.floor(level))
+  const step = requested < SPELL_HINT_LIMIT ? requested : SPELL_HINT_LIMIT
+  const pronunciation = phonetic?.trim()
   return {
-    level: 3,
-    phoneticAvailable: hasPhonetic,
-    text: `完整单词：${word}`,
-    revealed: true,
+    level: step,
+    phoneticAvailable: !!pronunciation,
+    action: SPELL_HINTS.at(step)?.action ?? '已显示完整单词',
+    text: step === 0 ? null : SPELL_HINTS[step - 1].text(answer.trim(), pronunciation),
+    revealed: step === SPELL_HINT_LIMIT,
   }
 }
 

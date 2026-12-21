@@ -25,7 +25,7 @@ export default function SpellingResponse({
   const hintView = spellHintView(hint, q.answer, q.phonetic)
   function answerSpell() {
     const given = spellInput.trim()
-    if (given) score({ q, correct: checkSpelling(given, q.answer), given, hintUsed: hint })
+    if (given) score({ q, correct: checkSpelling(given, q.answer), given, hintUsed: hintView.level })
   }
 
   return (
@@ -72,22 +72,16 @@ export default function SpellingResponse({
                 variant="outline"
                 size="sm"
                 className="pressable"
-                onClick={() => setHint((current) => nextSpellHint(current))}
-                disabled={hint >= SPELL_HINT_LIMIT}
+                onClick={() => setHint(nextSpellHint)}
+                disabled={hintView.revealed}
               >
-                {hint === 0
-                  ? '提示：首字母'
-                  : hint === 1
-                    ? '提示：音标'
-                    : hint === 2
-                      ? '提示：完整单词'
-                      : '已显示完整单词'}
+                {hintView.action}
               </Button>
               <span
                 className="text-xs tabular-nums text-muted-foreground"
                 data-hint="使用提示后，本题不提升掌握度；查看完整单词后会安排巩固。"
               >
-                提示 {hint}/{SPELL_HINT_LIMIT} · 使用提示后本题不提升掌握度
+                提示 {hintView.level}/{SPELL_HINT_LIMIT} · 使用提示后本题不提升掌握度
               </span>
             </div>
             {hintView.text ? (

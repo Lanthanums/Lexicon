@@ -97,11 +97,13 @@ export function createLibrarySession(
   function publishDraft(draft: LibraryState) {
     const { learning, settings } = current
     const { addCount } = draft.learning
-    publish({
+    const next = {
       ...draft,
       settings,
       learning: addCount === learning.addCount ? learning : { ...learning, addCount },
-    })
+    }
+    publish(next)
+    return next
   }
 
   function commitEdit<T>(edit: ReturnType<typeof editLibrary<T>>) {

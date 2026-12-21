@@ -1,10 +1,10 @@
 import { dictionarySettings } from '../src/lib/dictionaryProviders'
 import assert from 'node:assert/strict'
 import test, { mock } from 'node:test'
-import type { EntryOptions } from '../src/lib/batchEntry'
+import { saveEntryBatch, type EntryOptions } from '../src/lib/batchEntry'
 import { editableWord, openManagementDraft } from '../src/lib/managementEdits'
 import type { EntryBatch } from '../src/lib/entryLookup'
-import { emptyLibrary } from '../src/lib/libraryDefaults'
+import { copyLibrary, emptyLibrary } from '../src/lib/libraryDefaults'
 import { createEntryEvidence } from '../src/platform/synonyms'
 import { createLibrarySession } from '../src/store/librarySession'
 
@@ -35,7 +35,7 @@ function fixture(...texts: string[]) {
   }
   const published = mock.fn()
   subscribe(published)
-  return { options, actions, controller, published }
+  return { options, actions, controller, published, subscribe }
 }
 
 test('the final report counts same-batch shape joins and overlapping senses once per word', async () => {
@@ -54,6 +54,57 @@ test('the final report counts same-batch shape joins and overlapping senses once
   assert.equal(saved.learning.addCount, 4)
   assert.deepEqual(saved.activity[submitted.date], { added: 4, reviewed: 0 })
   assert.equal(saved.words['new-instrument'].addedAt, 104)
+})
+
+test('the final report reads only joined groups, in library order, after a replay', async () => {
+  const { actions, options } = fixture('shore', 'river', 'lender', 'deposit', 'snow', 'rain')
+  let current = copyLibrary(actions.getCurrentState())
+  const members = [['shore', 'river'], ['snow', 'rain'], ['lender', 'deposit']]
+  for (const [index, wordIds] of members.entries()) {
+    const id = 'group' + index
+    current.synonymSets[id] = { id, name: id, notes: '', wordIds, createdAt: index }
+  }
+  options.evidence.lookup = async () => {
+    current = { ...current, activity: { earlier: { added: 0, reviewed: 1 } } }
+    return [members[2], members[0]].map(terms => ({
+      id: terms[0], pos: 'noun', definition: terms[0], terms: ['bank', ...terms],
+    }))
+  }
+  let unrelatedReads = 0
+  const result = await saveEntryBatch(batch('bank'), {
+    ...options,
+    getCurrentState: () => current,
+    commit: draft => {
+      const { group1 } = draft.synonymSets
+      draft.synonymSets.group0.name = 'published'
+      current = { ...draft, synonymSets: {
+        ...draft.synonymSets,
+        get group1() { unrelatedReads++; return group1 },
+      } }
+      return current
+    },
+  })
+  assert.equal(current.activity.earlier.reviewed, 1)
+  assert.deepEqual(result?.single?.groups, ['published', 'group2'])
+  assert.equal(unrelatedReads, 0)
+})
+
+test('the report follows groups changed synchronously by a publication listener', async () => {
+  for (const remove of [true, false]) {
+    const { actions, options, subscribe } = fixture('shore')
+    if (remove) options.evidence.lookup = async () => [
+      { id: 's', pos: 'noun', definition: 'bank', terms: ['bank', 'shore'] },
+    ]
+    const unsubscribe = subscribe(() => {
+      unsubscribe()
+      if (remove) actions.removeGroupMember({ kind: 'synonym', id: 'near-new-bank' }, 'new-bank')
+      else actions.mergeGroups({ ref: { kind: 'isolated', id: 'new-bank' } }, { kind: 'isolated', id: 'shore' }, 'synonym')
+    })
+    const result = await actions.saveEntryBatch(batch('bank'), options)
+    assert.equal(result?.synonymGroups, remove ? 0 : 1)
+    assert.equal(result?.isolated, remove ? 1 : 0)
+    assert.deepEqual(result?.single?.groups, remove ? [] : ['释义'])
+  }
 })
 
 test('a standalone entry cannot take the ID of an imported shape, even when replayed after a review', async () => {

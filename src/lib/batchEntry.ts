@@ -30,7 +30,8 @@ export interface EntryOptions {
 
 interface BatchOptions extends EntryOptions {
   getCurrentState: () => LibrarySnapshot
-  commit: (draft: LibraryState) => void
+  /** Return the publication itself. Listeners can publish another edit before this call returns. */
+  commit: (draft: LibraryState) => EntryData
 }
 
 interface PlannedEntry {
@@ -120,11 +121,23 @@ function selectShape(
   return { options, signature, changed: !!previous }
 }
 
-/** Summarize final membership. Later words in the same batch can group with a previously isolated entry. */
-function entryResult(saved: EntryData, entries: PlannedEntry[], duplicates: string[], missing: string[]) {
+interface EntryAttempt {
+  entries: PlannedEntry[]
+  joinedGroups: Set<string>
+  duplicates: string[]
+  missing: string[]
+}
+
+/** A later word can group with a previously isolated entry. Count the final memberships. */
+function entryResult(saved: EntryData, published: EntryData, attempt: EntryAttempt) {
+  const { entries, joinedGroups, duplicates, missing } = attempt
   const ids = new Set(entries.map(entry => entry.id))
   const nearCounts = new Map<string, number>()
-  const nearGroups = entries.length ? Object.values(saved.synonymSets).filter(group => {
+  // A synchronous listener may have changed the table since this attempt was published.
+  const candidates = saved.synonymSets === published.synonymSets
+    ? Array.from(joinedGroups, id => saved.synonymSets[id])
+    : Object.values(saved.synonymSets)
+  const nearGroups = candidates.filter(group => {
     let matched = false
     for (const id of group.wordIds) {
       if (!ids.has(id)) continue
@@ -132,7 +145,7 @@ function entryResult(saved: EntryData, entries: PlannedEntry[], duplicates: stri
       nearCounts.set(id, (nearCounts.get(id) ?? 0) + 1)
     }
     return matched
-  }) : []
+  })
   let shapes = 0, isolated = 0
   const multiple: { id: string; text: string; count: number }[] = []
   for (const { id, input } of entries) {
@@ -174,16 +187,16 @@ function commitIfCurrent(
 ) {
   const live = getCurrentState()
   if (live.words !== baseline.words || live.groups !== baseline.groups ||
-      live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) return false
+      live.synonymSets !== baseline.synonymSets || live.settings !== baseline.settings) return
   if (draft && entries.length) {
     if (live !== baseline) {
       draft = copyLibrary(live)
       const liveWords = indexEntryWords(draft)
       for (const entry of entries) insertPlanned(draft, entry, liveWords)
     }
-    commit(draft)
+    return commit(draft)
   }
-  return true
+  return live
 }
 
 /** One private draft per attempt, one synchronous commit after the last user or network wait. */
@@ -212,16 +225,15 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
     let draft: LibraryState | undefined
     let planner: ReturnType<typeof createEntryPlanner> | undefined
     const excludedShape = new Set<string>()
-    const entries: PlannedEntry[] = []
-    const duplicates: string[] = [], missing: string[] = []
+    const attempt: EntryAttempt = { entries: [], joinedGroups: new Set(), duplicates: [], missing: [] }
 
     for (const [index, item] of items.entries()) {
       if (draft && index % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
       const existing = words.get(item.text)
-      if (existing) { duplicates.push(existing.id); continue }
+      if (existing) { attempt.duplicates.push(existing.id); continue }
       const { id, input } = item
-      if (!input) { missing.push(item.text); continue }
+      if (!input) { attempt.missing.push(item.text); continue }
 
       draft ??= copyLibrary(baseline)
       planner ??= createEntryPlanner(draft, signal, evidence)
@@ -241,14 +253,14 @@ export async function saveEntryBatch(batch: EntryBatch, options: BatchOptions): 
       const entry = { id, input, plan, shapeId: choice.id, now: batch.startedAt + index, date: batch.date }
       const added = insertPlanned(draft, entry, words)
       if (added.duplicate) {
-        duplicates.push(added.id)
+        attempt.duplicates.push(added.id)
         continue
       }
-      planner.include(draft.words[id], added.nearGroupIds)
-      entries.push(entry)
+      for (const groupId of planner.include(draft.words[id], added.nearGroupIds)) attempt.joinedGroups.add(groupId)
+      attempt.entries.push(entry)
     }
 
-    if (!commitIfCurrent(options, baseline, entries, draft)) continue
-    return entryResult(getCurrentState(), entries, duplicates, missing)
+    const published = commitIfCurrent(options, baseline, attempt.entries, draft)
+    if (published) return entryResult(getCurrentState(), published, attempt)
   }
 }

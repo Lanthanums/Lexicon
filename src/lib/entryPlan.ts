@@ -79,7 +79,9 @@ function indexSynonyms(groups: LibrarySnapshot['synonymSets']) {
         else addGroup(id)
       }
       // Sense order may differ from the library's group order for the new word.
-      byWord.get(wordId)?.sort((a, b) => order.get(a)! - order.get(b)!)
+      const joined = byWord.get(wordId) ?? []
+      joined.sort((a, b) => order.get(a)! - order.get(b)!)
+      return joined.slice()
     },
   }
 }
@@ -97,9 +99,10 @@ export function createEntryPlanner(state: LibrarySnapshot, signal: AbortSignal, 
   }
   Object.values(state.words).forEach(addWord)
 
-  function include(word: WordSnapshot, nearGroupIds: readonly string[]) {
+  // Report the new word's groups in library order without exposing the live index.
+  function include(word: WordSnapshot, nearGroupIds: readonly string[]): readonly string[] {
     addWord(word)
-    synonyms?.include(word.id, nearGroupIds)
+    return synonyms?.include(word.id, nearGroupIds) ?? []
   }
 
   async function planEntry(

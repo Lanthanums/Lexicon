@@ -237,8 +237,9 @@ For parallel work, assign an area with its tests. Coordinate changes to the shar
 
 - [`lib/entryText.ts`](../src/lib/entryText.ts) parses and indexes entries. `findEntryWord` resolves a single spelling with the same first match as the batch index.
 - [`entryLookup.ts`](../src/lib/entryLookup.ts) schedules bounded lookups. Fresh and daily definitions use the same admission rule. Blank glosses and word echoes go to manual review before insertion.
-- [`entryPlan.ts`](../src/lib/entryPlan.ts) ranks and prefetches candidates through injected evidence. Its private synonym index owns group matching, deduplication and updates for earlier entries in the same batch.
+- [`entryPlan.ts`](../src/lib/entryPlan.ts) ranks and prefetches candidates through injected evidence. Its private synonym index owns group matching, deduplication and updates for earlier entries in the same batch. `include` returns a copy of the new word’s group IDs in library order.
 - [`batchEntry.ts`](../src/lib/batchEntry.ts) allocates a draft on the first insertion and commits the reviewed plan. It checks word and group identities before writing. A reused word ID cannot replace a different spelling.
+- The entry report reads the joined groups from the published library. If a synchronous listener replaced the synonym table, it checks the latest memberships across that table.
 - Replan on relevant table or settings changes. `commitIfCurrent` replays over concurrent learning and activity changes without inserting another wait before publication.
 - `selectShape` reuses a manual decision only for the same visible candidates. An explicit standalone choice prevents later automatic joins in this batch.
 - [`EntryReview.tsx`](../src/sections/EntryReview.tsx) presents missing definitions and relation choices to the active batch. [`keyboard.ts`](../src/components/ui/keyboard.ts) checks composition before keyboard submission.

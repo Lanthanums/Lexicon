@@ -194,7 +194,10 @@ test('later senses see appended and extended groups in table order, even when ev
   assert.deepEqual(plan.near.map(group => group.groupId), ['near-quiet', 's', undefined])
   const added = insertPlanned(state, { input, plan, shapeId: '', id: 'quiet', now: 11, date: '2026-11-15' })
   assert.equal(added.duplicate, false)
-  planner.include(state.words.quiet, added.nearGroupIds)
+  const joined = planner.include(state.words.quiet, added.nearGroupIds)
+  assert.deepEqual(joined, ['s', 'near-quiet', 'near-quiet-2'])
+  // The report must not be able to reorder the live index.
+  Reflect.set(joined, 0, 'outside')
   const next = await planner.planEntry({ text: 'hushed' })
   assert.deepEqual(next.near.map(group => group.groupId), ['s', 'near-quiet', 'near-quiet-2'])
   assert.deepEqual(next, await createEntryPlanner(state, signal, evidence).planEntry({ text: 'hushed' }))

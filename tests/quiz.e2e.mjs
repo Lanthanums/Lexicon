@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkComposition, checkMirrorUnchanged, editAndWaitForMirror, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
+import { checkComposition, checkMirrorUnchanged, editAndWaitForMirror, frontNotice, importAndWaitForMirror, readMirror } from './pageFixture.cjs'
 import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
 
 async function checkInstruction(page, text) {
@@ -230,6 +230,52 @@ await withBrowser(async (page, origin) => {
 console.log('Library replacement, spelling hints, wrong answers, automatic advance and retry credit passed.')
 
 await withBrowser(async (page, origin) => {
+  const start = new Date('2025-04-25T09:00:00Z')
+  await page.clock.install({ time: start })
+  page.setDefaultTimeout(7000)
+  await page.goto(origin)
+  const button = name => page.getByRole('button', { name, exact: true })
+  const quiz = button('综合抽查')
+  const settings = button('设置与备份')
+  await quiz.click()
+  await button('近义组回忆 每组一题 · 按词计分').click()
+  await settings.click()
+  await page.evaluate(() => {
+    const values = Object.values
+    window.scopeReads = 0
+    Object.values = table => {
+      if (table?.alpha?.wordIds && Object.isFrozen(table)) window.scopeReads++
+      return values(table)
+    }
+  })
+  const fixture = { words: {}, groups: {}, synonymSets: {}, stats: {} }
+  for (const [id, wordIds] of [['alpha', ['adapt', 'adept']], ['beta', ['bank', 'blank']]]) {
+    fixture.groups[id + '-pair'] = { id: id + '-pair', wordIds, manual: true, createdAt: 1 }
+    fixture.synonymSets[id] = { id, name: id, wordIds, notes: '', createdAt: 1 }
+    for (const text of wordIds) {
+      fixture.words[text] = { id: text, text, gloss: text, meanings: [], groupId: id + '-pair', source: 'manual', addedAt: 1 }
+    }
+  }
+  await importAndWaitForMirror(page, 'sets.json', fixture)
+  assert.equal(await page.evaluate(() => window.scopeReads), 0, 'hidden setup should not enumerate groups')
+  await quiz.click()
+  const scope = page.locator('#quiz-scope')
+  assert.match(await scope.innerText(), /全部近义组（2）/)
+  await button('听义拼写 主动回忆').click()
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000))
+  await scope.press('a')
+  assert.match(await scope.innerText(), /adapt/)
+  await settings.click()
+  await quiz.click()
+  await scope.press('b')
+  assert.match(await scope.innerText(), /adapt/, 'the unexpired prefix should search for ab')
+  await page.clock.fastForward(1100)
+  await scope.press('b')
+  assert.match(await scope.innerText(), /bank/)
+})
+console.log('Hidden quiz setup defers the full menu while preserving keyboard typeahead until expiry.')
+
+await withBrowser(async (page, origin) => {
   const ids = ['adapt', 'adept', 'apple']
   const words = Object.fromEntries(ids.map((id, i) => [id, {
     id, text: id, gloss: '词义' + i, meanings: [], groupId: i < 2 ? 'pair' : id, source: 'manual', addedAt: i + 1,
@@ -246,6 +292,13 @@ await withBrowser(async (page, origin) => {
   const button = name => page.getByRole('button', { name, exact: true })
   const quiz = button('综合抽查')
   const scope = page.locator('#quiz-scope')
+  const pair = page.locator('[data-card-id=pair]')
+  async function dissolvePair() {
+    await pair.getByRole('button', { name: /^编辑 / }).click()
+    await button('解散关系组').click()
+    await page.locator('[data-slot=popover-content]').getByRole('button', { name: '解散关系组' }).click()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+  }
   async function selectPair() {
     await scope.click()
     await page.getByRole('option', { name: /adapt \/ adept/ }).click()
@@ -261,6 +314,14 @@ await withBrowser(async (page, origin) => {
   assert.equal(await scope.isVisible(), false)
   await quiz.click()
   assert.match(await scope.innerText(), /adapt \/ adept/)
+  // Removing a selected group clears the setup, even if the same group is restored while hidden.
+  await button('录入与管理词汇').click()
+  await dissolvePair()
+  await frontNotice(page).getByRole('button', { name: '撤销' }).click()
+  await pair.waitFor()
+  await quiz.click()
+  assert.match(await scope.innerText(), /全部单词（3）/)
+  await selectPair()
   await scope.press('ArrowDown')
   await page.getByRole('option', { name: /全部单词/ }).click()
   await selectPair()
@@ -274,13 +335,9 @@ await withBrowser(async (page, origin) => {
   }
   await page.getByText('本轮成绩').waitFor()
   await button('录入与管理词汇').click()
-  const pair = page.locator('[data-card-id=pair]')
   await pair.waitFor()
   assert.equal(await page.getByText('本轮成绩', { exact: true }).count(), 0, 'inactive summary releases the review cards')
-  await pair.getByRole('button', { name: /^编辑 / }).click()
-  await button('解散关系组').click()
-  await page.locator('[data-slot=popover-content]').getByRole('button', { name: '解散关系组' }).click()
-  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await dissolvePair()
   await quiz.click()
   await button('再来一轮').click()
   assert.equal(await input.count(), 0, 'dissolving a group must not silently expand the next draw to all words')

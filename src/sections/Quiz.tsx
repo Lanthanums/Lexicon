@@ -29,15 +29,19 @@ interface Round {
 }
 
 function useScopeMenu(
-  pool: ReturnType<typeof quizPool> | undefined, mode: QuizMode, scope: string, visible: boolean,
+  pool: ReturnType<typeof quizPool> | undefined, mode: QuizMode, scope: string, active: boolean,
 ) {
   // Radix mounts closed items for typeahead. Prepare the rest on keyboard focus or pointer open.
   const [ready, setReady] = useState(false)
-  if (!visible && ready) setReady(false)
-  const value = ready ? undefined : scope
-  const items = useMemo(() => pool?.scopeChoices(mode, value) ?? [], [pool, mode, value])
-  const available = useMemo(() => pool?.available(mode, scope) ?? 0, [pool, mode, scope])
-  return { items, available, prepare: () => setReady(true) }
+  if (ready && (!active || !pool)) setReady(false)
+  // The trigger keeps its typeahead prefix while hidden. An explicit group still
+  // needs validation in case it disappears and is restored before the user returns.
+  const source = active || scope !== 'all' ? pool : undefined
+  const value = active && ready ? undefined : scope
+  const items = useMemo(() => source?.scopeChoices(mode, value) ?? [], [source, mode, value])
+  const invalid = !!source && !items.some(item => item.value === scope)
+  const available = useMemo(() => active && pool ? pool.available(mode, scope) : 0, [active, pool, mode, scope])
+  return { items, available, invalid, prepare: () => setReady(true) }
 }
 
 export default function Quiz({ active, autoStart }: { active: boolean; autoStart: boolean }) {
@@ -52,7 +56,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
   const [round, setRound] = useState<Round | null>(null)
   const results = useMemo(() => scoreRound(round?.answers ?? []), [round?.answers])
   const running = !!round && round.answers.length < round.questions.length
-  const menu = useScopeMenu(running ? undefined : pool, mode, scope, active && !round)
+  const menu = useScopeMenu(running ? undefined : pool, mode, scope, active)
 
   function setScope(value: string) {
     selectScope({ scope: value, owner: librarySignal })
@@ -62,7 +66,7 @@ export default function Quiz({ active, autoStart }: { active: boolean; autoStart
     setScope('all')
     setRound(null)
     setNotice(round ? '词库已更换，请重新开始抽查。' : '')
-  } else if (!running && !menu.items.some(item => item.value === scope)) {
+  } else if (menu.invalid) {
     setScope('all')
   }
 

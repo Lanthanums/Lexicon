@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { openSeededLibrary, withBrowser } from './browserFixture.mjs'
-import { readMirror } from './pageFixture.cjs'
+import { editAndWaitForMirror, frontNotice, readMirror } from './pageFixture.cjs'
 
 const mirror = JSON.stringify({
   words: { w: { id: 'w', text: 'calm', gloss: '平静', groupId: 'g', source: 'manual', addedAt: 1, meanings: [] } },
@@ -93,7 +93,7 @@ console.log('Missing workspace modules leave navigation, drafts and unaffected f
 
 // A mounted page and its window listeners can outlive several library identities.
 // Observe the first published snapshot without keeping it alive in the test itself.
-async function checkReleasedLibrary(page, origin, article) {
+async function openTrackedLibrary(page, origin, article) {
   await page.addInitScript(article => {
     if (article) {
       const now = new Date()
@@ -121,10 +121,25 @@ async function checkReleasedLibrary(page, origin, article) {
       return freeze(value)
     }
   }, article)
-  const button = name => page.getByRole('button', { name, exact: true })
   await openSeededLibrary(page, origin, mirror)
   await page.locator('.headword').filter({ hasText: article ? 'today' : 'calm' }).waitFor()
   assert.equal(await page.evaluate(() => window.decoded.deref() === window.initialRows[0].deref()), true)
+}
+
+async function assertInitialLibraryReleased(page) {
+  const client = await page.context().newCDPSession(page)
+  try {
+    for (let i = 0; i < 3; i++) await client.send('HeapProfiler.collectGarbage')
+    assert.deepEqual(await page.evaluate(() => window.initialRows.map(ref => !!ref.deref())), [false, false, false])
+    assert.equal(await page.evaluate(() => !!window.decoded.deref()), false)
+  } finally {
+    await client.detach()
+  }
+}
+
+async function checkReleasedLibrary(page, origin, article) {
+  await openTrackedLibrary(page, origin, article)
+  const button = name => page.getByRole('button', { name, exact: true })
   if (article) {
     await button('综合抽查').click()
     await button('开始抽查').click()
@@ -142,14 +157,7 @@ async function checkReleasedLibrary(page, origin, article) {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('lexicon-state-v1')).settings.threshold === .71)
   await button('今日学习').click()
   await page.getByRole('textbox', { name: '录入英文单词' }).fill('new entry')
-  const client = await page.context().newCDPSession(page)
-  try {
-    for (let i = 0; i < 3; i++) await client.send('HeapProfiler.collectGarbage')
-    assert.deepEqual(await page.evaluate(() => window.initialRows.map(ref => !!ref.deref())), [false, false, false])
-    assert.equal(await page.evaluate(() => !!window.decoded.deref()), false)
-  } finally {
-    await client.detach()
-  }
+  await assertInitialLibraryReleased(page)
   await page.reload()
   await page.getByRole('navigation').waitFor()
   const restored = await readMirror(page, { flush: true })
@@ -161,3 +169,25 @@ for (const article of [false, true]) {
   await withBrowser((page, origin) => checkReleasedLibrary(page, origin, article))
 }
 console.log('Reset releases the previous session after daily study, management and an unfinished quiz.')
+
+await withBrowser(async (page, origin) => {
+  // Keep the same dictionary, daily article and library identity throughout these edits.
+  await openTrackedLibrary(page, origin, true)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await button('录入与管理词汇').click()
+  for (const gloss of ['安静', '镇定', '平静的']) {
+    await button('编辑 calm').click()
+    await page.getByLabel('编辑 calm 的中文释义', { exact: true }).fill(gloss)
+    const saved = await editAndWaitForMirror(page, () => button('保存词条').click())
+    assert.equal(saved.words.w.gloss, gloss)
+    // A live undo action is entitled to retain the preceding snapshot.
+    await frontNotice(page).locator('[data-close-button]').click()
+    await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
+  }
+  await button('列表视图').click()
+  await button('瀑布流视图').click()
+  await button('今日学习').click()
+  await page.locator('.headword').filter({ hasText: 'today' }).waitFor()
+  await assertInitialLibraryReleased(page)
+})
+console.log('Ongoing article measurement, drag and retry listeners release earlier edits in the same library.')

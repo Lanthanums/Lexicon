@@ -80,6 +80,15 @@ const DailySenses = memo(function DailySenses({ libWord, article }: Pick<Daily, 
   )
 })
 
+// A cached article can outlive many edits. The observer needs only its element and setter.
+function observeClipping(node: HTMLElement, update: (clipped: boolean) => void) {
+  const measure = () => update(node.scrollHeight > node.clientHeight + 1)
+  const observer = new ResizeObserver(measure)
+  observer.observe(node)
+  measure()
+  return () => observer.disconnect()
+}
+
 function DailyCard({
   daily,
   words,
@@ -91,7 +100,6 @@ function DailyCard({
   active: boolean
   locate: (id: string) => void
 }) {
-  const { librarySignal } = useLibrary()
   const { libWord: local, article } = daily
   const data = article?.data
   // Keep the local ID or exact legacy spelling. Only an Add candidate needs
@@ -106,16 +114,10 @@ function DailyCard({
   const expanded = !!daily.word && expandedWord === daily.word
   const definitions = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState(false)
-  // A cached article can span libraries. Release the previous measurement on replacement.
   useEffect(() => {
     const node = definitions.current
-    if (!node || expanded) return
-    const measure = () => setClipped(node.scrollHeight > node.clientHeight + 1)
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    measure()
-    return () => observer.disconnect()
-  }, [daily.word, article, local, expanded, librarySignal])
+    if (node && !expanded) return observeClipping(node, setClipped)
+  }, [daily.word, article, local, expanded])
 
   if (!daily.word) return null
   return (

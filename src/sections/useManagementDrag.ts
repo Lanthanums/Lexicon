@@ -41,17 +41,10 @@ function edgeSpeed(y: number, height: number) {
   return MAX_EDGE_SCROLL_SPEED * (bottom ** 2 - top ** 2)
 }
 
-/** Native card and list gestures share hit testing, feedback and one document listener lifetime. */
-export function useManagementDrag({
-  previewDrop, active, scrollSurface, draggable, canStart, onDrop, onDetach,
-}: DragOptions) {
-  const { librarySignal, state } = useLibrary()
+// The end listener lives across edits. Keep it independent of the card index and library snapshot.
+function useDragSession(active: boolean, librarySignal: AbortSignal) {
   const [source, setSource] = useState<{ item: DragItem; owner: AbortSignal } | null>(null)
   const [hover, setHover] = useState<DropHover | null>(null)
-  const hint = useRef<HTMLDivElement>(null)
-  const drag = source?.item
-  const canDetach = !!onDetach && !!drag?.wordId && drag.ref.kind !== 'isolated'
-
   const end = useCallback(() => {
     if (librarySignal.aborted) return
     setSource(null)
@@ -59,6 +52,26 @@ export function useManagementDrag({
   }, [librarySignal])
 
   if (source && (!active || source.owner !== librarySignal)) end()
+
+  function start(item: DragItem) {
+    // A dragenter can be delivered in the same task as dragstart.
+    flushSync(() => {
+      setSource({ item, owner: librarySignal })
+      setHover(null)
+    })
+  }
+  return { source, hover, setHover, start, end }
+}
+
+/** Native card and list gestures share hit testing, feedback and one document listener lifetime. */
+export function useManagementDrag({
+  previewDrop, active, scrollSurface, draggable, canStart, onDrop, onDetach,
+}: DragOptions) {
+  const { librarySignal, state } = useLibrary()
+  const { source, hover, setHover, start, end } = useDragSession(active, librarySignal)
+  const hint = useRef<HTMLDivElement>(null)
+  const drag = source?.item
+  const canDetach = !!onDetach && !!drag?.wordId && drag.ref.kind !== 'isolated'
 
   function dragProps(item: DragItem) {
     const enabled = draggable?.(item) ?? true
@@ -71,11 +84,7 @@ export function useManagementDrag({
           event.preventDefault()
           return
         }
-        // A dragenter can be delivered in the same task as dragstart.
-        flushSync(() => {
-          setSource({ item, owner: librarySignal })
-          setHover(null)
-        })
+        start(item)
         event.dataTransfer.effectAllowed = item.wordId ? 'copyMove' : 'move'
         event.dataTransfer.setData(MIME, '1')
       },
@@ -246,7 +255,7 @@ export function useManagementDrag({
       stopScrolling()
       listeners.abort()
     }
-  }, [source, canDetach, end, scrollSurface])
+  }, [source, canDetach, end, scrollSurface, setHover])
 
   return { drag, hover, dragProps, dropProps, detachHint: canDetach ? hint : null }
 }

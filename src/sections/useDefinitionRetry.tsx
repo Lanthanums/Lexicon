@@ -13,12 +13,8 @@ import { StaleDefinition } from '@/lib/libraryEdits'
 import { useLibrary } from '@/store/libraryContext'
 import type { WordSnapshot } from '@/types'
 
-/** A word can appear in several cards or the list. They share one request and busy indicator. */
-export function useDefinitionRetry(
-  notify: (title: string, undo: () => void) => void,
-  restoreFocus: (event: Event) => void,
-) {
-  const { retryDefinition, dictionarySignal, replaceDefinition } = useLibrary()
+// Keep the dictionary's abort listener independent of the current view and its undo callback.
+function usePendingRetries(dictionarySignal: AbortSignal) {
   const requests = useRef(new Map<string, AbortController>())
   const [retrying, setRetrying] = useState<string[]>([])
 
@@ -40,13 +36,37 @@ export function useDefinitionRetry(
     }
   }, [dictionarySignal])
 
-  async function retryWord(word: WordSnapshot) {
+  function begin(id: string) {
     const pending = requests.current
-    if (pending.has(word.id) || dictionarySignal.aborted) return
+    if (pending.has(id) || dictionarySignal.aborted) return
     const controller = new AbortController()
-    const { signal } = controller
-    pending.set(word.id, controller)
+    pending.set(id, controller)
     setRetrying([...pending.keys()])
+    return {
+      signal: controller.signal,
+      finish() {
+        if (pending.get(id) !== controller) return
+        pending.delete(id)
+        setRetrying([...pending.keys()])
+      },
+    }
+  }
+
+  return { begin, retrying }
+}
+
+/** A word can appear in several cards or the list. They share one request and busy indicator. */
+export function useDefinitionRetry(
+  notify: (title: string, undo: () => void) => void,
+  restoreFocus: (event: Event) => void,
+) {
+  const { retryDefinition, dictionarySignal, replaceDefinition } = useLibrary()
+  const { begin, retrying } = usePendingRetries(dictionarySignal)
+
+  async function retryWord(word: WordSnapshot) {
+    const job = begin(word.id)
+    if (!job) return
+    const { signal } = job
     try {
       const result = await retryDefinition(word.text, signal)
       if (signal.aborted) return
@@ -59,10 +79,7 @@ export function useDefinitionRetry(
         })
       }
     } finally {
-      if (pending.get(word.id) === controller) {
-        pending.delete(word.id)
-        setRetrying([...pending.keys()])
-      }
+      job.finish()
     }
   }
 

@@ -1,9 +1,9 @@
-import { applyClusters, deleteManagedItem, editLibrary, inspectClusters, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
+import { applyClusters, deleteManagedItem, editLibrary, finalizeLibraryDraft, inspectClusters, matchesPreview, reclusterRequest } from '../src/lib/libraryEdits'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {archiveDissolvedRelations,repairRelations} from '../src/lib/relations'
 import {deriveManagementView,managementWords} from '../src/lib/managementView'
-import {decodeLibrary, normalizeState} from '../src/lib/state'
+import {decodeLibrary, normalizeState, validateLibraryTables} from '../src/lib/state'
 import type {LibraryState} from '../src/types/index'
 const fixture=():LibraryState=>({words:{a:{id:'a',text:'calm',gloss:'平静',meanings:[],groupId:'g',addedAt:1,source:'manual'},b:{id:'b',text:'balm',gloss:'膏',meanings:[],groupId:'g',addedAt:2,source:'manual'},c:{id:'c',text:'serene',gloss:'宁静',meanings:[],groupId:'c',addedAt:3,source:'manual'}},groups:{g:{id:'g',wordIds:['a','b'],manual:true,createdAt:1},c:{id:'c',wordIds:['c'],kind:'single',manual:false,createdAt:3}},synonymSets:{s:{id:'s',name:'平静',notes:'原始笔记',wordIds:['a','c'],createdAt:1}},stats:{},settings:{threshold:.7,dictProviders:[]},learning:{enabled:false,addCount:0,traces:[]},activity:{}})
 test('dual membership is one shape and one synonym; list deduplicates and synonyms are not isolated',()=>{
@@ -218,6 +218,9 @@ test('validated imports preserve coverage, normalize kinds and archive the dedup
     full: { ...input.synonymSets.s, id: 'full', wordIds: ['c', 'a', 'c'] },
   }
   const raw = JSON.stringify(input)
+  const tables = validateLibraryTables(input)
+  assert.deepEqual(tables.synonymSets.s.wordIds, ['c'])
+  assert.deepEqual(tables.customSets!.full.wordIds, ['c', 'a'])
   const normalized = normalizeState(input)
   assert.deepEqual(decodeLibrary(raw).state, normalized)
   assert.deepEqual(Object.keys(normalized.groups), ['g', 'c'])
@@ -236,6 +239,21 @@ test('validated imports preserve coverage, normalize kinds and archive the dedup
   input.groups.g.wordIds.push('a')
   assert.throws(() => normalizeState(input), /单词与分组关系不一致/)
   assert.throws(() => decodeLibrary(JSON.stringify(input)), /单词与分组关系不一致/)
+})
+
+test('final validation reuses repaired private memberships and leaves the source lists untouched', () => {
+  const source = fixture()
+  source.customSets = { x: { ...source.synonymSets.s, id: 'x', wordIds: ['b', 'a'] } }
+  const draft = structuredClone(source)
+  draft.synonymSets.s.wordIds = ['c', 'missing', 'a', 'c']
+  draft.customSets!.x.wordIds = ['b', 'b', 'a']
+  const result = finalizeLibraryDraft(source, draft)
+  assert.deepEqual(result.synonymSets.s.wordIds, ['c', 'a'])
+  assert.deepEqual(result.customSets!.x.wordIds, ['b', 'a'])
+  assert.equal(result.synonymSets.s.wordIds, draft.synonymSets.s.wordIds)
+  assert.equal(result.customSets!.x.wordIds, draft.customSets!.x.wordIds)
+  assert.notEqual(result.customSets!.x.wordIds, source.customSets.x.wordIds)
+  assert.deepEqual(source.synonymSets.s.wordIds, ['a', 'c'])
 })
 
 test('shape repair allocates IDs only for missing words, keeping colliding groups and word order', () => {

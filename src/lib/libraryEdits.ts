@@ -28,7 +28,7 @@ interface EditOptions {
 export function finalizeLibraryDraft(before: LibrarySnapshot, draft: LibraryState, newSingletonId?: () => string) {
   repairRelations(draft, { newSingletonId })
   archiveDissolvedRelations(before, draft)
-  return validateLibraryTables(draft)
+  return validateLibraryTables(draft, 'repaired')
 }
 
 /** Validate a private draft before publishing it. Undo is relative to the latest library. */
@@ -41,7 +41,7 @@ export function editLibrary<T>(
 
   function undo(current: LibrarySnapshot) {
     try {
-      const state = validateLibraryTables(undoPatch(before, after, current))
+      const state = validateLibraryTables(undoPatch(before, after, current), 'repaired')
       return { state, recovered: false }
     } catch (error) {
       if (!recoverWordId) throw error

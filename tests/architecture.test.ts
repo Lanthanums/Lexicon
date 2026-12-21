@@ -426,12 +426,12 @@ test('only the startup profilers can write production console logs', async () =>
 test('reconciliation and drop preview construction stay with their respective owners', async () => {
   const lint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
   for (const [filePath, prefix, blockedLines] of [
-    ['src/lib/state.ts', '.', [1, 3, 5]],
+    ['src/lib/state.ts', '.', [1, 3, 5, 7]],
     ['src/lib/libraryEdits.ts', '.', [3, 6]],
-    ['src/lib/managementView.ts', '.', [1, 5, 6]],
-    ['src/lib/grouping.ts', '.', [1, 3, 5, 6]],
-    ['src/sections/Management.tsx', '@/lib', [1, 3, 5, 6]],
-    ['src/store/librarySession.ts', '../lib', [1, 3, 5, 6]],
+    ['src/lib/managementView.ts', '.', [1, 5, 6, 7]],
+    ['src/lib/grouping.ts', '.', [1, 3, 5, 6, 7]],
+    ['src/sections/Management.tsx', '@/lib', [1, 3, 5, 6, 7]],
+    ['src/store/librarySession.ts', '../lib', [1, 3, 5, 6, 7]],
   ] as const) {
     const [report] = await lint.lintText(
       `import { repairRelations as fix } from '${prefix}/relations'
@@ -439,7 +439,8 @@ import { readRelation } from '${prefix}/relations'
 import { createDropPreview as preview } from '${prefix}/grouping'
 import { dropKindAt } from '${prefix}/grouping'
 import { archiveDissolvedRelations } from '${prefix}/relations'
-import { restoreValidatedRelations } from '${prefix}/relations'`,
+import { restoreValidatedRelations } from '${prefix}/relations'
+import { validateLibraryTables as validate } from '${prefix}/state'`,
       { filePath },
     )
     const blocked = report.messages.filter(m => m.ruleId === 'no-restricted-imports').map(m => m.line)

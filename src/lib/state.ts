@@ -57,7 +57,9 @@ function readShapeGroups(table: Record<string, unknown>, words: LibraryState['wo
   return groups
 }
 
-function readSets(table: unknown, words: LibraryState['words'], kind: 'synonym' | 'custom') {
+type TableSource = 'snapshot' | 'repaired'
+
+function readSets(table: unknown, words: LibraryState['words'], kind: 'synonym' | 'custom', source: TableSource) {
   const label = kind === 'synonym' ? '近义词群' : '自定义组'
   if (table !== undefined && !isRecord(table)) throw new Error(label + '格式错误')
   const sets: Record<string, SynonymSet> = {}
@@ -68,7 +70,8 @@ function readSets(table: unknown, words: LibraryState['words'], kind: 'synonym' 
       throw new Error(label + '关系错误')
     }
     validateExtra(group)
-    const set = { ...group, wordIds: [...new Set<string>(group.wordIds)] } as SynonymSet
+    const wordIds = source === 'repaired' ? group.wordIds : [...new Set<string>(group.wordIds)]
+    const set = { ...group, wordIds } as SynonymSet
     if (kind === 'synonym' && isWordNetSource(set.notes)) {
       set.provenance ??= set.notes
       set.nameSource ??= 'auto'
@@ -142,8 +145,8 @@ function readArchive(value: unknown): ArchivedRelation[] {
   return value
 }
 
-/** Validate and assemble tables. Rows still belong to the input, which must be private before repair. */
-export function validateLibraryTables(value: unknown): LibraryState {
+/** Rows belong to the input. Only a private draft from repairRelations already has distinct members. */
+export function validateLibraryTables(value: unknown, source: TableSource = 'snapshot'): LibraryState {
   if (!isRecord(value) || !isRecord(value.words) || !isRecord(value.groups)) throw new Error('词库格式不正确')
   const words: LibraryState['words'] = {}
   for (const [id, word] of Object.entries(value.words)) {
@@ -151,8 +154,8 @@ export function validateLibraryTables(value: unknown): LibraryState {
     words[id] = word
   }
   const groups = readShapeGroups(value.groups, words)
-  const synonymSets = readSets(value.synonymSets, words, 'synonym')
-  const customSets = readSets(value.customSets, words, 'custom')
+  const synonymSets = readSets(value.synonymSets, words, 'synonym', source)
+  const customSets = readSets(value.customSets, words, 'custom', source)
   const stats = readStats(value.stats, words)
   const defaults = emptyLibrary()
   const settings = readSettings(value.settings, defaults.settings)

@@ -44,10 +44,10 @@ export function removeGroupMember(state: GroupDraft, ref: GroupRef, wordId: stri
 function write(
   state: GroupDraft, kind: GroupKind, id: string, selected: ReadonlySet<string>,
   source: Partial<SynonymSet & WordGroup>,
+  editedName?: string,
 ) {
   const wordIds = [...selected]
-  const name = storedGroupName(state, kind, wordIds, source)
-  const nameSource = source.nameSource ?? (source.name?.trim() ? 'manual' : 'auto')
+  const { name, nameSource } = storedGroupName(state, kind, wordIds, source, editedName)
   const common = {
     id, wordIds, nameSource,
     createdAt: source.createdAt ?? Date.now(), notes: source.notes ?? '', provenance: source.provenance,
@@ -211,10 +211,10 @@ export function createDropPreview(state: RelationData, memberships: Memberships)
 
 interface GroupInput {
   kind?: GroupKind
-  name: string
+  /** Omit to inherit the stored name. An empty string requests automatic naming. */
+  name?: string
   notes: string
   wordIds: string[]
-  nameSource?: 'auto' | 'manual'
 }
 
 /** Write the edited relation. Only the transaction reconciles final memberships. */
@@ -230,11 +230,6 @@ export function saveGroup(state: GroupDraft, ref: RelationTarget, input: GroupIn
   const id = keepsId ? source.id : freshGroupId(relationTable(state, kind))
   if (source && source.kind !== kind) consume(state, source)
   if (kind === 'shape') detachShape(state, ids, id)
-  write(state, kind, id, ids, {
-    ...old,
-    name: input.name,
-    notes: input.notes,
-    nameSource: input.nameSource ?? (input.name.trim() ? 'manual' : 'auto'),
-  })
+  write(state, kind, id, ids, { ...old, notes: input.notes }, input.name)
   return { kind, id }
 }

@@ -16,7 +16,7 @@ const OPEN: Record<string, string> = {
   '〈': '〉',
   '〔': '〕',
 }
-const PREFIX = /^(?:形近组|近义组|近义词群|自定义组)\s*[·•:：-]?\s*/
+const PREFIX = /^(?:形近组|近义组|近义词群|自定义组)(?=[\s·•:：-])\s*[·•:：-]?\s*/
 const LEGACY_SYNONYM_SUFFIX = /[·•]\s*近义词(?:群|组)?\s*$/
 const unprefix = (name: string) => name.trim().replace(PREFIX, '')
 
@@ -86,22 +86,24 @@ export function firstCoreGloss(words: WordSnapshot[]): string {
   return ''
 }
 
-/** Writes historically strip fewer prefixes than display. Keep user text in stored records. */
+/** Only an explicit edit can classify a legacy name. A blank edit clears it. */
 export function storedGroupName(
   state: Pick<LibrarySnapshot, 'words'>,
   kind: GroupKind,
   ids: string[],
   source: NamedGroup,
-): string {
-  const fallback = () =>
-    kind === 'synonym' ? firstCoreGloss(ids.map((id) => state.words[id])) || '未命名' : ''
-  const raw = source.name?.trim()
-  if (source.nameSource === 'manual' && raw) return raw
-  if (source.nameSource === 'auto' && kind !== 'synonym') return ''
-  const derived = raw
-    ? raw.replace(/^(?:形近组|近义组|自定义组)\s*[·•:：]?\s*/, '').replace(/\s*[·•]\s*近义词\s*$/, '')
-    : fallback()
-  return source.nameSource === 'auto' && source.name ? coreGloss(derived) || fallback() : derived
+  edit?: string,
+): Pick<SynonymSet, 'name' | 'nameSource'> {
+  if (edit === undefined && source.name && source.nameSource !== 'auto') {
+    return { name: source.name, nameSource: source.nameSource }
+  }
+  const manual = edit?.trim()
+  if (manual) return { name: manual, nameSource: 'manual' }
+  if (kind !== 'synonym') return { name: '', nameSource: 'auto' }
+
+  const generated = edit === undefined ? unprefix(source.name ?? '').replace(LEGACY_SYNONYM_SUFFIX, '') : ''
+  const name = coreGloss(generated) || firstCoreGloss(ids.map(id => state.words[id])) || '未命名'
+  return { name, nameSource: 'auto' }
 }
 
 export function memberPreview(words: WordSnapshot[]): string {

@@ -57,13 +57,18 @@ test('cards and editor hide generated names while preserving the manual title', 
   assert.equal(titleWithoutKind('自定义组 · 近义组长'), '近义组长')
 })
 
-test('stored labels retain historical punctuation and fallback behavior independently of display', () => {
+test('only an actual title edit assigns an origin to an inherited label', () => {
   const state = { ...emptyLibrary(), words: { p: word } }
-  assert.equal(storedGroupName(state, 'synonym', ['p'], {}), '寓言')
-  assert.equal(storedGroupName(state, 'shape', ['p'], {}), '')
-  assert.equal(storedGroupName(state, 'custom', ['p'], { name: '自定义组-词组' }), '-词组')
-  assert.equal(storedGroupName(state, 'synonym', ['p'], { name: '近义词群：标题' }), '近义词群：标题')
-  assert.equal(storedGroupName(state, 'synonym', ['p'], { name: '近义组：称呼 · 近义词' }), '称呼')
+  const generated = { name: '寓言', nameSource: 'auto' }
+  assert.deepEqual(storedGroupName(state, 'synonym', ['p'], {}), generated)
+  assert.deepEqual(storedGroupName(state, 'shape', ['p'], {}), { name: '', nameSource: 'auto' })
+  for (const name of ['近义组长', '自定义组-词组', '近义词群：标题', '近义组：称呼 · 近义词']) {
+    assert.deepEqual(storedGroupName(state, 'synonym', ['p'], { name }), { name, nameSource: undefined })
+    assert.deepEqual(storedGroupName(state, 'synonym', ['p'], { name }, ''), generated)
+    assert.deepEqual(storedGroupName(state, 'custom', ['p'], {}, name), { name, nameSource: 'manual' })
+  }
+  assert.equal(editableName({ name: '近义组长' }), '近义组长')
+  assert.equal(groupTitle('custom', { name: '自定义组长' }, [word]), '自定义组 · 自定义组长')
 })
 
 test('an explicit title outranks generated punctuation and prefixes in every relation', () => {
@@ -71,7 +76,7 @@ test('an explicit title outranks generated punctuation and prefixes in every rel
     const group = { name, nameSource: 'manual' as const }
     assert.equal(editableName(group), name)
     for (const kind of ['custom', 'shape', 'synonym'] as const) {
-      assert.equal(storedGroupName({ words: { p: word } }, kind, ['p'], group), name)
+      assert.deepEqual(storedGroupName({ words: { p: word } }, kind, ['p'], group), group)
       assert.equal(cardHeading(group, groupTitle(kind, group, [word])), name)
     }
   }

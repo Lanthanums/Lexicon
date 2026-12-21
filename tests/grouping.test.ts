@@ -399,3 +399,25 @@ test('one-word custom drag copies membership, forbids duplicate targets, and lea
   assert.deepEqual(removed.undo(removed.after).state.customSets, joined.after.customSets)
   assert.deepEqual(joined.undo(joined.after).state.customSets, state.customSets)
 })
+
+test('editing a note and joining a word retain a legacy name without guessing its origin', () => {
+  for (const name of ['近义组长', '近义组 · 字面组名', '自定义组-原名', '旧名 · 近义词', 'a / b']) {
+    const state = fixture()
+    const ref = saveGroup(state, { kind: 'custom' }, { name, notes: '', wordIds: ['a', 'b'] })
+    const groups = state.customSets!
+    delete groups[ref.id].nameSource
+    const draft = openManagementDraft(state, ref)
+    saveManagementEdits(state, { ...draft, notes: '更新笔记' })
+    assert.equal(groups[ref.id].name, name)
+    assert.equal(groups[ref.id].nameSource, undefined)
+    mergeGroups(state, { ref: { kind: 'isolated', id: 'x' } }, ref, 'custom')
+    const reloaded = normalizeState(state).customSets![ref.id]
+    assert.deepEqual(reloaded.wordIds, ['a', 'b', 'x'])
+    assert.equal(reloaded.name, name)
+    assert.equal(reloaded.nameSource, undefined)
+    assert.equal(reloaded.notes, '更新笔记')
+    saveManagementEdits(state, { ...openManagementDraft(state, ref), name: '近义组长 · 近义词' })
+    assert.equal(groups[ref.id].name, '近义组长 · 近义词')
+    assert.equal(groups[ref.id].nameSource, 'manual')
+  }
+})

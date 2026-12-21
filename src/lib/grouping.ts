@@ -48,13 +48,15 @@ function write(
 ) {
   const wordIds = [...selected]
   const name = storedGroupName(state, kind, wordIds, source)
+  const nameSource = source.nameSource ?? (source.name?.trim() ? 'manual' : 'auto')
   const common = {
-    id, wordIds, createdAt: source.createdAt ?? Date.now(), notes: source.notes ?? '', provenance: source.provenance,
+    id, wordIds, nameSource,
+    createdAt: source.createdAt ?? Date.now(), notes: source.notes ?? '', provenance: source.provenance,
   }
   if (kind === 'shape') {
     state.groups[id] = { ...common, name: name || undefined, manual: true, kind: 'confusable' }
   } else {
-    const value: SynonymSet = { ...common, name, nameSource: source.nameSource ?? (name ? 'manual' : 'auto') }
+    const value: SynonymSet = { ...common, name }
     if (kind === 'synonym') state.synonymSets[id] = value
     else (state.customSets ??= {})[id] = value
   }
@@ -165,7 +167,7 @@ export function mergeGroups(state: GroupDraft, source: DragItem, target: GroupRe
     name: inherited?.name,
     notes,
     provenance,
-    nameSource: inherited && 'nameSource' in inherited ? inherited.nameSource : undefined,
+    nameSource: inherited?.nameSource,
     createdAt: inherited?.createdAt,
   })
   return {kind, id}

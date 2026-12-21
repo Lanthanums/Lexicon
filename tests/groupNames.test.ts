@@ -65,3 +65,18 @@ test('stored labels retain historical punctuation and fallback behavior independ
   assert.equal(storedGroupName(state, 'synonym', ['p'], { name: '近义词群：标题' }), '近义词群：标题')
   assert.equal(storedGroupName(state, 'synonym', ['p'], { name: '近义组：称呼 · 近义词' }), '称呼')
 })
+
+test('an explicit title outranks generated punctuation and prefixes in every relation', () => {
+  for (const name of ['bustle / rustle', '近义组长', '自定义组 · 本周', '寓言 · 近义词']) {
+    const group = { name, nameSource: 'manual' as const }
+    assert.equal(editableName(group), name)
+    for (const kind of ['custom', 'shape', 'synonym'] as const) {
+      assert.equal(storedGroupName({ words: { p: word } }, kind, ['p'], group), name)
+      assert.equal(cardHeading(group, groupTitle(kind, group, [word])), name)
+    }
+  }
+  for (const kind of ['shape', 'custom'] as const) {
+    const title = groupTitle(kind, { name: 'old / members', nameSource: 'auto' }, [word, { ...word, text: 'parable2' }])
+    assert.equal(titleWithoutKind(title), 'parable / parable2')
+  }
+})

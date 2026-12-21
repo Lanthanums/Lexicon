@@ -39,6 +39,8 @@ export function hasDefinition(row: Record<string, unknown>): row is Record<strin
 }
 
 export interface WordGroup {
+  /** Independent from manual, which locks membership during reclustering. */
+  nameSource?: SynonymSet['nameSource']
   notes?: string
   provenance?: string
   name?: string

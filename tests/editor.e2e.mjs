@@ -84,6 +84,24 @@ await withBrowser(async (page, origin) => {
 })
 console.log('Editing short fields from backups keeps line breaks, the caret and untouched definitions.')
 
+await withBrowser(async (page, origin) => {
+  const dialog = await openMemberEditor(page, origin)
+  const label = dialog.getByLabel('组名', { exact: true })
+  const save = () => editAndWaitForMirror(page, () => dialog.getByRole('button', { name: '保存修改' }).click())
+  const manual = 'adapt / adept / adopt'
+  await label.fill(manual)
+  assert.equal((await save()).groups.g.nameSource, 'manual')
+  await page.reload()
+  await page.getByRole('button', { name: '录入与管理词汇' }).click()
+  await page.locator('[data-card-id="g"]').getByRole('button', { name: /^编辑 / }).click()
+  assert.equal(await label.inputValue(), manual)
+  await label.fill('')
+  const group = (await save()).groups.g
+  assert.equal(group.name, undefined)
+  assert.equal(group.nameSource, 'auto')
+})
+console.log('Manual member-list titles survive reload and clearing a name restores automatic titles.')
+
 async function memberOperation(page, dialog, text, title) {
   await dialog.getByRole('button', { name: '管理「' + text + '」的成员操作' }).click()
   const popover = page.locator('[data-slot=popover-content]')

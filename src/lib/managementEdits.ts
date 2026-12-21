@@ -175,11 +175,10 @@ export function saveManagementEdits(state: ManagedTables, pending: EditorDraft, 
 
   if (!single) {
     const destination = !sourceGroup && draft.ownMembershipChange ? { kind } : target
-    const nameSource = sourceGroup && 'nameSource' in sourceGroup ? sourceGroup.nameSource : undefined
     const keepName = !!draft.initial.groupId && !nameChanged && !draft.name.trim()
     saveGroup(state, destination, {
       kind, name: keepName ? sourceGroup?.name ?? '' : draft.name.trim(),
-      nameSource: keepName ? nameSource ?? 'auto' : undefined,
+      nameSource: keepName ? sourceGroup?.nameSource ?? 'auto' : undefined,
       notes: draft.notes.trim(), wordIds: draft.ids,
     })
   }

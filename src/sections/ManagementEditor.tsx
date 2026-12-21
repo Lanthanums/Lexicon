@@ -295,7 +295,7 @@ export default function ManagementEditor({ target, relations, onClose, onCloseAu
               }}
             />
             <div className="group-fields">
-              <EditorText layout="group" label="组名" placeholder="组名" value={draft.name} disabled={sourceMissing}
+              <EditorText layout="group" label="组名" placeholder="组名（留空自动命名）" value={draft.name} disabled={sourceMissing}
                 onChange={name => setDraft(current => ({ ...current, name }))} />
               <EditorText layout="group" label="笔记" placeholder="笔记" value={draft.notes} disabled={sourceMissing}
                 onChange={notes => setDraft(current => ({ ...current, notes }))} />

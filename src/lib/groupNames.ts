@@ -60,12 +60,13 @@ export function coreGloss(gloss: string): string {
 type NamedGroup = Partial<Pick<SynonymSet, 'name' | 'nameSource'>>
 
 function automaticName(group: NamedGroup): boolean {
-  return group.nameSource === 'auto' || LEGACY_SYNONYM_SUFFIX.test(group.name ?? '')
+  return group.nameSource ? group.nameSource === 'auto' : LEGACY_SYNONYM_SUFFIX.test(group.name ?? '')
 }
 
 /** Manual names are the only names shown in the editor input and card heading. */
 export function editableName(group: NamedGroup | undefined): string {
-  return group && !automaticName(group) ? unprefix(group.name ?? '') : ''
+  if (!group || automaticName(group)) return ''
+  return group.nameSource === 'manual' ? group.name?.trim() ?? '' : unprefix(group.name ?? '')
 }
 
 /** Strip the generated display prefix only. A literal name such as "近义组长" is valid. */
@@ -95,6 +96,8 @@ export function storedGroupName(
   const fallback = () =>
     kind === 'synonym' ? firstCoreGloss(ids.map((id) => state.words[id])) || '未命名' : ''
   const raw = source.name?.trim()
+  if (source.nameSource === 'manual' && raw) return raw
+  if (source.nameSource === 'auto' && kind !== 'synonym') return ''
   const derived = raw
     ? raw.replace(/^(?:形近组|近义组|自定义组)\s*[·•:：]?\s*/, '').replace(/\s*[·•]\s*近义词\s*$/, '')
     : fallback()
@@ -111,13 +114,14 @@ export function memberPreview(words: WordSnapshot[]): string {
 }
 
 export function groupTitle(kind: GroupKind, group: NamedGroup, words: WordSnapshot[]): string {
+  if (group.nameSource === 'manual' && group.name?.trim()) return RELATION_LABELS[kind] + ' · ' + group.name.trim()
   const raw = unprefix(group.name ?? '')
   if (kind === 'synonym') {
     const bare = raw.replace(LEGACY_SYNONYM_SUFFIX, '').trim()
     const label = automaticName(group) ? coreGloss(bare) : bare
     return RELATION_LABELS.synonym + ' · ' + (label || firstCoreGloss(words) || '未命名')
   }
-  const label = kind === 'custom' && group.nameSource === 'auto' ? coreGloss(raw) : raw
+  const label = group.nameSource === 'auto' ? '' : raw
   return RELATION_LABELS[kind] + ' · ' + (label || memberPreview(words))
 }
 

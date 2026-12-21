@@ -4,7 +4,7 @@ import { emptyLibrary } from '../src/lib/libraryDefaults'
 import { createGuideLibrary } from '../src/sections/tutorial'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { decodeLibrary, migrateLibrary, normalizeState } from '../src/lib/state'
+import { decodeLibrary, normalizeState } from '../src/lib/state'
 const legacy = { words: { a: { id: 'a', text: 'accept', gloss: '接受', meanings: [], groupId: 'g', addedAt: 1, source: 'manual' } }, groups: { g: { id: 'g', wordIds: ['a'], manual: false, createdAt: 1 } }, stats: { a: { correct: 2, wrong: 1, level: 1, lastSeen: 123 } } }
 test('legacy backup keeps IDs, definitions, group links and review history', () => {
   const result = normalizeState(legacy)
@@ -99,10 +99,11 @@ test('invalid relation archives are rejected without discarding data', () => {
   assert.throws(() => normalizeState({ ...legacy, relationArchive: {} }), /关系归档/)
 })
 
-test('opening a library clears automatic titles that an older editor stored as names', () => {
+test('opening a library preserves ambiguous historical and explicit member-list titles', () => {
   const word = (id: string) => ({ id, text: id, gloss: id, meanings: [], groupId: 'g', addedAt: 1, source: 'manual' as const })
   const words = Object.fromEntries(['bustle', 'bristle', 'rustle', 'prop'].map(id => [id, word(id)]))
-  const state = migrateLibrary({
+  words.prop.groupId = 'h'
+  const state = normalizeState({
     words, stats: {}, activity: {}, synonymSets: {},
     groups: {
       g: { id: 'g', name: 'bristle / bustle', wordIds: ['bustle', 'bristle', 'rustle'], manual: true, createdAt: 1 },
@@ -110,13 +111,14 @@ test('opening a library clears automatic titles that an older editor stored as n
     },
     customSets: {
       c: { id: 'c', name: '自定义组 · bustle / rustle …', nameSource: 'manual', notes: '', wordIds: ['bustle', 'rustle'], createdAt: 1 },
-      d: { id: 'd', name: 'my / own', nameSource: 'manual', notes: '', wordIds: ['bustle', 'rustle'], createdAt: 1 },
+      d: { id: 'd', name: 'my / own', nameSource: 'manual', notes: '', wordIds: ['bristle', 'prop'], createdAt: 1 },
     },
     settings: { threshold: .7, dictProviders: [] }, learning: { enabled: false, addCount: 0, traces: [] },
   })
-  assert.equal(state.groups.g.name, undefined)
+  assert.equal(state.groups.g.name, 'bristle / bustle')
   assert.equal(state.groups.h.name, 'pro- / prop- family')
-  assert.deepEqual([state.customSets!.c.name, state.customSets!.c.nameSource], ['', 'auto'])
+  assert.deepEqual([state.customSets!.c.name, state.customSets!.c.nameSource], ['自定义组 · bustle / rustle …', 'manual'])
+  assert.deepEqual(decodeLibrary(JSON.stringify(state)).state, state)
   assert.equal(state.customSets!.d.name, 'my / own')
 })
 
@@ -168,7 +170,7 @@ test('decoding a private JSON tree and normalizing a borrowed object have the sa
   const decoded = decodeLibrary(raw)
   assert.equal(count.mock.callCount(), 0)
   const borrowed = normalizeState(input)
-  assert.deepEqual(decoded.state, migrateLibrary(borrowed))
+  assert.deepEqual(decoded.state, borrowed)
   assert.equal(decoded.state.relationArchive?.[0].id, 'guide-near')
   assert.equal(decoded.state.synonymSets['guide-near'], undefined)
   borrowed.words['guide-adapt'].gloss = 'private change'

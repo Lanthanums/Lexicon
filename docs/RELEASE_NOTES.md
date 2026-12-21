@@ -1,3 +1,35 @@
+# Lexicon v5.0
+
+## 中文
+
+- **分享与换机**　普通备份包含词库和学习记录，省略查词服务、地址和密钥。导入默认保留本机服务配置。换机时，如需一并迁移服务，请在导出和导入时分别勾选。完整备份可能含明文密钥，请妥善保管。
+- **读取与恢复**　自动保存增加独立版本号。两份同版本的词库内容不同时，可对照查看并选择。读取异常时先以只读方式打开，可重试、搜索和另存。恢复导入前的词库时会检查两份副本。上次导入中断后，重启会核对恢复记录，无法确定时可稍后选择。
+- **退出保护**　正常退出桌面版前会检查最后一次保存。磁盘写入失败时会说明浏览器副本是否可用，可重试、导出普通备份、留在窗口或确认退出。强制结束进程仍可能丢失未保存的修改。
+- **分组与编辑**　一个词可以同时加入多个自定义组，形近组仍保持唯一。手写组名会一直保留，清空后恢复自动命名。只改笔记或顺序不会改写来源不明的旧组名。释义列表、成员或排序发生冲突时，可分别比较并选择，确认后再保存。
+- **学习记录**　整轮题目全部跳过时显示「本轮未计分」，已有错题仍可重练。历史小数熟练度四舍五入到整数，答题记录和既有复习时间保持不变。
+- **兼容与查词**　新版 JSON 带有格式版本，仍可读取旧版无版本号的词库。遇到不支持的格式会停止导入。桌面版与开发预览共用词典请求规则。
+
+### Windows x64
+
+桌面显示版本为 **v5.0**，程序和安装包版本为 **5.0.0**。覆盖安装沿用现有数据目录。升级前请关闭旧版并保留完整的旧资料副本。旧版可能无法识别多重自定义组和保存版本号。回退时请使用搭配旧版保留的资料副本。
+
+本地安装包未签名，可使用 `SHA256SUMS.txt` 核对文件。
+
+## English
+
+- **Sharing and transfers**　Standard backups include your library and study history. They omit dictionary providers, custom endpoints and keys. Imports keep local services by default. Opt in on both export and import for a private transfer. Protect these files as they can contain plain-text credentials.
+- **Recovery**　Autosaves carry their own revision. Compare conflicting copies with the same revision before selecting one. A read failure opens a read-only view with retry, search and export. Restore checks both pre-import copies. After an interruption, startup checks the recovery record and allows an uncertain decision to be deferred.
+- **Closing the app**　Normal desktop exit checks the last save. If disk storage fails, the app reports whether the browser copy succeeded. Retry, export, stay in the app or confirm exit. Forced termination can still lose unsaved changes.
+- **Grouping and editing**　A word may belong to multiple custom groups and keeps one spelling group. Clearing a manual name restores automatic naming. Notes and ordering changes preserve legacy names of uncertain origin. Review competing definitions and member order separately before saving.
+- **Practice**　A fully skipped round is unscored. Previous mistakes remain available. Fractional mastery levels round to the nearest integer without rescheduling reviews or changing answer counts.
+- **Compatibility**　JSON backups have a format version. Older unversioned documents remain readable. Unsupported versions cannot be imported. Desktop and development previews share dictionary request rules.
+
+### Windows x64
+
+The app displays **v5.0**. The installer and application use **5.0.0**. Close the old app and keep a full copy of its profile before upgrading in place. Use the matching old profile if rolling back, as earlier versions may interpret overlapping custom groups or autosave revisions differently.
+
+The local installer is unsigned. Use `SHA256SUMS.txt` to verify it.
+
 # Lexicon v4.1
 
 ## 中文

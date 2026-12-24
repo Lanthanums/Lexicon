@@ -15,6 +15,13 @@ async function skipGuide(page) {
   if (changed) await page.reload()
 }
 
+/** QuickMenu moves focus on the next frame. A visible item can still miss a key. */
+async function openQuickMenuForKeyboard(page) {
+  await page.getByRole('button', { name: '更多操作', exact: true }).click()
+  const first = page.getByRole('menuitem', { name: '外观', exact: true })
+  await first.and(page.locator(':focus')).waitFor()
+}
+
 async function checkStartup(page, enabled) {
   if (enabled) await page.waitForFunction(() => performance.getEntriesByName('startup:second-frame').length > 0)
   const stages = await page.evaluate(() => performance.getEntriesByType('mark')
@@ -177,6 +184,6 @@ async function dragMemberAfter(page, grip, target) {
 
 module.exports = {
   checkManagementToolbar, confirmTwice, dragMemberAfter, frontNotice,
-  checkComposition, checkOffline, checkStartup, completedGuide, out, skipGuide,
+  checkComposition, checkOffline, checkStartup, completedGuide, openQuickMenuForKeyboard, out, skipGuide,
   readRawMirror, readMirror, editAndWaitForMirror, checkMirrorUnchanged, importAndWaitForMirror, waitForSnapshot,
 }

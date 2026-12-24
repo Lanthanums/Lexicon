@@ -5,6 +5,7 @@ const {
   dragMemberAfter,
   editAndWaitForMirror,
   importAndWaitForMirror,
+  openQuickMenuForKeyboard,
   readMirror,
   out,
   skipGuide,
@@ -774,8 +775,7 @@ async function checkSettingsAndQuiz() {
   assert.ok(Math.abs(bounds[2].y - bounds[3].y) < 2)
   assert.ok(Math.abs(bounds[0].x - bounds[2].x) < 2)
   await shot('06-v2-choice-aligned')
-  await page.getByRole('button', { name: '更多操作' }).click()
-  await page.getByRole('menuitem', { name: '外观' }).waitFor()
+  await openQuickMenuForKeyboard(page)
   await page.keyboard.press('a')
   assert.equal(
     await page.locator('.quiz-option[data-state="idle"]').count(),

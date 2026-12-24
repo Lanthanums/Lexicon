@@ -397,6 +397,7 @@ Check old JSON, conflicts, out-of-space and restart with [`node tests/backup.e2e
 
 ### Desktop tests
 
+- Use `openQuickMenuForKeyboard` in [`tests/pageFixture.cjs`](../tests/pageFixture.cjs) before sending keys to the quick menu. Wait for the first item to receive focus from the app. Pointer tests can still open the menu directly.
 - Desktop fixtures own disposable profiles across restarts and block remote requests and the two dictionary forwarding routes. Each suite collects renderer errors across its launches, including buffered errors from before the first window was bound.
 - On Windows, frame-sensitive tests and hover scenarios move the live test window to the left of all displays to avoid interference from physical pointer movements. Only the frame-sensitive tests disable background throttling.
 - [`tests/motion.e2e.cjs`](../tests/motion.e2e.cjs) samples each surface from before the click through visible completion or unmount. It saves the samples before checking placement and requires visible frames in the requested state. Appearance tests keep the window on screen.
